@@ -1,0 +1,76 @@
+export type Point = [number, number];
+export type TrackPoint = [number, number, number];
+
+export interface ShotCatalogItem {
+  gameId: number;
+  shotId: string;
+  label: string;
+  shooter: string;
+  region: string;
+  shotType: string;
+  three: boolean;
+  actualRebounder: string;
+  actualOffensiveRebound: boolean;
+}
+
+export interface Attacker {
+  id: number;
+  name: string;
+  start: Point;
+  end: Point;
+  active: boolean;
+  friction: number;
+  coverage: number;
+  colour: string;
+  track: TrackPoint[];
+}
+
+export interface Defender {
+  id: number;
+  name: string;
+  start: Point;
+  end: Point;
+  track: TrackPoint[];
+}
+
+export interface Assignment {
+  player: string;
+  role: string;
+  defender: string;
+  shooter: boolean;
+  distance_m: number;
+  max_reach_m: number;
+  contact_cost_m: number | null;
+  effective_reach_m: number | null;
+  nearest_defender_m: number;
+  zone_coverage: number | null;
+}
+
+export interface AnalysisPayload {
+  surface: [number, number, number, number, boolean][];
+  attackers: Attacker[];
+  defenders: Defender[];
+  ballTrack: TrackPoint[];
+  shotStart: Point;
+  flightTime: number;
+  shot: {
+    id: string;
+    gameId: number;
+    shooter: string;
+    region: string;
+    shotType: string;
+    distanceM: number;
+    period: number;
+    gameClock: number;
+    actualRebounder: string;
+    actualOffensiveRebound: boolean;
+  };
+  metrics: {
+    effectiveSamples: number;
+    availableTimeS: number;
+    crashers: number;
+    balance: number;
+    likelyMass: number;
+  };
+  assignments: Assignment[];
+}

@@ -1,0 +1,465 @@
+"""Shot-conditioned landing surfaces and defender-aware attacker assignments."""
+
+from __future__ import annotations
+
+from itertools import combinations, permutations
+
+import numpy as np
+import pandas as pd
+
+PLAYER_COLOURS = ["#D1495B", "#00798C", "#6A4C93", "#2A9D8F", "#E76F51"]
+HOOP_X_M = -41.75 * 0.3048
+
+
+def estimate_landing_surface(
+    choices: pd.DataFrame,
+    shot_id: str,
+    bandwidth_m: float = 0.72,
+    grid_step_m: float = 0.28,
+) -> tuple[pd.DataFrame, int, float]:
+    """Estimate where a miss will be recovered from similar historical shots.
+
+    Rebounder location is an explicit proxy for ball landing location. The
+    selected shot is excluded so its outcome cannot leak into its own map.
+    """
+    shots = choices[choices["shooter"] == 1].copy()
+    target = shots.loc[shots["shot_id"] == shot_id].iloc[0]
+    reference = shots[
+        (shots["shot_id"] != shot_id)
+        & shots["rebound_x_m"].notna()
+        & shots["rebound_y_m"].notna()
+    ].copy()
+    origin_gap = np.hypot(
+        reference["shot_x_m"] - target["shot_x_m"],
+        reference["shot_y_m"] - target["shot_y_m"],
+    )
+    weights = np.exp(-0.5 * (origin_gap / 3.2) ** 2)
+    weights *= np.where(reference["three"] == target["three"], 1.6, 0.75)
+    weights *= np.where(reference["shot_type"] == target["shot_type"], 1.45, 1.0)
+    weights *= np.where(reference["region"] == target["region"], 1.35, 1.0)
+    keep = weights > 0.015
+    reference = reference.loc[keep]
+    weights = weights.loc[keep].to_numpy(dtype=float)
+    if len(reference) < 20:
+        reference = shots[(shots["shot_id"] != shot_id) & shots["rebound_x_m"].notna()].copy()
+        weights = np.ones(len(reference), dtype=float)
+
+    xs = np.arange(-14.15, -5.6 + grid_step_m, grid_step_m)
+    ys = np.arange(-6.7, 6.7 + grid_step_m, grid_step_m)
+    grid_x, grid_y = np.meshgrid(xs, ys)
+    density = np.zeros_like(grid_x, dtype=float)
+    for weight, (_, row) in zip(weights, reference.iterrows()):
+        squared = (grid_x - row["rebound_x_m"]) ** 2 + (grid_y - row["rebound_y_m"]) ** 2
+        density += weight * np.exp(-0.5 * squared / bandwidth_m**2)
+    density /= max(float(density.sum()), 1e-12)
+    surface = pd.DataFrame(
+        {
+            "x_m": grid_x.ravel(),
+            "y_m": grid_y.ravel(),
+            "mass": density.ravel(),
+        }
+    )
+    surface["relative_probability"] = surface["mass"] / max(float(surface["mass"].max()), 1e-12)
+    ordered = surface.sort_values("mass", ascending=False)
+    cumulative = ordered["mass"].cumsum()
+    threshold_80 = float(ordered.loc[cumulative <= 0.80, "mass"].min())
+    surface["likely"] = surface["mass"] >= threshold_80
+    effective_samples = int(round(weights.sum() ** 2 / max(float(np.dot(weights, weights)), 1e-12)))
+    valid_time = reference["rebound_time_s"].between(0.5, 6.0) & reference["rebound_time_s"].notna()
+    times = reference.loc[valid_time, "rebound_time_s"].to_numpy(dtype=float)
+    time_weights = weights[valid_time.to_numpy()]
+    if len(times):
+        order = np.argsort(times)
+        cumulative_time_weight = np.cumsum(time_weights[order]) / max(float(time_weights.sum()), 1e-12)
+        # A conservative 25th percentile avoids granting every player the
+        # unusually long window of a high or erratic bounce.
+        available_time_s = float(times[order][np.searchsorted(cumulative_time_weight, 0.25)])
+    else:
+        available_time_s = 2.0
+    return surface, effective_samples, available_time_s
+
+
+def _coverage_surface(surface: pd.DataFrame, reach_m: float = 1.35) -> pd.DataFrame:
+    """Score staging points by the landing mass reachable around each point.
+
+    A staging point is deliberately not required to lie inside the orange
+    landing contour: it is useful when it gives access to nearby likely
+    landing cells.
+    """
+    points = surface[["x_m", "y_m"]].to_numpy(dtype=float)
+    mass = surface["mass"].to_numpy(dtype=float)
+    coverage = np.empty(len(surface), dtype=float)
+    batch_size = 256
+    for start in range(0, len(points), batch_size):
+        candidate = points[start : start + batch_size]
+        squared = ((candidate[:, None, :] - points[None, :, :]) ** 2).sum(axis=2)
+        coverage[start : start + batch_size] = np.exp(-0.5 * squared / reach_m**2) @ mass
+    out = surface.copy()
+    out["coverage"] = coverage / max(float(coverage.max()), 1e-12)
+    return out
+
+
+def _zone_centres(surface: pd.DataFrame, count: int, min_separation_m: float = 1.8) -> pd.DataFrame:
+    candidates = _coverage_surface(surface).sort_values("coverage", ascending=False)
+    selected: list[pd.Series] = []
+    for _, candidate in candidates.iterrows():
+        if all(
+            np.hypot(candidate["x_m"] - chosen["x_m"], candidate["y_m"] - chosen["y_m"])
+            >= min_separation_m
+            for chosen in selected
+        ):
+            selected.append(candidate)
+        if len(selected) == count:
+            break
+    if len(selected) < count:
+        for _, candidate in candidates.iterrows():
+            if not any(candidate.name == chosen.name for chosen in selected):
+                selected.append(candidate)
+            if len(selected) == count:
+                break
+    return pd.DataFrame(selected).reset_index(drop=True)
+
+
+def _match_defenders(attackers: pd.DataFrame, defenders: pd.DataFrame) -> list[int]:
+    """Resolve a one-to-one defensive matchup at shot release.
+
+    Tracked matchup ids receive a strong preference, while spatial distance
+    breaks duplicated or missing markings without assigning one defender to
+    two attackers.
+    """
+    costs = np.hypot(
+        attackers["x_m"].to_numpy()[:, None] - defenders["x_m"].to_numpy()[None, :],
+        attackers["y_m"].to_numpy()[:, None] - defenders["y_m"].to_numpy()[None, :],
+    )
+    for attacker_index, attacker in attackers.iterrows():
+        for defender_index, defender in defenders.iterrows():
+            direct = pd.notna(attacker["matchup_id"]) and int(attacker["matchup_id"]) == int(
+                defender["player_id"]
+            )
+            reverse = pd.notna(defender["matchup_id"]) and int(defender["matchup_id"]) == int(
+                attacker["player_id"]
+            )
+            if direct or reverse:
+                costs[attacker_index, defender_index] -= 8.0
+    return list(min(permutations(range(5)), key=lambda order: sum(costs[i, defender] for i, defender in enumerate(order))))
+
+
+def _boxout_point(zone_x: float, zone_y: float, depth_m: float = 0.75) -> tuple[float, float]:
+    """Put the defender between the rebounder staging point and the hoop."""
+    dx = HOOP_X_M - zone_x
+    dy = -zone_y
+    norm = max(float(np.hypot(dx, dy)), 1e-9)
+    return zone_x + depth_m * dx / norm, zone_y + depth_m * dy / norm
+
+
+def _nearest_inside_position(
+    attacker_x: float,
+    attacker_y: float,
+    defender_x: float,
+    defender_y: float,
+    min_gap_m: float = 0.75,
+) -> tuple[float, float]:
+    """Project a defender onto the hoop-attacker line with minimal movement."""
+    line_x = attacker_x - HOOP_X_M
+    line_y = attacker_y
+    squared_length = max(line_x**2 + line_y**2, 1e-9)
+    projection = ((defender_x - HOOP_X_M) * line_x + defender_y * line_y) / squared_length
+    line_length = float(np.sqrt(squared_length))
+    max_projection = max(0.05, 1.0 - min_gap_m / line_length)
+    projection = float(np.clip(projection, 0.05, max_projection))
+    return HOOP_X_M + projection * line_x, projection * line_y
+
+
+def _route_contact_costs(
+    attackers: pd.DataFrame,
+    defenders: pd.DataFrame,
+    zones: pd.DataFrame,
+    matchup_indices: list[int],
+) -> np.ndarray:
+    """Estimate metres lost when defenders can meet an attacking route."""
+    attacker_points = attackers[["x_m", "y_m"]].to_numpy(dtype=float)
+    defender_points = defenders[["x_m", "y_m"]].to_numpy(dtype=float)
+    zone_points = zones[["x_m", "y_m"]].to_numpy(dtype=float)
+    contact_cost = np.zeros((len(attackers), len(zones)), dtype=float)
+    for player_index, attacker in enumerate(attacker_points):
+        for zone_index, zone in enumerate(zone_points):
+            route = zone - attacker
+            route_length = max(float(np.linalg.norm(route)), 1e-9)
+            progress = np.clip(((defender_points - attacker) @ route) / route_length**2, 0.0, 1.0)
+            intercept_points = attacker + progress[:, None] * route
+            defender_travel = np.linalg.norm(defender_points - intercept_points, axis=1)
+            attacker_travel = progress * route_length
+            corridor_pressure = np.exp(-0.5 * (defender_travel / 1.15) ** 2)
+            arrival_pressure = np.clip((attacker_travel + 1.0 - defender_travel) / 1.5, 0.0, 1.0)
+            pressure = corridor_pressure * arrival_pressure
+            pressure[matchup_indices[player_index]] *= 1.25
+            combined_pressure = 1.0 - float(np.prod(1.0 - np.clip(pressure, 0.0, 0.92)))
+            contact_cost[player_index, zone_index] = 0.90 * combined_pressure
+    return contact_cost
+
+
+def assign_attacker_zones(
+    choice_set: pd.DataFrame,
+    surface: pd.DataFrame,
+    available_time_s: float,
+    crashers: int = 2,
+) -> pd.DataFrame:
+    """Choose nearby crashers and assign staging zones; everyone else holds balance."""
+    attackers = choice_set[(choice_set["offense"] == 1) & choice_set["player_id"].notna()].copy()
+    attackers = attackers.sort_values("player").reset_index(drop=True)
+    defenders = choice_set[(choice_set["offense"] == 0) & choice_set["player_id"].notna()].copy()
+    defenders = defenders.sort_values("player").reset_index(drop=True)
+    if len(attackers) != 5:
+        raise ValueError("Se necesitan cinco atacantes.")
+    if len(defenders) != 5:
+        raise ValueError("Se necesitan cinco defensores.")
+    if crashers not in (1, 2, 3, 4):
+        raise ValueError("El número de jugadores que cargan el rebote debe estar entre uno y cuatro.")
+
+    # Generate more viable staging zones than needed. The optimizer can then
+    # move an attacker away from a locally dominant defender instead of merely
+    # assigning fixed landing peaks.
+    zones = _zone_centres(surface, count=14, min_separation_m=0.90)
+    raw_distance = np.hypot(
+        attackers["x_m"].to_numpy()[:, None] - zones["x_m"].to_numpy()[None, :],
+        attackers["y_m"].to_numpy()[:, None] - zones["y_m"].to_numpy()[None, :],
+    )
+    # Slightly optimistic open-court envelope. Defensive friction is modelled
+    # separately so an open lane and a contested lane are not treated alike.
+    reaction_s = 0.12
+    acceleration_m_s2 = 3.0
+    max_speed_m_s = 5.4
+    movement_time_s = max(0.0, float(available_time_s) - reaction_s)
+    acceleration_time_s = max_speed_m_s / acceleration_m_s2
+    if movement_time_s <= acceleration_time_s:
+        max_reach_m = 0.5 * acceleration_m_s2 * movement_time_s**2
+    else:
+        max_reach_m = (
+            0.5 * acceleration_m_s2 * acceleration_time_s**2
+            + max_speed_m_s * (movement_time_s - acceleration_time_s)
+        )
+    max_reach_m = float(np.clip(max_reach_m, 0.5, 7.2))
+    matchup_indices = _match_defenders(attackers, defenders)
+    contact_cost = _route_contact_costs(attackers, defenders, zones, matchup_indices)
+    effective_reach = np.maximum(0.5, max_reach_m - contact_cost)
+    reach_fraction = np.minimum(1.0, effective_reach / np.maximum(raw_distance, 1e-9))
+    attacker_x = attackers["x_m"].to_numpy()[:, None]
+    attacker_y = attackers["y_m"].to_numpy()[:, None]
+    target_x = attacker_x + reach_fraction * (zones["x_m"].to_numpy()[None, :] - attacker_x)
+    target_y = attacker_y + reach_fraction * (zones["y_m"].to_numpy()[None, :] - attacker_y)
+    attacker_distance = np.minimum(raw_distance, effective_reach)
+    defender_distance = np.zeros_like(attacker_distance)
+    nearest_defender_gap = np.zeros_like(attacker_distance)
+    zone_points = zones[["x_m", "y_m"]].to_numpy(dtype=float)
+    defender_points = defenders[["x_m", "y_m"]].to_numpy(dtype=float)
+    for player_index, defender_index in enumerate(matchup_indices):
+        defender = defender_points[defender_index]
+        for zone_index in range(len(zones)):
+            zone_x = float(target_x[player_index, zone_index])
+            zone_y = float(target_y[player_index, zone_index])
+            boxout_x, boxout_y = _boxout_point(zone_x, zone_y)
+            defender_distance[player_index, zone_index] = np.hypot(
+                defender[0] - boxout_x, defender[1] - boxout_y
+            )
+            nearest_defender_gap[player_index, zone_index] = np.hypot(
+                defender_points[:, 0] - zone_x, defender_points[:, 1] - zone_y
+            ).min()
+
+    # Lower is better: attackers prefer short routes and strong landing
+    # coverage, but receive credit for zones the matchup and help defenders
+    # need longer to close. No player-quality or height term is used.
+    costs = (
+        0.72 * attacker_distance
+        + 0.65 * contact_cost
+        - 0.42 * defender_distance
+        - 0.18 * nearest_defender_gap
+    )
+    # On perimeter attempts the shooter has just completed the release and is
+    # not considered a crasher. Very short finishes are the only exception.
+    eligible_players = [
+        index
+        for index, player in attackers.iterrows()
+        if not bool(player["shooter"]) or float(player["shot_distance_m"]) <= 2.0
+    ]
+    if len(eligible_players) < crashers:
+        raise ValueError("No hay suficientes atacantes elegibles para cargar el rebote.")
+    assignments = (
+        (player_order, zone_order)
+        for player_order in combinations(eligible_players, crashers)
+        for zone_order in permutations(range(len(zones)), crashers)
+    )
+    landing_points = surface[["x_m", "y_m"]].to_numpy(dtype=float)
+    landing_mass = surface["mass"].to_numpy(dtype=float)
+    pair_points = np.stack([target_x, target_y], axis=2)
+    squared_to_landing = ((pair_points[:, :, None, :] - landing_points[None, None, :, :]) ** 2).sum(axis=3)
+    reach = np.exp(-0.5 * squared_to_landing / 1.35**2)
+    raw_pair_coverage = np.einsum("pzg,g->pz", reach, landing_mass)
+    ideal_squared = ((zone_points[0] - landing_points) ** 2).sum(axis=1)
+    ideal_coverage = float(np.dot(np.exp(-0.5 * ideal_squared / 1.35**2), landing_mass))
+    pair_coverage = raw_pair_coverage / max(ideal_coverage, 1e-12)
+    costs -= 1.25 * pair_coverage
+    required_separation = {1: 0.0, 2: 1.45, 3: 1.65, 4: 1.85}[crashers]
+
+    def assignment_cost(option: tuple[tuple[int, ...], tuple[int, ...]]) -> float:
+        player_order, zone_order = option
+        base = float(sum(costs[player, zone] for player, zone in zip(player_order, zone_order)))
+        selected = np.array(zone_order, dtype=int)
+        # Joint coverage rewards new court area rather than counting the same
+        # landing mass once per nearby circle.
+        joint_reach = 1.0 - np.prod(
+            1.0 - np.stack([reach[player, zone] for player, zone in zip(player_order, zone_order)]),
+            axis=0,
+        )
+        joint_coverage = float(np.dot(landing_mass, joint_reach))
+        separation_penalty = 0.0
+        for first in range(len(selected)):
+            for second in range(first):
+                first_point = pair_points[player_order[first], selected[first]]
+                second_point = pair_points[player_order[second], selected[second]]
+                gap = float(np.linalg.norm(first_point - second_point))
+                separation_penalty += 28.0 * max(0.0, required_separation - gap) ** 2
+        return base - 5.0 * joint_coverage + separation_penalty
+
+    player_order, zone_order = min(
+        assignments,
+        key=assignment_cost,
+    )
+    assigned_zone = dict(zip(player_order, zone_order))
+    rows = []
+    for index in range(5):
+        player = attackers.iloc[index]
+        active = index in assigned_zone
+        if active:
+            zone_index = assigned_zone[index]
+            target_x_value = float(target_x[index, zone_index])
+            target_y_value = float(target_y[index, zone_index])
+            distance = float(attacker_distance[index, zone_index])
+            coverage = float(pair_coverage[index, zone_index])
+            colour = PLAYER_COLOURS[index]
+            defender_gap = float(nearest_defender_gap[index, zone_index])
+            contact_cost_value = float(contact_cost[index, zone_index])
+            effective_reach_value = float(effective_reach[index, zone_index])
+        else:
+            target_x_value = float(player["x_m"])
+            target_y_value = float(player["y_m"])
+            distance = 0.0
+            coverage = np.nan
+            colour = "#8A929A"
+            contact_cost_value = np.nan
+            effective_reach_value = np.nan
+            defender_gap = float(
+                np.hypot(
+                    defenders["x_m"].to_numpy() - target_x_value,
+                    defenders["y_m"].to_numpy() - target_y_value,
+                ).min()
+            )
+        matchup = defenders.iloc[matchup_indices[index]]
+        rows.append(
+            {
+                "player_id": int(player["player_id"]),
+                "player": player["player"],
+                "shooter": bool(player["shooter"]),
+                "active": active,
+                "role": "Carga el rebote" if active else "Mantiene balance",
+                "x_current": float(player["x_m"]),
+                "y_current": float(player["y_m"]),
+                "x_target": target_x_value,
+                "y_target": target_y_value,
+                "x_mid": float((player["x_m"] + target_x_value) / 2),
+                "y_mid": float((player["y_m"] + target_y_value) / 2),
+                "distance_m": distance,
+                "distance_label": f"{distance:.1f} m",
+                "max_reach_m": max_reach_m,
+                "contact_cost_m": contact_cost_value,
+                "effective_reach_m": effective_reach_value,
+                "zone_coverage": coverage,
+                "defender": matchup["player"],
+                "defender_id": int(matchup["player_id"]),
+                "nearest_defender_m": defender_gap,
+                "colour": colour,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def project_defender_positions(
+    choice_set: pd.DataFrame,
+    recommendations: pd.DataFrame,
+    surface: pd.DataFrame,
+) -> pd.DataFrame:
+    """Project box-outs, rebound protection and transition releases."""
+    defenders = choice_set[(choice_set["offense"] == 0) & choice_set["player_id"].notna()].copy()
+    defenders = defenders.sort_values("player").reset_index(drop=True)
+    active_by_defender = {
+        int(row["defender_id"]): row
+        for _, row in recommendations[recommendations["active"]].iterrows()
+    }
+    free_defenders = defenders[~defenders["player_id"].astype(int).isin(active_by_defender)].copy()
+    protector_id: int | None = None
+    protector_reference: tuple[float, float] | None = None
+    if len(free_defenders) >= 2:
+        expected_x = float((surface["x_m"] * surface["mass"]).sum())
+        expected_y = float((surface["y_m"] * surface["mass"]).sum())
+        protector_reference = _boxout_point(expected_x, expected_y, depth_m=0.60)
+        protector_gaps = np.hypot(
+            free_defenders["x_m"] - protector_reference[0],
+            free_defenders["y_m"] - protector_reference[1],
+        )
+        protector_id = int(free_defenders.loc[protector_gaps.idxmin(), "player_id"])
+
+    rows: list[dict] = []
+    for _, defender in defenders.iterrows():
+        matchup = recommendations[recommendations["defender_id"] == int(defender["player_id"])]
+        active_matchup = active_by_defender.get(int(defender["player_id"]))
+        if active_matchup is not None:
+            attacker = active_matchup
+            # Close the route rather than chasing the attacker's final circle.
+            # Longer cuts are intercepted earlier; short cuts are met nearer
+            # their destination.
+            route_fraction = float(np.clip(0.58 + 0.06 * attacker["distance_m"], 0.62, 0.82))
+            intercept_x = float(attacker["x_current"] + route_fraction * (attacker["x_target"] - attacker["x_current"]))
+            intercept_y = float(attacker["y_current"] + route_fraction * (attacker["y_target"] - attacker["y_current"]))
+            target_x, target_y = _nearest_inside_position(
+                intercept_x,
+                intercept_y,
+                float(defender["x_m"]),
+                float(defender["y_m"]),
+            )
+            role = "Intercepta y cierra"
+            matchup_name = attacker["player"]
+        else:
+            attacker = matchup.iloc[0]
+            target_x, target_y = _nearest_inside_position(
+                float(attacker["x_current"]),
+                float(attacker["y_current"]),
+                float(defender["x_m"]),
+                float(defender["y_m"]),
+                min_gap_m=0.85,
+            )
+            matchup_name = attacker["player"]
+            role = (
+                "Cierra y protege la caída"
+                if int(defender["player_id"]) == protector_id and protector_reference is not None
+                else "Cierra y prepara transición"
+            )
+        transition_ready = role == "Cierra y prepara transición"
+        transition_x = min(target_x + 2.0, -0.25) if transition_ready else np.nan
+        transition_y = target_y * 0.94 if transition_ready else np.nan
+        distance = float(np.hypot(target_x - defender["x_m"], target_y - defender["y_m"]))
+        rows.append(
+            {
+                "player_id": int(defender["player_id"]),
+                "player": defender["player"],
+                "matchup": matchup_name,
+                "role": role,
+                "transition_ready": transition_ready,
+                "x_transition": transition_x,
+                "y_transition": transition_y,
+                "x_current": float(defender["x_m"]),
+                "y_current": float(defender["y_m"]),
+                "x_target": target_x,
+                "y_target": target_y,
+                "distance_m": distance,
+            }
+        )
+    return pd.DataFrame(rows)

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "beforethebounce"
+version = "0.1.0"
+description = "Interpretable offensive-rebound probabilities and constrained positioning from basketball tracking data."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {file = "LICENSE.md"}
+authors = [{name = "Jorge"}]
+dependencies = [
+  "altair>=5.5",
+  "fastapi>=0.115",
+  "numpy>=2.0",
+  "pandas>=2.2",
+  "streamlit>=1.57",
+  "uvicorn[standard]>=0.34",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["src"]
