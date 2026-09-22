@@ -78,6 +78,10 @@ Run tests:
 pytest
 ```
 
+## Quality checks
+
+GitHub Actions runs the Python test suite, compiles the backend modules and creates a clean React production build on every push and pull request to `main`. These checks do not download the SkillCorner dataset and therefore finish without committing or duplicating the competition data.
+
 ## Method in one paragraph
 
 Each missed, non-fouled field goal with a reliable chance and rebound record becomes a choice set. Candidate features describe release-time geometry: distance and angle to the hoop, distance rank, nearest-opponent separation, matchup separation, inside position, local crowding, shooter status and shot context. A regularised conditional softmax assigns one probability distribution to the ten players plus two team-rebound outcomes. The optimizer moves non-shooting attackers over a small court grid, respects spacing and court boundaries, keeps the farthest attacker as transition safety, and maximizes predicted team offensive-rebound probability with a movement penalty.
