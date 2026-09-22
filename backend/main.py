@@ -55,14 +55,19 @@ def _choices() -> pd.DataFrame:
 
 @lru_cache(maxsize=10)
 def _game_tracking(game_id: int) -> pd.DataFrame:
-    prepared = PREPARED_ROOT / f"tracking_{game_id}.pkl.gz"
+    prepared = PREPARED_ROOT / f"tracking_full_{game_id}.pkl.gz"
     if prepared.is_file():
         return pd.read_pickle(prepared)
     choices = _choices()
     frames = tuple(sorted(choices.loc[choices["game_id"] == game_id, "frame"].astype(int).unique()))
     if not frames:
         raise ValueError(f"No hay tiros disponibles para el partido {game_id}.")
-    return load_pre_shot_tracking_windows(_data_root(), game_id, frames)
+    return load_pre_shot_tracking_windows(
+        _data_root(),
+        game_id,
+        frames,
+        seconds_after=6.0,
+    )
 
 
 def _finite(value: object) -> object:
@@ -112,8 +117,28 @@ def _analysis(shot_id: str, crashers: int) -> dict:
         defenders,
         available_time_s,
     )
+    payload.pop("orientation", None)
+    actual_landing = None
+    if pd.notna(shooter["rebound_x_m"]) and pd.notna(shooter["rebound_y_m"]):
+        actual_landing = [
+            float(shooter["rebound_x_m"]),
+            float(shooter["rebound_y_m"]),
+        ]
+    actual_winner = choice_set[
+        (choice_set["won"] == 1) & choice_set["player_id"].notna()
+    ]
+    actual_rebounder_id = (
+        int(actual_winner.iloc[0]["player_id"]) if not actual_winner.empty else None
+    )
     payload.update(
         {
+            "actualLanding": actual_landing,
+            "actualReboundTime": (
+                float(shooter["rebound_time_s"])
+                if pd.notna(shooter["rebound_time_s"])
+                else float(available_time_s)
+            ),
+            "actualRebounderId": actual_rebounder_id,
             "shot": {
                 "id": str(shot_id),
                 "gameId": game_id,
@@ -183,7 +208,7 @@ def catalog() -> dict:
 
 
 @app.get("/api/analysis/{shot_id}")
-def analysis(shot_id: str, crashers: int = Query(default=2, ge=1, le=4)) -> dict:
+def analysis(shot_id: str, crashers: int = Query(default=4, ge=1, le=4)) -> dict:
     try:
         return _analysis(str(shot_id), crashers)
     except KeyError as exc:

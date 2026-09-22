@@ -1,6 +1,6 @@
 # Before the Bounce
 
-At shot release, every player already has a different chance of winning a possible miss. **Before the Bounce** estimates those probabilities from the spatial state and searches for a small, feasible offensive repositioning that improves second-chance probability without sending every player to the rim.
+At shot release, every player already has a different chance of winning a possible miss. **Before the Bounce** estimates where the ball is likely to land, assigns distinct and reachable offensive-rebound zones, and models how matched defenders can close those routes without sending every attacker to the rim.
 
 This repository is a reproducible interactive entry for the PySport Analytics Cup 2.0 basketball challenge. It uses only the open SkillCorner Liga Endesa ACB 2025/26 dataset.
 
@@ -11,12 +11,31 @@ This repository is a reproducible interactive entry for the PySport Analytics Cu
 - Fits a transparent regularised softmax choice model implemented with NumPy.
 - Produces coherent probabilities that sum to one across all rebound outcomes.
 - Estimates each attacker's probability and the team's total offensive-rebound probability.
-- Runs a constrained coordinate search while fixing the shooter and one transition-safety player.
-- Provides a React/Canvas decision map and probabilistic replay, served by the Python model through FastAPI.
-- Replays 3.2 seconds of real tracking, freezes at release, reveals the recommended routes and then samples a new landing point and rebound winner.
+- Conditions an empirical landing surface on shot location, shot type, region and three-point status while excluding the selected shot from its own estimate.
+- Assigns one to four non-shooting attackers to distinct landing zones, balancing coverage, travel time, spacing and defensive friction.
+- Preserves the shooter as a balance player and lets the user choose how many other attackers crash the glass.
+- Uses tracked matchup identifiers when available and a one-to-one spatial fallback when they are missing or duplicated.
+- Provides a responsive React/Canvas interface, served by FastAPI, with selectors for shot sample, game, missed shot and number of crashers.
+- Replays 3.2 seconds of real tracking before release, freezes to reveal the heatmap, recommended zones, travel distances and defensive closures, and then resumes the observed tracking through the real rebound.
+- Separates the selected-play replay from a probabilistic laboratory in which every run samples a new landing point and rebound winner.
+- Caps each simulated defender's travel by the distance covered at the speed of the matched attacker. A defender may therefore fail to reach the projected closure point.
+- Prevents the simulated top-down ball path from crossing the physical segment occupied by the backboard.
 - Includes leave-one-game-out validation and unit tests.
 
-The current optimizer is explicitly a **model-estimated local counterfactual**. It holds defenders fixed and is not a causal claim. Planned research layers include pre-release velocity, an empirical rebound-landing distribution and robust defender-response scenarios.
+The positioning recommendation is explicitly a **model-estimated local counterfactual**, not a causal claim. The selected-play section distinguishes observed tracking from the recommendation shown during the tactical freeze. The probabilistic section is simulated. Transition defence after a rebound commitment is intentionally reserved for a later iteration.
+
+## Interface flow
+
+The web app keeps the complete exploration workflow in one page:
+
+1. **Select the sample and event.** Filter to three-pointers or all shots, choose a game and missed shot, then choose between one and four crashers.
+2. **Watch the selected possession.** The ten tracked players move for 3.2 seconds before the release.
+3. **Read the tactical freeze.** At release, the court displays the shot-conditioned landing heatmap, one shaded target per active attacker, an arrow from the current position, required travel in metres, and the projected response of each matched defender.
+4. **See the real outcome.** Tracking resumes until the observed rebound location and identifies the real rebounder.
+5. **Inspect the static decision map.** The same recommendation remains available without animation for closer comparison.
+6. **Run probabilistic scenarios.** Each click samples another miss location and winner. Attackers move toward their assigned zones while defenders attempt to close at matched movement speed.
+
+The default showcase is Patty Mills' missed right-corner three in game `184439`, with four crashers. All controls remain editable.
 
 ## Data
 
@@ -52,7 +71,18 @@ On Windows, the build-and-run steps are also wrapped by:
 .\scripts\run_web.ps1 -Python ".venv\Scripts\python.exe" -Port 8000
 ```
 
-The original `streamlit_app.py` remains available as a temporary fallback.
+The original `streamlit_app.py` remains available as a legacy fallback. The React/FastAPI app is the primary competition interface.
+
+## API
+
+The browser consumes two read-only endpoints:
+
+```text
+GET /api/catalog
+GET /api/analysis/{shot_id}?crashers=1..4
+```
+
+`/api/catalog` returns the selectable games and missed shots. `/api/analysis` returns the release-time landing surface, offensive assignments, defender projections, pre- and post-shot tracking, observed rebound information and metrics required by both animations.
 
 ## Fast shared deployment
 
@@ -65,6 +95,8 @@ For a faster local cold start, prepare the same cache once:
 ```powershell
 .venv\Scripts\python.exe scripts\prepare_web_data.py --data-root "C:\path\to\opendata-basketball\data"
 ```
+
+The preparation step stores release-time choice sets plus compact tracking windows from 3.2 seconds before each shot to 6 seconds afterwards. These generated files live in `prepared_data/`, are ignored by Git and do not duplicate the raw public repository.
 
 Run the reproducible leave-one-game-out evaluation:
 
@@ -84,26 +116,29 @@ GitHub Actions runs the Python test suite, compiles the backend modules and crea
 
 ## Method in one paragraph
 
-Each missed, non-fouled field goal with a reliable chance and rebound record becomes a choice set. Candidate features describe release-time geometry: distance and angle to the hoop, distance rank, nearest-opponent separation, matchup separation, inside position, local crowding, shooter status and shot context. A regularised conditional softmax assigns one probability distribution to the ten players plus two team-rebound outcomes. The optimizer moves non-shooting attackers over a small court grid, respects spacing and court boundaries, keeps the farthest attacker as transition safety, and maximizes predicted team offensive-rebound probability with a movement penalty.
+Each missed, non-fouled field goal with a reliable chance and rebound record becomes a choice set. Candidate features describe release-time geometry: distance and angle to the hoop, distance rank, nearest-opponent separation, matchup separation, inside position, local crowding, shooter status and shot context. A regularised conditional softmax assigns one probability distribution to the ten players plus two team-rebound outcomes. A leave-one-shot-out, shot-conditioned kernel surface estimates where the miss may fall. The assignment layer chooses distinct reachable zones for the requested number of non-shooting attackers, penalising travel, overlap and defensive contact. Defensive matchups come from tracking metadata when possible; otherwise a one-to-one minimum-cost spatial assignment is used. The simulated defender travels no faster than the attacker being closed.
 
 ## Project structure
 
 ```text
 backend/main.py               FastAPI catalogue and shot-analysis endpoints
-frontend/src/                 React interface and Canvas replay
+frontend/src/App.tsx          selectors and page composition
+frontend/src/ReboundCanvas.tsx real replay and probabilistic simulation
+frontend/src/CourtOverview.tsx static release-time decision map
 streamlit_app.py              legacy fallback demo
 src/beforethebounce/data.py   SkillCorner ingestion and leakage-safe features
+src/beforethebounce/landing.py landing surface, zone assignment and defence
 src/beforethebounce/model.py  conditional softmax choice model
 src/beforethebounce/optimize.py constrained local optimizer
-src/beforethebounce/viz.py    reusable half-court visualization
-scripts/prepare_web_data.py   compact deployment-cache builder
+src/beforethebounce/viz.py    legacy Altair half-court visualization
+scripts/prepare_web_data.py   choice-set and full-play tracking cache builder
 scripts/validate.py           leave-one-game-out evaluation
 tests/                        synthetic unit tests
 ```
 
 ## Responsible interpretation
 
-The public tracking sample contains ten games, so uncertainty and game-level validation matter more than model complexity. Recommendations are hypotheses under stated assumptions. They should not be described as causal improvements until validated on additional held-out games or through designed coaching experiments.
+The public tracking sample contains ten games, so uncertainty and game-level validation matter more than model complexity. Recommendations are hypotheses under stated assumptions. They should not be described as causal improvements until validated on additional held-out games or through designed coaching experiments. The ball animation is a top-down explanatory path rather than a fitted three-dimensional flight model. The current release does not yet optimize the positions of balance players for transition defence; that is the planned second iteration.
 
 ## License and attribution
 

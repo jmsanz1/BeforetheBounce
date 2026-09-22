@@ -27,7 +27,12 @@ def main() -> None:
     choices.to_pickle(args.output / "choices.pkl.gz", compression="gzip")
     for game_id in sorted(choices["game_id"].astype(int).unique()):
         frames = tuple(sorted(choices.loc[choices["game_id"] == game_id, "frame"].astype(int).unique()))
-        tracking = load_pre_shot_tracking_windows(args.data_root, int(game_id), frames)
+        tracking = load_pre_shot_tracking_windows(
+            args.data_root,
+            int(game_id),
+            frames,
+            seconds_after=6.0,
+        )
         tracking.to_pickle(args.output / f"tracking_{game_id}.pkl.gz", compression="gzip")
         print(f"Prepared game {game_id}: {len(tracking):,} player frames")
 

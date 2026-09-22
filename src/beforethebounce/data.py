@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import gzip
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from pathlib import Path
 
@@ -43,9 +43,10 @@ def load_pre_shot_tracking_windows(
     game_id: int,
     shot_frames: tuple[int, ...],
     seconds_before: float = 3.2,
+    seconds_after: float = 0.0,
     sample_every: int = 2,
 ) -> pd.DataFrame:
-    """Load compact real tracking windows before every selected-game shot.
+    """Load compact real tracking windows around every selected-game shot.
 
     The gzip file is scanned once per game and only frames required by the
     shot windows are retained. Sampling every other frame still gives a smooth
@@ -58,25 +59,24 @@ def load_pre_shot_tracking_windows(
     ordered_shots = tuple(sorted({int(frame) for frame in shot_frames}))
     if not ordered_shots:
         return pd.DataFrame()
-    window_frames = int(round(seconds_before * 25))
+    before_frames = int(round(seconds_before * 25))
+    after_frames = int(round(seconds_after * 25))
     rows: list[dict] = []
     with gzip.open(tracking_path, "rt", encoding="utf-8") as handle:
         for line in handle:
             frame = json.loads(line)
             frame_index = int(frame["frameIdx"])
-            first_candidate = bisect_left(ordered_shots, frame_index)
-            if first_candidate >= len(ordered_shots):
+            if frame_index > ordered_shots[-1] + after_frames:
                 break
-            if frame_index != ordered_shots[first_candidate] and frame_index % sample_every:
+            first_candidate = bisect_left(ordered_shots, frame_index - after_frames)
+            last_candidate = bisect_right(ordered_shots, frame_index + before_frames)
+            if first_candidate == last_candidate:
+                continue
+            if frame_index not in ordered_shots[first_candidate:last_candidate] and frame_index % sample_every:
                 continue
             ball = frame.get("ball") or {}
             ball_xyz = ball.get("xyz") or [np.nan, np.nan, np.nan]
-            for shot_position in range(first_candidate, len(ordered_shots)):
-                shot_frame = ordered_shots[shot_position]
-                if shot_frame - frame_index > window_frames:
-                    break
-                if frame_index > shot_frame:
-                    break
+            for shot_frame in ordered_shots[first_candidate:last_candidate]:
                 players = [*(frame.get("homePlayers") or []), *(frame.get("awayPlayers") or [])]
                 for player in players:
                     xyz = player.get("xyz") or [np.nan, np.nan, 0.0]

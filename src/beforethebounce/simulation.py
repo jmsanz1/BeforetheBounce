@@ -109,6 +109,9 @@ def rebound_simulation_payload(
                 "id": int(row.player_id), "name": str(row.player),
                 "start": [float(row.x_current), float(row.y_current)],
                 "end": [float(row.x_target), float(row.y_target)],
+                "matchup": str(row.matchup),
+                "role": str(row.role),
+                "distance": float(row.distance_m),
                 "track": player_track(int(row.player_id)),
             }
             for row in defender_positions.itertuples()
@@ -116,6 +119,7 @@ def rebound_simulation_payload(
         "ballTrack": ball_track,
         "shotStart": [float(shooter["x_current"]), float(shooter["y_current"])],
         "flightTime": float(available_time_s),
+        "orientation": orientation,
     }
 
 

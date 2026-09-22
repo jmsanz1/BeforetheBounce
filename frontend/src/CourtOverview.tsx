@@ -2,15 +2,18 @@ import type { AnalysisPayload, Point } from "./types";
 
 const HOOP_X = -41.75 * 0.3048;
 const BOX = { left: 52, right: 650, top: 38, bottom: 594 };
-const sx = (x: number) => BOX.left + ((x + 14.8) / 15.3) * (BOX.right - BOX.left);
-const sy = (y: number) => BOX.bottom - ((y + 8) / 16) * (BOX.bottom - BOX.top);
+const X_MIN = -14.325;
+const X_MAX = 1.9;
+const sx = (x: number) => BOX.left + ((x - X_MIN) / (X_MAX - X_MIN)) * (BOX.right - BOX.left);
+const sy = (y: number) => BOX.bottom - ((y + 7.62) / 15.24) * (BOX.bottom - BOX.top);
 
 function ThreePointLine() {
-  const points = Array.from({ length: 65 }, (_, index) => {
-    const angle = -Math.PI / 2 + (index / 64) * Math.PI;
-    return `${sx(HOOP_X + 6.75 * Math.cos(angle))},${sy(6.75 * Math.sin(angle))}`;
+  const points = Array.from({ length: 81 }, (_, index) => {
+    const y = -6.6 + (13.2 * index) / 80;
+    return `${sx(HOOP_X + Math.sqrt(Math.max(0, 6.75 ** 2 - y ** 2)))},${sy(y)}`;
   }).join(" ");
-  return <polyline points={points} className="court-line" fill="none" />;
+  const breakX = HOOP_X + Math.sqrt(6.75 ** 2 - 6.6 ** 2);
+  return <><line x1={sx(X_MIN)} y1={sy(-6.6)} x2={sx(breakX)} y2={sy(-6.6)} className="court-line" /><polyline points={points} className="court-line" fill="none" /><line x1={sx(X_MIN)} y1={sy(6.6)} x2={sx(breakX)} y2={sy(6.6)} className="court-line" /></>;
 }
 
 function PlayerLabel({ point, name, dy = -18 }: { point: Point; name: string; dy?: number }) {
@@ -22,6 +25,7 @@ function PlayerLabel({ point, name, dy = -18 }: { point: Point; name: string; dy
 }
 
 export default function CourtOverview({ data }: { data: AnalysisPayload }) {
+  const travel = new Map(data.assignments.map((row) => [row.player, row.distance_m]));
   return (
     <section className="panel overview-panel">
       <div className="section-heading">
@@ -47,8 +51,10 @@ export default function CourtOverview({ data }: { data: AnalysisPayload }) {
           {data.surface.filter((cell) => cell[4]).map((cell, index) => (
             <circle key={index} cx={sx(cell[0])} cy={sy(cell[1])} r={5.5} fill="#ff7746" opacity={0.04 + cell[3] * 0.42} />
           ))}
-          <rect x={sx(-14.325)} y={sy(7.62)} width={sx(0) - sx(-14.325)} height={sy(-7.62) - sy(7.62)} className="court-line" fill="none" />
-          <rect x={sx(-14.325)} y={sy(2.45)} width={sx(-8.525) - sx(-14.325)} height={sy(-2.45) - sy(2.45)} className="court-line" fill="none" />
+          <path d={`M${sx(X_MIN)},${sy(-7.62)}H${sx(X_MAX)} M${sx(X_MIN)},${sy(7.62)}H${sx(X_MAX)} M${sx(X_MIN)},${sy(-7.62)}V${sy(7.62)}`} className="court-line" fill="none" />
+          <line x1={sx(0)} y1={sy(-7.62)} x2={sx(0)} y2={sy(7.62)} className="court-line midcourt-line" />
+          <ellipse cx={sx(0)} cy={sy(0)} rx={Math.abs(sx(1.8) - sx(0))} ry={Math.abs(sy(1.8) - sy(0))} className="court-line" fill="none" />
+          <rect x={sx(X_MIN)} y={sy(2.45)} width={sx(-8.525) - sx(X_MIN)} height={sy(-2.45) - sy(2.45)} className="court-line" fill="none" />
           <ThreePointLine />
           <circle cx={sx(HOOP_X)} cy={sy(0)} r={8} className="hoop" fill="none" />
           {data.defenders.map((player) => (
@@ -64,6 +70,7 @@ export default function CourtOverview({ data }: { data: AnalysisPayload }) {
                 <>
                   <circle cx={sx(player.end[0])} cy={sy(player.end[1])} r={22} fill={player.colour} opacity={0.19} stroke={player.colour} strokeWidth={2} />
                   <line x1={sx(player.start[0])} y1={sy(player.start[1])} x2={sx(player.end[0])} y2={sy(player.end[1])} stroke={player.colour} strokeWidth={3} strokeDasharray="9 6" markerEnd={`url(#arrow-${player.id})`} />
+                  <text x={sx(player.end[0])} y={sy(player.end[1]) + 4} className="target-label" textAnchor="middle">{travel.get(player.name)?.toFixed(1)} m</text>
                 </>
               )}
               <circle cx={sx(player.start[0])} cy={sy(player.start[1])} r={10} fill={player.active ? player.colour : "#727b86"} stroke="#f3f5f7" strokeWidth={1.4} />

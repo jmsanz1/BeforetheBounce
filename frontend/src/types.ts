@@ -30,6 +30,9 @@ export interface Defender {
   name: string;
   start: Point;
   end: Point;
+  matchup: string;
+  role: string;
+  distance: number;
   track: TrackPoint[];
 }
 
@@ -53,6 +56,9 @@ export interface AnalysisPayload {
   ballTrack: TrackPoint[];
   shotStart: Point;
   flightTime: number;
+  actualLanding: Point | null;
+  actualReboundTime: number;
+  actualRebounderId: number | null;
   shot: {
     id: string;
     gameId: number;

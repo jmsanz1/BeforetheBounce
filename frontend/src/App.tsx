@@ -19,7 +19,7 @@ export default function App() {
   const [scope, setScope] = useState<"triples" | "all">("triples");
   const [gameId, setGameId] = useState<number | null>(null);
   const [shotId, setShotId] = useState("");
-  const [crashers, setCrashers] = useState(2);
+  const [crashers, setCrashers] = useState(4);
   const [analysis, setAnalysis] = useState<AnalysisPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -99,8 +99,9 @@ export default function App() {
               <Metric label="Transition balance" value={`${analysis.metrics.balance} / 5`} accent="#77d59a" />
               <Metric label="Actual rebound" value={analysis.shot.actualOffensiveRebound ? "OFF" : "DEF"} accent={analysis.shot.actualOffensiveRebound ? "#ff7a4b" : "#65aef2"} />
             </section>
+            <ReboundCanvas data={analysis} mode="actual" />
             <CourtOverview data={analysis} />
-            <ReboundCanvas data={analysis} />
+            <ReboundCanvas data={analysis} mode="simulation" />
             <section className="panel assignment-panel">
               <div className="section-heading"><div><span className="eyebrow">Route detail</span><h2>Attacker assignments</h2></div><p>The recommendation balances landing coverage, travel time and defensive friction.</p></div>
               <div className="table-wrap"><table><thead><tr><th>Attacker</th><th>Role</th><th>Primary defender</th><th>Travel</th><th>Open reach</th><th>Contact cost</th><th>Landing coverage</th></tr></thead><tbody>
