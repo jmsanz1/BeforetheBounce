@@ -1,0 +1,30 @@
+export const PRE_MS = 3200;
+export const HEAT_MS = 2000;
+export const FADE_MS = 800;
+export const ROUTE_MS = 1400;
+export const MOVE_MS = 1800;
+export const RETURN_MS = 1400;
+export const SETTLE_MS = 800;
+export const OUTCOME_MS = 3800;
+export function timeline(count: number) {
+  const heat = PRE_MS;
+  const fade = heat + HEAT_MS;
+  const routes = fade + FADE_MS;
+  const move = routes + Math.max(1, count) * ROUTE_MS;
+  const reset = move + MOVE_MS;
+  const settle = reset + RETURN_MS;
+  const ready = settle + SETTLE_MS;
+  return { heat, fade, routes, move, reset, settle, ready, total: ready + OUTCOME_MS };
+}
+
+export function playbackTimeline(count: number, mode: "actual" | "simulation", reboundTime: number) {
+  const result = timeline(count);
+  if (mode === "actual") {
+    result.ready = PRE_MS;
+    result.total = PRE_MS + Math.max(16, reboundTime * 1000);
+  }
+  return result;
+}
+
+// The displayed 1× pace is the former 0.75× speed.
+export const PLAYBACK_BASE_RATE = 0.75;

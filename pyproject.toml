@@ -11,11 +11,9 @@ requires-python = ">=3.11"
 license = {file = "LICENSE.md"}
 authors = [{name = "Jorge"}]
 dependencies = [
-  "altair>=5.5",
   "fastapi>=0.115",
   "numpy>=2.0",
   "pandas>=2.2",
-  "streamlit>=1.57",
   "uvicorn[standard]>=0.34",
 ]
 

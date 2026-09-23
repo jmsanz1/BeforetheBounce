@@ -1,4 +1,4 @@
-"""Browser-native pre-shot and rebound animation for the Streamlit demo."""
+"""Browser-native pre-shot and rebound animation payload for the web app."""
 
 from __future__ import annotations
 

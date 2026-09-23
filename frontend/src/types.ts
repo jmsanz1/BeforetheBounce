@@ -2,6 +2,8 @@ export type Point = [number, number];
 export type TrackPoint = [number, number, number];
 
 export interface ShotCatalogItem {
+  homeTeam: string;
+  awayTeam: string;
   gameId: number;
   shotId: string;
   label: string;
@@ -13,7 +15,10 @@ export interface ShotCatalogItem {
   actualOffensiveRebound: boolean;
 }
 
+export type AttackerAction = "rebound" | "hold" | "retreat";
+
 export interface Attacker {
+  action: AttackerAction;
   id: number;
   name: string;
   start: Point;

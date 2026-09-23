@@ -1,95 +1,73 @@
-import type { AnalysisPayload, Point } from "./types";
+import { useId } from "react";
+import type { AnalysisPayload, Point, AttackerAction } from "./types";
+import { HOOP_X, BASELINE, displayPosition } from "./court";
+import { observedRoute, routeLength } from "./observed";
 
-const HOOP_X = -41.75 * 0.3048;
-const BOX = { left: 52, right: 650, top: 38, bottom: 594 };
-const X_MIN = -14.325;
-const X_MAX = 1.9;
-const sx = (x: number) => BOX.left + ((x - X_MIN) / (X_MAX - X_MIN)) * (BOX.right - BOX.left);
-const sy = (y: number) => BOX.bottom - ((y + 7.62) / 15.24) * (BOX.bottom - BOX.top);
+const scale = 34;
+const sx = (x: number) => 48 + (x - BASELINE) * scale;
+const sy = (y: number) => 305 - y * scale;
+const line = (points: Point[]) => points.map(p => `${sx(p[0])},${sy(p[1])}`).join(" ");
+const surname = (name: string) => name.trim().split(/\s+/).at(-1);
 
-function ThreePointLine() {
-  const points = Array.from({ length: 81 }, (_, index) => {
-    const y = -6.6 + (13.2 * index) / 80;
-    return `${sx(HOOP_X + Math.sqrt(Math.max(0, 6.75 ** 2 - y ** 2)))},${sy(y)}`;
-  }).join(" ");
-  const breakX = HOOP_X + Math.sqrt(6.75 ** 2 - 6.6 ** 2);
-  return <><line x1={sx(X_MIN)} y1={sy(-6.6)} x2={sx(breakX)} y2={sy(-6.6)} className="court-line" /><polyline points={points} className="court-line" fill="none" /><line x1={sx(X_MIN)} y1={sy(6.6)} x2={sx(breakX)} y2={sy(6.6)} className="court-line" /></>;
-}
-
-function PlayerLabel({ point, name, dy = -18 }: { point: Point; name: string; dy?: number }) {
+export default function CourtOverview({ data, kind, roles, onActionChange, pending = false }: { data: AnalysisPayload; kind: "actual" | "recommended"; roles?: Record<number, AttackerAction>; onActionChange?: (id: number, action: AttackerAction) => void; pending?: boolean }) {
+  const prefix = useId().replaceAll(":", "");
+  const actual = kind === "actual";
+  const reboundCount = data.attackers.filter(player => (roles?.[player.id] ?? player.action) === "rebound").length;
+  const routes = data.attackers.map(player => actual ? observedRoute(player.track, data.actualReboundTime) : player.active || player.action === "retreat" ? [player.start, player.end] : []);
+  const arc = Array.from({length:81}, (_, i) => {
+    const y = -6.6 + 13.2 * i / 80;
+    return [HOOP_X + Math.sqrt(6.75 ** 2 - y ** 2), y] as Point;
+  });
   return (
-    <text x={sx(point[0])} y={sy(point[1]) + dy} className="player-label" textAnchor="middle">
-      {name.trim().split(/\s+/).at(-1)}
-    </text>
-  );
-}
-
-export default function CourtOverview({ data }: { data: AnalysisPayload }) {
-  const travel = new Map(data.assignments.map((row) => [row.player, row.distance_m]));
-  return (
-    <section className="panel overview-panel">
-      <div className="section-heading">
-        <div>
-          <span className="eyebrow">Decision map</span>
-          <h2>Release-time recommendation</h2>
-        </div>
-        <p>Landing probability, feasible attacker routes and projected defensive closure.</p>
-      </div>
-      <div className="overview-grid">
-        <svg className="overview-court" viewBox="0 0 700 630" role="img" aria-label="Mapa de caída y posicionamiento recomendado">
-          <defs>
-            {data.attackers.map((player) => (
-              <marker key={player.id} id={`arrow-${player.id}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 0 L 10 5 L 0 10 z" fill={player.colour} />
-              </marker>
-            ))}
-            <marker id="defender-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="#54a9f5" />
-            </marker>
-          </defs>
-          <rect x={BOX.left} y={BOX.top} width={BOX.right - BOX.left} height={BOX.bottom - BOX.top} className="court-floor" />
-          {data.surface.filter((cell) => cell[4]).map((cell, index) => (
-            <circle key={index} cx={sx(cell[0])} cy={sy(cell[1])} r={5.5} fill="#ff7746" opacity={0.04 + cell[3] * 0.42} />
-          ))}
-          <path d={`M${sx(X_MIN)},${sy(-7.62)}H${sx(X_MAX)} M${sx(X_MIN)},${sy(7.62)}H${sx(X_MAX)} M${sx(X_MIN)},${sy(-7.62)}V${sy(7.62)}`} className="court-line" fill="none" />
-          <line x1={sx(0)} y1={sy(-7.62)} x2={sx(0)} y2={sy(7.62)} className="court-line midcourt-line" />
-          <ellipse cx={sx(0)} cy={sy(0)} rx={Math.abs(sx(1.8) - sx(0))} ry={Math.abs(sy(1.8) - sy(0))} className="court-line" fill="none" />
-          <rect x={sx(X_MIN)} y={sy(2.45)} width={sx(-8.525) - sx(X_MIN)} height={sy(-2.45) - sy(2.45)} className="court-line" fill="none" />
-          <ThreePointLine />
-          <circle cx={sx(HOOP_X)} cy={sy(0)} r={8} className="hoop" fill="none" />
-          {data.defenders.map((player) => (
-            <g key={`def-${player.id}`}>
-              <line x1={sx(player.start[0])} y1={sy(player.start[1])} x2={sx(player.end[0])} y2={sy(player.end[1])} className="defender-route" markerEnd="url(#defender-arrow)" />
-              <rect x={sx(player.start[0]) - 7} y={sy(player.start[1]) - 7} width={14} height={14} rx={3} className="defender-start" />
-              <rect x={sx(player.end[0]) - 9} y={sy(player.end[1]) - 9} width={18} height={18} rx={4} className="defender-target" />
-            </g>
-          ))}
-          {data.attackers.map((player) => (
-            <g key={player.id}>
-              {player.active && (
-                <>
-                  <circle cx={sx(player.end[0])} cy={sy(player.end[1])} r={22} fill={player.colour} opacity={0.19} stroke={player.colour} strokeWidth={2} />
-                  <line x1={sx(player.start[0])} y1={sy(player.start[1])} x2={sx(player.end[0])} y2={sy(player.end[1])} stroke={player.colour} strokeWidth={3} strokeDasharray="9 6" markerEnd={`url(#arrow-${player.id})`} />
-                  <text x={sx(player.end[0])} y={sy(player.end[1]) + 4} className="target-label" textAnchor="middle">{travel.get(player.name)?.toFixed(1)} m</text>
-                </>
-              )}
-              <circle cx={sx(player.start[0])} cy={sy(player.start[1])} r={10} fill={player.active ? player.colour : "#727b86"} stroke="#f3f5f7" strokeWidth={1.4} />
-              <PlayerLabel point={player.start} name={player.name} />
-            </g>
-          ))}
-        </svg>
-        <aside className="map-sidebar">
-          <div className="map-stat"><span>Likely landing mass</span><strong>{Math.round(data.metrics.likelyMass * 100)}%</strong></div>
-          <div className="map-stat"><span>Historical sample</span><strong>{data.metrics.effectiveSamples}</strong></div>
-          <div className="map-stat"><span>Time to rebound</span><strong>{data.metrics.availableTimeS.toFixed(2)} s</strong></div>
-          <div className="map-stat"><span>Crashers</span><strong>{data.metrics.crashers} / 5</strong></div>
-          <div className="legend-block">
-            <span><i className="legend-dot landing" />Likely landing area</span>
-            <span><i className="legend-dot attack" />Attacker</span>
-            <span><i className="legend-square" />Defensive closure</span>
-          </div>
-        </aside>
-      </div>
-    </section>
+    <figure aria-busy={pending} className={`tactical-sheet ${actual ? "observed-sheet" : "suggested-sheet"} ${pending ? "is-updating" : ""}`}>
+      <figcaption className="sheet-heading">
+        <h2>{actual ? "Actual movement" : "Recommended positioning"}</h2>
+        <p>{actual ? `Release → real rebound · ${data.actualReboundTime.toFixed(2)} s` : pending ? "Updating positions…" : `${data.metrics.crashers} to rebound · choose each role`}</p>
+      </figcaption>
+      <svg className="sheet-court" viewBox="30 35 605 540" role="img" aria-label={actual ? "Static map of actual attacker tracking from release to rebound" : "Static map of recommended attacker positions"}>
+        <defs>
+          {data.attackers.map(player => <marker key={player.id} id={`${prefix}-${player.id}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill={player.colour}/></marker>)}
+          <clipPath id={`${prefix}-court`}><rect x={sx(BASELINE)} y={sy(7.62)} width={sx(1.9)-sx(BASELINE)} height={15.24*scale}/></clipPath>
+        </defs>
+        <rect x={sx(BASELINE)} y={sy(7.62)} width={sx(1.9)-sx(BASELINE)} height={15.24*scale} fill="#f6f5ed"/>
+        {!actual && <g clipPath={`url(#${prefix}-court)`}>{data.surface.filter(c => c[4]).map((c,i) => <circle key={i} cx={sx(c[0])} cy={sy(c[1])} r={7} fill="#ee9940" opacity={c[3]*0.34}/>)}</g>}
+        <g fill="none" stroke="#a4aaa2" strokeWidth={2}>
+          <path d={`M${sx(1.9)},${sy(7.62)} H${sx(BASELINE)} V${sy(-7.62)} H${sx(1.9)}`}/>
+          <path d={`M${sx(0)},${sy(7.62)} V${sy(-7.62)}`}/>
+          <circle cx={sx(0)} cy={sy(0)} r={1.8*scale}/>
+          <rect x={sx(BASELINE)} y={sy(2.45)} width={sx(-8.525)-sx(BASELINE)} height={4.9*scale}/>
+          <circle cx={sx(-8.525)} cy={sy(0)} r={1.8*scale}/>
+          <polyline points={line(arc)}/>
+          <path d={`M${sx(BASELINE)},${sy(-6.6)}H${sx(arc[0][0])} M${sx(BASELINE)},${sy(6.6)}H${sx(arc[80][0])}`}/>
+          <path d={`M${sx(-13.2)},${sy(-.9)}V${sy(.9)}`}/>
+          <circle cx={sx(HOOP_X)} cy={sy(0)} r={7} stroke="#c77337" strokeWidth={3}/>
+        </g>
+        {data.defenders.map(player => <rect key={player.id} x={sx(player.start[0])-8} y={sy(player.start[1])-8} width={16} height={16} rx={2} fill="#6f879c" opacity={0.5}><title>{player.name} at release</title></rect>)}
+        {data.attackers.map((player, i) => {
+          const route = routes[i]; const end = route.at(-1);
+          const start = displayPosition(data, player.name, player.start);
+          return <g key={player.id}>
+            <title>{player.name}: {actual ? route.length ? `${routeLength(route).toFixed(1)} m observed travel` : "Tracking unavailable" : player.active ? "Recommended rebound route" : player.action === "retreat" ? "Transition cover towards half court" : "Holds position"}</title>
+            {!actual && player.active && end && <circle cx={sx(end[0])} cy={sy(end[1])} r={25} fill={player.colour} fillOpacity={0.14} stroke={player.colour} strokeWidth={2}/>}
+            {route.length > 1 && <polyline points={line(route)} fill="none" stroke={player.colour} strokeWidth={3.5} strokeDasharray={actual ? undefined : player.action === "retreat" ? "3 6" : "9 6"} strokeLinejoin="round" strokeLinecap="round" markerEnd={`url(#${prefix}-${player.id})`}/>}
+            {actual && end && <circle cx={sx(end[0])} cy={sy(end[1])} r={5} fill={player.colour}/>}
+            <circle cx={sx(start[0])} cy={sy(start[1])} r={15} fill={player.colour} stroke="white" strokeWidth={2}/>
+            <text x={sx(start[0])} y={sy(start[1])+6} textAnchor="middle" fill="white" fontSize={17} fontWeight={800}>{i+1}</text>
+          </g>;
+        })}
+        {actual && data.actualLanding && <g><circle cx={sx(data.actualLanding[0])} cy={sy(data.actualLanding[1])} r={18} fill="none" stroke="#b56b24" strokeWidth={2} strokeDasharray="4 3"/><title>Observed rebound location</title></g>}
+      </svg>
+      <div className="sheet-roster">{data.attackers.map((player,i) => {
+        const action = roles?.[player.id] ?? player.action;
+        return <span key={player.id} className={actual ? "observed-player" : "recommended-player"}>
+          <b style={{background:player.colour}}>{i+1}</b><span>{surname(player.name)}</span>
+          {actual ? <small>{routes[i].length ? `${routeLength(routes[i]).toFixed(1)} m` : "No track"}</small> :
+            <div className="role-picker" role="group" aria-label={`Role for ${player.name}`}>
+              {(["rebound", "hold", "retreat"] as AttackerAction[]).map(option => <button key={option} type="button" className={action === option ? "active" : ""} disabled={option === "rebound" && reboundCount >= 4 && action !== "rebound"} onClick={() => onActionChange?.(player.id, option)}>{option === "rebound" ? "Rebound" : option === "hold" ? "Hold" : "Get back"}</button>)}
+            </div>}
+        </span>;
+      })}</div>
+      <div className="sheet-note">{actual ? "Solid arrows = observed paths. Squares = defenders at release." : "Max. 4 rebounders · Get back: towards half court within available time."}</div>
+    </figure>
   );
 }

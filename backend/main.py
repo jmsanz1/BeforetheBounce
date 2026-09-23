@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import json
 import os
 import sys
 from functools import lru_cache
@@ -92,7 +93,7 @@ def _records(frame: pd.DataFrame, columns: list[str]) -> list[dict]:
 
 
 @lru_cache(maxsize=128)
-def _analysis(shot_id: str, crashers: int) -> dict:
+def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = None, retreat: tuple[int, ...] = ()) -> dict:
     choices = _choices()
     choice_set = choices[choices["shot_id"].astype(str) == str(shot_id)].copy()
     if choice_set.empty:
@@ -107,6 +108,8 @@ def _analysis(shot_id: str, crashers: int) -> dict:
         surface,
         available_time_s,
         crashers=crashers,
+        selected_player_ids=rebounders,
+        retreat_player_ids=retreat,
     )
     defenders = project_defender_positions(choice_set, recommendations, surface)
     shooter = choice_set.loc[choice_set["shooter"] == 1].iloc[0]
@@ -117,6 +120,8 @@ def _analysis(shot_id: str, crashers: int) -> dict:
         defenders,
         available_time_s,
     )
+    for player, row in zip(payload["attackers"], recommendations.itertuples(index=False)):
+        player["action"] = "rebound" if row.active else "retreat" if row.role == "Cubre contraataque" else "hold"
     payload.pop("orientation", None)
     actual_landing = None
     if pd.notna(shooter["rebound_x_m"]) and pd.notna(shooter["rebound_y_m"]):
@@ -189,11 +194,13 @@ def catalog() -> dict:
         frame = shot_catalog(_choices())
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    names = json.loads((PROJECT_ROOT / "backend" / "matches.json").read_text(encoding="utf-8"))
     items = []
     for row in frame.itertuples(index=False):
         items.append(
             {
                 "gameId": int(row.game_id),
+                **names.get(str(row.game_id), {"homeTeam": "Home team", "awayTeam": "Away team"}),
                 "shotId": str(row.shot_id),
                 "label": str(row.label),
                 "shooter": str(row.player),
@@ -208,9 +215,11 @@ def catalog() -> dict:
 
 
 @app.get("/api/analysis/{shot_id}")
-def analysis(shot_id: str, crashers: int = Query(default=4, ge=1, le=4)) -> dict:
+def analysis(shot_id: str, crashers: int = Query(default=4, ge=0, le=4), rebounders: str | None = Query(default=None), retreat: str = Query(default="")) -> dict:
     try:
-        return _analysis(str(shot_id), crashers)
+        selected = tuple(sorted(int(value) for value in rebounders.split(",") if value.strip())) if rebounders is not None else None
+        back = tuple(sorted(int(value) for value in retreat.split(",") if value.strip()))
+        return _analysis(str(shot_id), crashers, selected, back)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Tiro no encontrado.") from exc
     except (FileNotFoundError, ValueError) as exc:

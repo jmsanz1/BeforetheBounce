@@ -203,6 +203,8 @@ def assign_attacker_zones(
     surface: pd.DataFrame,
     available_time_s: float,
     crashers: int = 2,
+    selected_player_ids: tuple[int, ...] | None = None,
+    retreat_player_ids: tuple[int, ...] = (),
 ) -> pd.DataFrame:
     """Choose nearby crashers and assign staging zones; everyone else holds balance."""
     attackers = choice_set[(choice_set["offense"] == 1) & choice_set["player_id"].notna()].copy()
@@ -213,8 +215,17 @@ def assign_attacker_zones(
         raise ValueError("Se necesitan cinco atacantes.")
     if len(defenders) != 5:
         raise ValueError("Se necesitan cinco defensores.")
-    if crashers not in (1, 2, 3, 4):
-        raise ValueError("El número de jugadores que cargan el rebote debe estar entre uno y cuatro.")
+    attacker_ids = set(attackers["player_id"].astype(int))
+    if selected_player_ids is not None:
+        if len(set(selected_player_ids)) != len(selected_player_ids) or not set(selected_player_ids) <= attacker_ids:
+            raise ValueError("Selecciona atacantes distintos de la jugada actual.")
+        crashers = len(selected_player_ids)
+    if crashers not in (0, 1, 2, 3, 4):
+        raise ValueError("Selecciona entre cero y cuatro jugadores para el rebote.")
+    if len(set(retreat_player_ids)) != len(retreat_player_ids) or not set(retreat_player_ids) <= attacker_ids:
+        raise ValueError("Los jugadores de balance deben pertenecer al ataque.")
+    if set(selected_player_ids or ()) & set(retreat_player_ids):
+        raise ValueError("Un atacante no puede cargar y replegar a la vez.")
 
     # Generate more viable staging zones than needed. The optimizer can then
     # move an attacker away from a locally dominant defender instead of merely
@@ -281,6 +292,10 @@ def assign_attacker_zones(
         for index, player in attackers.iterrows()
         if not bool(player["shooter"]) or float(player["shot_distance_m"]) <= 2.0
     ]
+    if selected_player_ids is not None:
+        eligible_players = [i for i, p in attackers.iterrows() if int(p["player_id"]) in selected_player_ids]
+    else:
+        eligible_players = [i for i in eligible_players if int(attackers.iloc[i]["player_id"]) not in retreat_player_ids]
     if len(eligible_players) < crashers:
         raise ValueError("No hay suficientes atacantes elegibles para cargar el rebote.")
     assignments = (
@@ -298,7 +313,7 @@ def assign_attacker_zones(
     ideal_coverage = float(np.dot(np.exp(-0.5 * ideal_squared / 1.35**2), landing_mass))
     pair_coverage = raw_pair_coverage / max(ideal_coverage, 1e-12)
     costs -= 1.25 * pair_coverage
-    required_separation = {1: 0.0, 2: 1.45, 3: 1.65, 4: 1.85}[crashers]
+    required_separation = {0: 0.0, 1: 0.0, 2: 1.45, 3: 1.65, 4: 1.85}[crashers]
 
     def assignment_cost(option: tuple[tuple[int, ...], tuple[int, ...]]) -> float:
         player_order, zone_order = option
@@ -320,12 +335,11 @@ def assign_attacker_zones(
                 separation_penalty += 28.0 * max(0.0, required_separation - gap) ** 2
         return base - 5.0 * joint_coverage + separation_penalty
 
-    player_order, zone_order = min(
-        assignments,
-        key=assignment_cost,
-    )
+    player_order, zone_order = min(assignments, key=assignment_cost) if crashers else ((), ())
     assigned_zone = dict(zip(player_order, zone_order))
     rows = []
+    retreat_order = sorted(retreat_player_ids)
+    retreat_lanes = dict(zip(retreat_order, np.linspace(-4.5, 4.5, len(retreat_order)) if len(retreat_order) > 1 else [0.0]))
     for index in range(5):
         player = attackers.iloc[index]
         active = index in assigned_zone
@@ -344,7 +358,17 @@ def assign_attacker_zones(
             target_y_value = float(player["y_m"])
             distance = 0.0
             coverage = np.nan
-            colour = "#8A929A"
+            colour = PLAYER_COLOURS[index]
+            if int(player["player_id"]) in retreat_lanes:
+                # Illustrative transition cover: head towards half court in
+                # separate lanes, respecting the same movement-time budget.
+                dx = max(0.0, -0.25 - target_x_value)
+                dy = float(retreat_lanes[int(player["player_id"])]) - target_y_value
+                length = float(np.hypot(dx, dy))
+                fraction = min(1.0, max_reach_m / max(length, 1e-9))
+                target_x_value += fraction * dx
+                target_y_value += fraction * dy
+                distance = length * fraction
             contact_cost_value = np.nan
             effective_reach_value = np.nan
             defender_gap = float(
@@ -360,7 +384,7 @@ def assign_attacker_zones(
                 "player": player["player"],
                 "shooter": bool(player["shooter"]),
                 "active": active,
-                "role": "Carga el rebote" if active else "Mantiene balance",
+                "role": "Carga el rebote" if active else "Cubre contraataque" if int(player["player_id"]) in retreat_lanes else "Mantiene balance",
                 "x_current": float(player["x_m"]),
                 "y_current": float(player["y_m"]),
                 "x_target": target_x_value,

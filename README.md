@@ -13,27 +13,34 @@ This repository is a reproducible interactive entry for the PySport Analytics Cu
 - Estimates each attacker's probability and the team's total offensive-rebound probability.
 - Conditions an empirical landing surface on shot location, shot type, region and three-point status while excluding the selected shot from its own estimate.
 - Assigns one to four non-shooting attackers to distinct landing zones, balancing coverage, travel time, spacing and defensive friction.
-- Preserves the shooter as a balance player and lets the user choose how many other attackers crash the glass.
+- Preserves the shooter as a balance player in automatic selection. Manual role selection can assign any attacker to rebound (up to four), hold position or get back for transition cover.
 - Uses tracked matchup identifiers when available and a one-to-one spatial fallback when they are missing or duplicated.
 - Provides a responsive React/Canvas interface, served by FastAPI, with selectors for shot sample, game, missed shot and number of crashers.
-- Replays 3.2 seconds of real tracking before release, freezes to reveal the heatmap, recommended zones, travel distances and defensive closures, and then resumes the observed tracking through the real rebound.
+- Replays 3.2 seconds of real tracking before release, then continues directly to the observed rebound without recommended movement or a tactical pause. Playback supports 0.25×, 0.5×, 0.75×, 1×, 1.25× and 1.5× controls. The displayed 1× uses a 0.75 base rate (the previous 0.75× pace).
+- Compares static observed attacker paths from release to rebound with static recommended routes in two supporting diagrams.
 - Separates the selected-play replay from a probabilistic laboratory in which every run samples a new landing point and rebound winner.
 - Caps each simulated defender's travel by the distance covered at the speed of the matched attacker. A defender may therefore fail to reach the projected closure point.
 - Prevents the simulated top-down ball path from crossing the physical segment occupied by the backboard.
 - Includes leave-one-game-out validation and unit tests.
 
-The positioning recommendation is explicitly a **model-estimated local counterfactual**, not a causal claim. The selected-play section distinguishes observed tracking from the recommendation shown during the tactical freeze. The probabilistic section is simulated. Transition defence after a rebound commitment is intentionally reserved for a later iteration.
+The positioning recommendation is explicitly a **model-estimated local counterfactual**, not a causal claim. The selected-play video contains observed tracking only; static observed and suggested maps are shown separately. The probabilistic section is simulated. Transition cover is an illustrative, reachable movement towards half court in separate lanes; transition points conceded are not estimated.
 
 ## Interface flow
 
 The web app keeps the complete exploration workflow in one page:
 
-1. **Select the sample and event.** Filter to three-pointers or all shots, choose a game and missed shot, then choose between one and four crashers.
-2. **Watch the selected possession.** The ten tracked players move for 3.2 seconds before the release.
-3. **Read the tactical freeze.** At release, the court displays the shot-conditioned landing heatmap, one shaded target per active attacker, an arrow from the current position, required travel in metres, and the projected response of each matched defender.
-4. **See the real outcome.** Tracking resumes until the observed rebound location and identifies the real rebounder.
-5. **Inspect the static decision map.** The same recommendation remains available without animation for closer comparison.
-6. **Run probabilistic scenarios.** Each click samples another miss location and winner. Attackers move toward their assigned zones while defenders attempt to close at matched movement speed.
+1. **Select the sample and event.** Filter to three-pointers or all shots, choose a game labelled home team – away team, and a missed shot. Team names come from the public dataset match metadata bundled in `backend/matches.json`.
+2. **Watch the real play.** Tracking runs continuously from 3.2 seconds before release through the actual rebound. Pause, slow motion and restart controls remain available. The recommendation never moves players in this video.
+3. **Compare actual and suggested positions.** Two compact, printed-style maps are stacked to the right of the video, with observed movement above recommended positioning. Actual arrows follow each attacker's measured path, clipped and interpolated at release and rebound; missing tracking is labelled rather than replaced with recommendations. Suggested arrows connect release positions to assigned target zones. Colours and numbered player keys match across the maps.
+4. **Experiment in the larger simulation lab below.** Set each player to Rebound, Hold or Get back in the recommended map, or select an automatic group of one to four crashers in the laboratory. Manual selections can include zero rebounders. The optimizer assigns zones to exactly the selected rebounders; Get back uses a travel-budget-limited half-court cover heuristic, and Hold stays at release. The recommendation and simulation update without restarting the observed video. The simulation first reveals the heatmap, then routes, demonstrates movement and returns to release; after a brief pause it runs the sampled rebound race.
+
+On narrow screens, the video sits above the two supporting diagrams. Canvas rendering follows display pixel density and preserves the same horizontal and vertical coordinate scale.
+
+Broadcast tracking measures player centres rather than feet. For classified threes close to the line, the shooter marker has a small, explicitly labelled presentation offset. A white anchor retains the measured position. Model inputs, recommendations, tracking and outcome data are unchanged.
+
+Frontend presentation checks (Node 24+): `node --test frontend/tests/presentation.test.mjs`.
+
+An explicit empty `rebounders=` selection means nobody crashes. Without that parameter the model chooses the specified number automatically. Manual selection takes precedence over the count.
 
 The default showcase is Patty Mills' missed right-corner three in game `184439`, with four crashers. All controls remain editable.
 
@@ -71,7 +78,7 @@ On Windows, the build-and-run steps are also wrapped by:
 .\scripts\run_web.ps1 -Python ".venv\Scripts\python.exe" -Port 8000
 ```
 
-The original `streamlit_app.py` remains available as a legacy fallback. The React/FastAPI app is the primary competition interface.
+The React/FastAPI app is the only competition interface.
 
 ## API
 
@@ -79,7 +86,8 @@ The browser consumes two read-only endpoints:
 
 ```text
 GET /api/catalog
-GET /api/analysis/{shot_id}?crashers=1..4
+GET /api/analysis/{shot_id}?crashers=0..4
+GET /api/analysis/{shot_id}?rebounders=player_id,player_id&retreat=player_id
 ```
 
 `/api/catalog` returns the selectable games and missed shots. `/api/analysis` returns the release-time landing surface, offensive assignments, defender projections, pre- and post-shot tracking, observed rebound information and metrics required by both animations.
@@ -125,12 +133,10 @@ backend/main.py               FastAPI catalogue and shot-analysis endpoints
 frontend/src/App.tsx          selectors and page composition
 frontend/src/ReboundCanvas.tsx real replay and probabilistic simulation
 frontend/src/CourtOverview.tsx static release-time decision map
-streamlit_app.py              legacy fallback demo
 src/beforethebounce/data.py   SkillCorner ingestion and leakage-safe features
 src/beforethebounce/landing.py landing surface, zone assignment and defence
 src/beforethebounce/model.py  conditional softmax choice model
 src/beforethebounce/optimize.py constrained local optimizer
-src/beforethebounce/viz.py    legacy Altair half-court visualization
 scripts/prepare_web_data.py   choice-set and full-play tracking cache builder
 scripts/validate.py           leave-one-game-out evaluation
 tests/                        synthetic unit tests

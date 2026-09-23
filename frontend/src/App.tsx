@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { loadAnalysis, loadCatalog } from "./api";
 import CourtOverview from "./CourtOverview";
 import ReboundCanvas from "./ReboundCanvas";
-import type { AnalysisPayload, ShotCatalogItem } from "./types";
+import type { AnalysisPayload, ShotCatalogItem, AttackerAction } from "./types";
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
 
@@ -20,6 +20,9 @@ export default function App() {
   const [gameId, setGameId] = useState<number | null>(null);
   const [shotId, setShotId] = useState("");
   const [crashers, setCrashers] = useState(4);
+  const [manual, setManual] = useState<{ shotId: string; roles: Record<number, AttackerAction> } | null>(null);
+  const roles = manual?.shotId === shotId ? manual.roles : undefined;
+  const [observed, setObserved] = useState<AnalysisPayload | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -56,17 +59,25 @@ export default function App() {
 
   useEffect(() => {
     if (!shotId) return;
-    const key = `${shotId}:${crashers}`;
+    const key = `${shotId}:${crashers}:${JSON.stringify(roles ?? null)}`;
     const cached = cache.current.get(key);
-    if (cached) { setAnalysis(cached); setRefreshing(false); return; }
+    if (cached) { setObserved(previous => previous?.shot.id === cached.shot.id ? previous : cached); setAnalysis(cached); setRefreshing(false); return; }
     const controller = new AbortController();
     setRefreshing(true); setError("");
-    loadAnalysis(shotId, crashers, controller.signal)
-      .then((payload) => { cache.current.set(key, payload); setAnalysis(payload); setRefreshing(false); })
+    loadAnalysis(shotId, crashers, controller.signal, roles)
+      .then((payload) => { cache.current.set(key, payload); setObserved(previous => previous?.shot.id === payload.shot.id ? previous : payload); setAnalysis(payload); setRefreshing(false); })
       .catch((reason: Error) => { if (reason.name !== "AbortError") { setError(reason.message); setRefreshing(false); } });
     return () => controller.abort();
-  }, [shotId, crashers]);
+  }, [shotId, crashers, roles]);
 
+  const changeRole = (id: number, action: AttackerAction) => {
+    if (!analysis || analysis.shot.id !== shotId) return;
+    const next = { ...(roles ?? Object.fromEntries(analysis.attackers.map(player => [player.id, player.action]))) };
+    next[id] = action;
+    if (Object.values(next).filter(value => value === "rebound").length > 4) return;
+    setManual({ shotId, roles: next });
+  };
+  const gameNames = new Map(catalog.map(shot => [shot.gameId, `${shot.homeTeam} – ${shot.awayTeam}`]));
   const selected = catalog.find((shot) => shot.shotId === shotId);
 
   return (
@@ -79,19 +90,25 @@ export default function App() {
       <main id="top">
         <section className="hero">
           <div><span className="eyebrow">From tracking to decision</span><h1>Own the space <em>before</em> the bounce.</h1><p>We estimate where a missed shot will land, identify which attackers can reach distinct rebound zones and model how the defence closes those routes.</p></div>
-          {selected && <div className="hero-shot"><span>Selected play</span><strong>{selected.shooter}</strong><small>Game {selected.gameId} · {selected.region.replaceAll("_", " ")}</small></div>}
+          {selected && <div className="hero-shot"><span>Selected play</span><strong>{selected.shooter}</strong><small>{gameNames.get(selected.gameId)} · {selected.region.replaceAll("_", " ")}</small></div>}
         </section>
 
         <section className="control-deck">
           <div className="control-group segmented"><span>Shot sample</span><div><button className={scope === "triples" ? "active" : ""} onClick={() => setScope("triples")}>Three-pointers</button><button className={scope === "all" ? "active" : ""} onClick={() => setScope("all")}>All shots</button></div></div>
-          <label className="control-group"><span>Game</span><select value={gameId ?? ""} onChange={(event) => { const id = Number(event.target.value); setGameId(id); setShotId(scoped.find((shot) => shot.gameId === id)?.shotId ?? ""); }}>{games.map((game) => <option key={game} value={game}>Game {game}</option>)}</select></label>
+          <label className="control-group"><span>Game</span><select value={gameId ?? ""} onChange={(event) => { const id = Number(event.target.value); setGameId(id); setShotId(scoped.find((shot) => shot.gameId === id)?.shotId ?? ""); }}>{games.map((game) => <option key={game} value={game}>{gameNames.get(game)}</option>)}</select></label>
           <label className="control-group shot-select"><span>Missed shot</span><select value={shotId} onChange={(event) => setShotId(event.target.value)}>{gameShots.map((shot) => <option key={shot.shotId} value={shot.shotId}>{shot.label}</option>)}</select></label>
-          <div className="control-group segmented crashers"><span>Crashers</span><div>{[1, 2, 3, 4].map((count) => <button key={count} className={crashers === count ? "active" : ""} onClick={() => setCrashers(count)}>{count}</button>)}</div></div>
         </section>
 
         {error && <div className="error-banner"><strong>Could not load the analysis.</strong><span>{error}</span></div>}
         {loading || (!analysis && refreshing) ? <Skeleton /> : analysis && (
           <>
+            <div className="comparison-grid">
+              <ReboundCanvas data={observed ?? analysis} mode="actual" />
+              <div className="supporting-maps">
+                <CourtOverview data={observed ?? analysis} kind="actual" />
+                <CourtOverview data={analysis} kind="recommended" roles={roles} onActionChange={changeRole} pending={refreshing} />
+              </div>
+            </div>
             <section className={`metric-strip ${refreshing ? "is-refreshing" : ""}`}>
               <Metric label="Similar shots" value={String(analysis.metrics.effectiveSamples)} />
               <Metric label="Time to rebound" value={`${analysis.metrics.availableTimeS.toFixed(2)} s`} accent="#66d1ff" />
@@ -99,9 +116,13 @@ export default function App() {
               <Metric label="Transition balance" value={`${analysis.metrics.balance} / 5`} accent="#77d59a" />
               <Metric label="Actual rebound" value={analysis.shot.actualOffensiveRebound ? "OFF" : "DEF"} accent={analysis.shot.actualOffensiveRebound ? "#ff7a4b" : "#65aef2"} />
             </section>
-            <ReboundCanvas data={analysis} mode="actual" />
-            <CourtOverview data={analysis} />
-            <ReboundCanvas data={analysis} mode="simulation" />
+            <section className="simulation-workspace" aria-busy={refreshing}>
+              <div className="lab-toolbar">
+                <div><span className="eyebrow">Try your rebound strategy</span><h2>Simulation lab</h2><p>Use the player roles above, or choose an automatic group below.</p></div>
+                <div className="control-group segmented crashers"><span>{roles ? "Custom roles · or choose automatically" : "Automatic rebounders"}</span><div>{[1, 2, 3, 4].map((count) => <button key={count} aria-pressed={!roles && crashers === count} className={!roles && crashers === count ? "active" : ""} onClick={() => { setManual(null); setCrashers(count); }}>{count}</button>)}</div></div>
+              </div>
+              {refreshing ? <div className="simulation-updating" role="status">Updating the recommendation for {roles ? Object.values(roles).filter(action => action === "rebound").length : crashers} attackers…</div> : <ReboundCanvas data={analysis} mode="simulation" />}
+            </section>
             <section className="panel assignment-panel">
               <div className="section-heading"><div><span className="eyebrow">Route detail</span><h2>Attacker assignments</h2></div><p>The recommendation balances landing coverage, travel time and defensive friction.</p></div>
               <div className="table-wrap"><table><thead><tr><th>Attacker</th><th>Role</th><th>Primary defender</th><th>Travel</th><th>Open reach</th><th>Contact cost</th><th>Landing coverage</th></tr></thead><tbody>
