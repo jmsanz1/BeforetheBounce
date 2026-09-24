@@ -230,7 +230,14 @@ def assign_attacker_zones(
     # Generate more viable staging zones than needed. The optimizer can then
     # move an attacker away from a locally dominant defender instead of merely
     # assigning fixed landing peaks.
-    zones = _zone_centres(surface, count=14, min_separation_m=0.90)
+    # A lone rebounder attacks the actual probability peak. With two or more,
+    # staging points optimize the amount of nearby landing mass each player
+    # can cover without duplicating a teammate's area.
+    zones = (
+        surface.sort_values("mass", ascending=False).head(1).reset_index(drop=True)
+        if crashers == 1
+        else _zone_centres(surface, count=14, min_separation_m=0.90)
+    )
     raw_distance = np.hypot(
         attackers["x_m"].to_numpy()[:, None] - zones["x_m"].to_numpy()[None, :],
         attackers["y_m"].to_numpy()[:, None] - zones["y_m"].to_numpy()[None, :],
@@ -301,7 +308,10 @@ def assign_attacker_zones(
     assignments = (
         (player_order, zone_order)
         for player_order in combinations(eligible_players, crashers)
-        for zone_order in permutations(range(len(zones)), crashers)
+        # With one rebounder there is no spacing trade-off: make the intent
+        # legible and send that player towards the strongest coverage zone.
+        # With several rebounders the joint optimizer redistributes all zones.
+        for zone_order in (((0,),) if crashers == 1 else permutations(range(len(zones)), crashers))
     )
     landing_points = surface[["x_m", "y_m"]].to_numpy(dtype=float)
     landing_mass = surface["mass"].to_numpy(dtype=float)

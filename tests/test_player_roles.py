@@ -27,6 +27,19 @@ def test_transition_cover_is_forward_and_reachable_while_hold_stays_put(state_an
     held=result[result.player_id.isin([3,4])]
     assert (held.distance_m == 0).all()
 
+def test_single_rebounder_targets_the_highest_probability_zone(state_and_surface):
+    state, surface = state_and_surface
+    surface = surface.copy()
+    surface["mass"] = 1e-6
+    surface.loc[(surface.x_m == -9) & (surface.y_m == 2), "mass"] = 1.0
+    surface["mass"] /= surface["mass"].sum()
+    hottest = surface.sort_values("mass", ascending=False).iloc[0]
+    result = assign_attacker_zones(state, surface, 1.7, selected_player_ids=(2,))
+    rebounder = result.loc[result.player_id == 2].iloc[0]
+    assert rebounder.active
+    assert np.hypot(rebounder.x_target - hottest.x_m, rebounder.y_target - hottest.y_m) < 1e-9
+    assert rebounder.distance_m > 0.25
+
 def test_no_crashers_is_a_valid_balance_strategy(state_and_surface):
     state,surface=state_and_surface
     result=assign_attacker_zones(state,surface,1.7,selected_player_ids=(),retreat_player_ids=(0,1,2,3,4))

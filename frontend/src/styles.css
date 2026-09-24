@@ -108,12 +108,12 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 @media(max-width:550px){.comparison-grid{gap:8px}.sheet-heading{height:105px}.sheet-heading h2{font-size:13px}.sheet-heading p{font-size:9px}.sheet-kicker{font-size:8px}.sheet-kicker b{display:none}.sheet-court{height:220px}.sheet-roster{padding:8px;gap:6px}.sheet-roster>span{font-size:9px;gap:4px}.sheet-roster small{font-size:8px}.sheet-note{padding:4px 8px 10px;font-size:8px}.sheet-roster b{width:14px;height:14px;font-size:8px}.lab-toolbar{align-items:flex-start;flex-direction:column;gap:14px}.lab-toolbar h2{font-size:24px}.lab-panel .canvas-stage{height:410px}.comparison-grid .actual-panel .canvas-stage{height:340px}.control-deck{grid-template-columns:1fr 1fr}.shot-select{grid-column:1/-1;grid-row:auto}.comparison-grid .actual-panel .section-heading{height:auto;min-height:85px}.sheet-heading .sheet-kicker{letter-spacing:0}}
 .comparison-grid .actual-panel .speed-control select{font-size:11px;min-width:64px}
 /* Two columns: replay plus two compact tactical sheets stacked vertically. */
-.comparison-grid{--comparison-height:clamp(440px,calc(100svh - 145px),650px);grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:14px;align-items:stretch}
+.comparison-grid{--comparison-height:clamp(390px,calc(100svh - 220px),540px);grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);gap:14px;align-items:stretch}
 .comparison-grid>.actual-panel{grid-column:auto;height:var(--comparison-height)}
 .comparison-grid .actual-panel .section-heading{height:58px;min-height:58px;padding:9px 14px;gap:2px}
 .comparison-grid .actual-panel .section-heading .eyebrow{display:none}.comparison-grid .actual-panel .section-heading h2{font-size:21px}
 .comparison-grid .actual-panel .canvas-stage{height:auto;flex:1;min-height:0}
-.supporting-maps{height:var(--comparison-height);display:grid;grid-template-rows:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
+.supporting-maps{height:var(--comparison-height);display:grid;grid-template-rows:minmax(150px,.72fr) minmax(250px,1.28fr);gap:10px;min-width:0}
 .tactical-sheet{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,.9fr);grid-template-rows:38px minmax(0,1fr) 25px;gap:0;min-height:0}
 .sheet-heading{height:auto;grid-column:1/-1;padding:6px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sheet-heading h2{font-size:17px;margin:0;letter-spacing:-.025em}.sheet-heading p{font-size:11px;max-width:170px;text-align:right;line-height:1.2}
@@ -126,8 +126,156 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 .role-picker button{min-width:0;height:22px;padding:0 2px;border:1px solid #bfc6b6;border-radius:4px;background:#f9faf5;color:#4f5b50;font:700 8px/1 Manrope,system-ui;cursor:pointer;white-space:nowrap}
 .role-picker button:hover:not(:disabled){border-color:#9a6630}.role-picker button.active{background:#b17635;border-color:#9a6630;color:#fff}.role-picker button:disabled{opacity:.42;cursor:not-allowed}
 .sheet-note{grid-column:1/-1;grid-row:3;font-size:8px;line-height:1.2;padding:4px 10px;border-top:1px solid #899b851a}
+.observed-sheet{grid-template-columns:1fr;grid-template-rows:38px minmax(0,1fr)}
+.observed-sheet .sheet-court{grid-column:1;grid-row:2}.observed-sheet .sheet-note{display:none}
 .is-updating .sheet-court{opacity:.4}
 @media(max-width:1100px){.comparison-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tactical-sheet{grid-template-columns:minmax(0,1fr) minmax(155px,1fr)}.sheet-heading h2{font-size:13px}.sheet-heading p{max-width:120px;font-size:8px}}
-@media(max-width:800px){.comparison-grid{grid-template-columns:minmax(0,1fr);--comparison-height:500px}.comparison-grid>.actual-panel{height:500px}.supporting-maps{height:490px}.tactical-sheet{grid-template-columns:minmax(0,1fr) minmax(175px,.85fr)}.sheet-heading h2{font-size:15px}.sheet-heading p{max-width:none;font-size:9px}.sheet-roster>span{font-size:11px}.sheet-roster select{font-size:11px;width:88px}}
+@media(max-width:800px){.comparison-grid{grid-template-columns:minmax(0,1fr);--comparison-height:500px}.comparison-grid>.actual-panel{height:500px}.supporting-maps{height:490px;grid-template-rows:minmax(150px,.72fr) minmax(270px,1.28fr)}.tactical-sheet{grid-template-columns:minmax(0,1fr) minmax(175px,.85fr)}.observed-sheet{grid-template-columns:1fr}.sheet-heading h2{font-size:15px}.sheet-heading p{max-width:none;font-size:9px}.sheet-roster>span{font-size:11px}}
 @media(max-width:440px){.comparison-grid{gap:10px}.comparison-grid>.actual-panel{height:490px}.comparison-grid .actual-panel .section-heading{height:62px;min-height:62px}.comparison-grid .actual-panel .section-heading p{font-size:10px}.supporting-maps{height:450px}.tactical-sheet{grid-template-columns:minmax(0,1fr) 171px;grid-template-rows:42px minmax(0,1fr) 25px}.sheet-heading{padding:5px 8px}.sheet-heading h2{font-size:13px}.sheet-heading p{font-size:8px;max-width:102px}.sheet-roster{padding-right:7px;gap:5px}.sheet-roster>span{font-size:9px;gap:3px;grid-template-columns:14px minmax(0,1fr) auto}.sheet-roster b{width:14px;height:14px;font-size:8px}.sheet-roster select{font-size:10px;width:76px}.sheet-note{padding:3px 8px;font-size:7.5px}}
 @media(min-width:801px){.tactical-sheet{grid-template-rows:32px minmax(0,1fr) 19px}.sheet-heading{padding-block:4px}.sheet-note{padding-top:3px;font-size:7.5px}}
+
+/* Three aligned media cards: replay, real movement and recommendation. */
+.comparison-grid{--visual-height:calc(var(--comparison-height) - 115px);grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.48fr);align-items:stretch}
+.comparison-grid>.actual-panel,.comparison-grid>.tactical-sheet{height:var(--comparison-height);margin:0;min-height:0}
+.actual-panel .section-heading p,.actual-panel .playback-status,.actual-panel .tracking-note{display:none}
+.comparison-grid .actual-panel .canvas-stage{height:var(--visual-height);min-height:var(--visual-height);flex:0 0 var(--visual-height)}
+.comparison-grid .actual-panel .playback-bar{flex-wrap:nowrap;gap:6px;padding-inline:8px}
+.comparison-grid .actual-panel .restart-button{width:36px;min-width:36px;padding:0;font-size:0}
+.comparison-grid .actual-panel .restart-button::after{content:"↻";font-size:16px}
+.comparison-grid .actual-panel .primary-button{white-space:nowrap}
+.comparison-grid>.tactical-sheet{background:linear-gradient(145deg,rgba(17,21,28,.96),rgba(11,14,19,.96));color:#e9edf1;border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.18);grid-template-rows:58px var(--visual-height) 1fr;overflow:hidden}
+.comparison-grid>.suggested-sheet{grid-template-columns:minmax(0,1fr) 166px}
+.comparison-grid>.tactical-sheet .sheet-heading{display:flex;grid-column:1/-1;height:58px;min-height:58px;padding:9px 14px;background:transparent;border-bottom:1px solid rgba(255,255,255,.055)}
+.comparison-grid>.tactical-sheet .sheet-heading h2{color:#f0f2f5;font:700 21px Manrope;margin:0}.comparison-grid>.tactical-sheet .sheet-heading p{display:none}
+.comparison-grid>.tactical-sheet .sheet-court{grid-row:2;height:var(--visual-height);background:#f6f5ed}
+.comparison-grid>.suggested-sheet .sheet-roster{grid-row:2;color:#e9edf1;background:#10141a;padding:6px 8px}
+.comparison-grid>.tactical-sheet .sheet-note{display:none}
+@media(max-width:900px){.comparison-grid{grid-template-columns:minmax(0,1fr);--comparison-height:500px}.comparison-grid>.actual-panel,.comparison-grid>.tactical-sheet{height:500px}}
+
+/* Final two-block layout: identical 1000:650 visual surfaces. */
+.comparison-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.comparison-grid>.actual-panel,.comparison-grid>.tactical-sheet{height:auto;margin:0;min-height:0}
+.comparison-grid .actual-panel .canvas-stage{width:100%;height:auto;min-height:0;aspect-ratio:1000/650;flex:none}
+.comparison-grid .actual-panel .canvas-stage canvas{width:100%;height:100%;object-fit:contain}
+.comparison-grid .actual-panel .playback-bar{flex-wrap:nowrap;gap:8px;padding-inline:10px}
+.comparison-grid .actual-panel .restart-button{width:38px;min-width:38px;padding:0;font-size:0}
+.comparison-grid .actual-panel .primary-button{white-space:nowrap}
+.comparison-grid>.tactical-sheet{background:linear-gradient(145deg,rgba(17,21,28,.96),rgba(11,14,19,.96));color:#e9edf1;border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.18);grid-template-columns:minmax(0,1fr);grid-template-rows:58px auto auto;overflow:hidden}
+.comparison-grid>.tactical-sheet .sheet-heading{display:flex;grid-column:1;height:58px;min-height:58px;padding:9px 14px;background:transparent;border-bottom:1px solid rgba(255,255,255,.055)}
+.comparison-grid>.tactical-sheet .sheet-heading h2{color:#f0f2f5;font:700 21px Manrope;margin:0}.comparison-grid>.tactical-sheet .sheet-heading p{display:none}
+.movement-toggle{margin-left:auto;border:1px solid #3a4653;border-radius:7px;background:#171c24;color:#c7d0dc;padding:0 11px;height:34px;font:700 10px Manrope;cursor:pointer;white-space:nowrap}
+.movement-toggle:hover,.movement-toggle[aria-pressed="true"]{border-color:#ff875b;color:#fff}.movement-toggle[aria-pressed="true"]{background:#70402f}
+.comparison-grid>.tactical-sheet .sheet-court{grid-column:1;grid-row:2;width:100%;height:auto;aspect-ratio:1000/650;background:#f6f5ed}
+.comparison-grid>.suggested-sheet .sheet-roster{grid-column:1;grid-row:3;display:grid;grid-template-columns:minmax(0,1fr);color:#e9edf1;background:#10141a;padding:9px 12px;gap:5px}
+.comparison-grid>.suggested-sheet .sheet-roster>span{grid-template-columns:22px minmax(100px,1fr) minmax(250px,1.6fr);gap:8px}
+.comparison-grid>.suggested-sheet .role-picker{grid-column:3}
+.comparison-grid>.tactical-sheet .sheet-note{display:none}
+@media(max-width:900px){.comparison-grid{grid-template-columns:minmax(0,1fr)}.comparison-grid>.actual-panel,.comparison-grid>.tactical-sheet{height:auto}}
+@media(max-width:560px){.comparison-grid>.suggested-sheet .sheet-roster>span{grid-template-columns:18px minmax(75px,1fr)}.comparison-grid>.suggested-sheet .role-picker{grid-column:2}.movement-toggle{font-size:9px;padding-inline:8px}}
+
+/* Compact the two media surfaces without changing their shared aspect ratio. */
+.comparison-grid .actual-panel .canvas-stage,.comparison-grid>.tactical-sheet .sheet-court{width:clamp(385px,calc(153.846svh - 461.5px),485px);max-width:100%;height:auto;aspect-ratio:1000/650;justify-self:center;margin-inline:auto}
+.comparison-grid>.tactical-sheet .sheet-court{background:transparent}
+.comparison-grid>.suggested-sheet .sheet-roster{padding:5px 10px;gap:2px}
+.comparison-grid>.suggested-sheet .sheet-roster>span{grid-template-columns:18px minmax(90px,1fr) minmax(220px,1.5fr);gap:6px;font-size:9px;min-height:18px}
+.comparison-grid>.suggested-sheet .sheet-roster b{width:16px;height:16px;font-size:9px}
+.comparison-grid>.suggested-sheet .role-picker{grid-column:3;gap:3px}
+.comparison-grid>.suggested-sheet .role-picker button{height:18px;font-size:7.5px}
+@media(max-width:560px){.comparison-grid>.suggested-sheet .sheet-roster>span{grid-template-columns:18px minmax(75px,1fr)}.comparison-grid>.suggested-sheet .role-picker{grid-column:2}.comparison-grid .actual-panel .canvas-stage,.comparison-grid>.tactical-sheet .sheet-court{width:100%}}
+
+/* Persistent strategy controls and tabbed analysis views. */
+.control-deck{grid-template-columns:auto minmax(210px,1fr) minmax(320px,1.45fr) auto;align-items:end}
+.view-tabs{justify-self:end}.view-tabs>div{min-width:194px}.view-tabs button{flex:1}
+.role-strategy{position:relative;display:grid;grid-template-columns:minmax(280px,.92fr) minmax(0,2.7fr);margin-bottom:12px;overflow:hidden;transition:opacity .18s}
+.role-strategy.is-refreshing{opacity:.72}
+.role-strategy-copy{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:4px;padding:9px 14px;border-right:1px solid var(--line)}
+.role-strategy-copy .eyebrow{margin:0 0 2px}.role-strategy-copy h2{font:700 18px Manrope;margin:0}.role-strategy-copy p{margin:0;color:#8f99a6;font-size:10px;line-height:1.35}
+.reset-recommendation{grid-column:1;justify-self:start;border:0;background:transparent;color:#ff8b62;padding:0;font:700 9px Manrope;text-transform:uppercase;letter-spacing:.05em}
+.reset-recommendation:hover{color:#fff}
+.role-roster{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;padding:9px 10px;background:#0f1319}
+.role-player{min-width:0}.role-player-name{display:flex;align-items:center;gap:6px;min-width:0;margin-bottom:5px;color:#e8edf2;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.role-player-name b{display:grid;place-items:center;width:17px;height:17px;border-radius:50%;flex:0 0 17px;color:#fff;font-size:9px}
+.role-strategy .role-picker{grid-column:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.role-strategy .role-picker button{height:22px;font-size:7.5px}
+.strategy-updating{position:absolute;right:12px;top:5px;color:#ff9a73;font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.comparison-grid .actual-panel .canvas-stage,.comparison-grid>.tactical-sheet .sheet-court{width:clamp(340px,calc(153.846svh - 570px),455px)}
+.comparison-grid>.tactical-sheet{grid-template-rows:58px auto}
+.simulation-view{position:relative;margin-bottom:18px}
+.simulation-view>.lab-panel{max-width:920px;margin:0 auto}
+.simulation-view .lab-panel .canvas-stage{height:auto;aspect-ratio:1000/650}
+.simulation-view .lab-panel .canvas-stage canvas{width:100%;height:100%;object-fit:contain}
+.simulation-update-overlay{position:absolute;inset:0;display:grid;place-items:center;border-radius:16px;background:rgba(7,9,13,.48);color:#fff;font:700 12px Manrope;letter-spacing:.03em;pointer-events:none}
+@media(max-width:1050px){
+ .control-deck{grid-template-columns:auto minmax(170px,1fr) minmax(240px,1.35fr) auto}
+ .role-strategy{grid-template-columns:240px minmax(0,1fr)}
+ .role-strategy-copy{grid-template-columns:1fr;gap:3px}.role-strategy-copy p{font-size:9px}.reset-recommendation{grid-column:1}
+}
+@media(max-width:800px){
+ .control-deck{grid-template-columns:1fr 1fr}.shot-select{grid-column:1}.view-tabs{grid-column:2;justify-self:stretch}.view-tabs>div{min-width:0}
+ .role-strategy{grid-template-columns:1fr}.role-strategy-copy{border-right:0;border-bottom:1px solid var(--line)}
+ .role-roster{overflow-x:auto;grid-template-columns:repeat(5,minmax(155px,1fr))}
+ .comparison-grid .actual-panel .canvas-stage,.comparison-grid>.tactical-sheet .sheet-court{width:100%}
+}
+@media(max-width:520px){.control-deck{grid-template-columns:1fr}.shot-select,.view-tabs{grid-column:1}.role-roster{grid-template-columns:repeat(5,155px)}}
+
+/* Main tab switches only the left workspace; player roles stay fixed at right. */
+.control-deck{grid-template-columns:auto minmax(230px,1fr) minmax(360px,1.55fr)}
+.view-switch{display:block;width:max-content;margin:0 0 12px}
+.view-switch>div{display:flex;height:42px;min-width:292px;background:#171c24;border:1px solid #303844;border-radius:10px;padding:4px}
+.view-switch button{flex:1;border:0;background:transparent;color:#929ca9;border-radius:7px;padding:0 20px;font:700 12px Manrope;white-space:nowrap}
+.view-switch button.active{background:#ff7445;color:#fff;box-shadow:0 5px 16px rgba(255,105,55,.24)}
+.analysis-layout{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:12px;align-items:start;margin-bottom:18px}
+.analysis-content{min-width:0;height:clamp(322px,calc(100svh - 253.5px),397px);margin:0;overflow:hidden}
+.analysis-content .comparison-grid{height:100%;margin:0;gap:0;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.analysis-content .comparison-grid>.actual-panel,.analysis-content .comparison-grid>.tactical-sheet{margin:0;border:0;border-radius:0;box-shadow:none;background:transparent}
+.analysis-content .comparison-grid>.actual-panel{border-right:1px solid var(--line)}
+.analysis-content .comparison-grid>.actual-panel .canvas-stage{background:#090b0f}
+.analysis-content .comparison-grid .section-heading h2,.analysis-content .comparison-grid .sheet-heading h2{font-size:18px}
+.analysis-content .comparison-grid>.tactical-sheet .sheet-heading{border-bottom-color:rgba(255,255,255,.055)}
+.analysis-content .simulation-view{height:100%;margin:0}
+.analysis-content .simulation-view>.lab-panel{display:flex;flex-direction:column;max-width:none;height:100%;margin:0;border:0;border-radius:0;box-shadow:none;background:transparent}
+.analysis-content .simulation-view .lab-panel .section-heading{height:58px;min-height:58px;padding:9px 14px;align-items:center}
+.analysis-content .simulation-view .lab-panel .section-heading h2{font-size:18px}
+.analysis-content .simulation-view .lab-panel .section-heading .eyebrow,.analysis-content .simulation-view .lab-panel .section-heading p{display:none}
+.analysis-content .simulation-view .lab-panel .canvas-stage{width:100%;height:auto;min-height:0;aspect-ratio:auto;flex:1}
+.analysis-content .simulation-view .lab-panel .playback-bar{flex:0 0 auto;flex-wrap:nowrap;gap:8px;padding:9px 10px}
+.analysis-content .simulation-view .compact-simulation-body{display:grid;grid-template-columns:minmax(0,1fr) 350px;min-height:0;flex:1;background:#090b0f}
+.analysis-content .simulation-view .compact-simulation-body>.canvas-stage{width:100%;height:100%;min-height:0;aspect-ratio:auto;flex:none;background:#090b0f}
+.analysis-content .simulation-view .landing-picker canvas{cursor:crosshair}
+.compact-simulation-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;border-left:1px solid var(--line);background:#10151c}
+.compact-simulation-info section{min-width:0;padding:10px 9px;border-right:1px solid rgba(255,255,255,.06)}.compact-simulation-info section:last-child{border-right:0}
+.compact-simulation-info section>span{display:block;color:#ff926c;font:800 8px Manrope;text-transform:uppercase;letter-spacing:.1em}
+.compact-simulation-info section>strong{display:block;margin:4px 0 6px;color:#f1f3f6;font:700 15px Manrope}
+.landing-mode-toggle{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin-bottom:4px;padding:2px;border:1px solid #333d49;border-radius:6px;background:#0c1016}.landing-mode-toggle button{height:19px;padding:0 3px;border:0;border-radius:4px;background:transparent;color:#808b99;font:700 7px Manrope;cursor:pointer}.landing-mode-toggle button.active{background:#ff7445;color:#fff}
+.landing-choice{margin:0 0 5px;padding:4px 5px;border:1px dashed #4a5564;border-radius:5px;color:#8e99a7;font-size:7.5px;line-height:1.2}.landing-choice.is-selected{border-style:solid;border-color:#ff8255;background:#2d211d;color:#fff}
+.compact-simulation-info ol,.compact-simulation-info ul{display:grid;gap:3px;margin:0 0 6px;padding:0;list-style:none;color:#aab3bf;font-size:8px}
+.compact-simulation-info ol{counter-reset:step}.compact-simulation-info ol li{counter-increment:step;padding:3px 4px;border:1px solid transparent;border-radius:5px;transition:background .18s,border-color .18s,color .18s}.compact-simulation-info ol li::before{content:counter(step);display:inline-grid;place-items:center;width:14px;height:14px;margin-right:5px;border-radius:4px;background:#202733;color:#cbd2db;font-size:7px}.compact-simulation-info ol li.is-complete{color:#d7dde5}.compact-simulation-info ol li.is-complete::before{background:#354152;color:#fff}.compact-simulation-info ol li.is-active{color:#fff;background:#34251f;border-color:#ff8255}.compact-simulation-info ol li.is-active::before{background:#ff7445;color:#fff;box-shadow:0 0 10px rgba(255,116,69,.45)}
+.compact-simulation-info ul li{display:flex;align-items:center;gap:5px;min-width:0}.compact-simulation-info ul i{width:7px;height:7px;border-radius:50%;flex:none}.compact-simulation-info ul li>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.compact-simulation-info ul em{display:block;color:#778390;font-size:7px;font-style:normal}.compact-simulation-info ul li small{margin-left:auto;color:#eef1f5;white-space:nowrap}
+.compact-simulation-info section>small{display:block;color:#778390;font-size:8px;line-height:1.35}
+.analysis-content .simulation-view .compact-panel .tracking-note{display:none}
+.analysis-layout>.role-strategy{display:flex;flex-direction:column;min-width:0;height:auto;margin:0;overflow:hidden}
+.analysis-layout>.role-strategy .role-strategy-copy{display:block;padding:15px 16px 13px;border-right:0;border-bottom:1px solid var(--line)}
+.analysis-layout>.role-strategy .role-strategy-copy h2{font-size:21px;margin-top:2px}
+.analysis-layout>.role-strategy .role-strategy-copy p{margin-top:7px;font-size:10px;line-height:1.45}
+.analysis-layout>.role-strategy .reset-recommendation{margin-top:8px}
+.analysis-layout>.role-strategy .role-roster{display:grid;grid-template-columns:1fr;align-content:start;gap:0;padding:5px 12px 9px;flex:1}
+.analysis-layout>.role-strategy .role-player{display:grid;grid-template-columns:minmax(86px,.8fr) minmax(0,1.5fr);align-items:center;gap:7px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.055)}
+.analysis-layout>.role-strategy .role-player:last-child{border-bottom:0}
+.analysis-layout>.role-strategy .role-player-name{margin:0;font-size:10px}
+.analysis-layout>.role-strategy .role-picker button{height:27px;font-size:8px}
+.analysis-layout>.role-strategy .strategy-updating{top:8px;right:10px}
+@media(max-width:1050px){
+ .control-deck{grid-template-columns:auto minmax(190px,1fr) minmax(280px,1.4fr)}
+ .analysis-layout{grid-template-columns:minmax(0,1fr) 330px}
+ .analysis-layout>.role-strategy .role-player{grid-template-columns:76px minmax(0,1fr)}
+}
+@media(max-width:900px){
+ .control-deck{grid-template-columns:1fr 1fr}.shot-select{grid-column:1/-1}
+ .analysis-layout{grid-template-columns:1fr}
+ .analysis-layout>.role-strategy .role-roster{grid-template-columns:repeat(5,minmax(155px,1fr));overflow-x:auto}
+ .analysis-layout>.role-strategy .role-player{display:block;padding:9px 5px;border-bottom:0}.analysis-layout>.role-strategy .role-player-name{margin-bottom:6px}
+}
+@media(max-width:1050px) and (min-width:901px){.analysis-content .simulation-view .compact-simulation-body{grid-template-columns:minmax(0,1fr) 310px}.compact-simulation-info section{padding-inline:7px}}
+@media(max-width:560px){.control-deck{grid-template-columns:1fr}.shot-select{grid-column:1}.view-switch,.view-switch>div{width:100%;min-width:0}.analysis-content .comparison-grid{grid-template-columns:1fr}.analysis-content .comparison-grid>.actual-panel{border-right:0;border-bottom:1px solid var(--line)}}
+
+@media(min-width:901px){.comparison-grid .actual-panel .canvas-stage,.comparison-grid>.tactical-sheet .sheet-court{width:clamp(315px,calc(153.846svh - 570px),430px)}}
