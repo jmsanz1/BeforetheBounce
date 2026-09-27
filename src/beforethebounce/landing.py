@@ -79,6 +79,88 @@ def estimate_landing_surface(
     return surface, effective_samples, available_time_s
 
 
+def estimate_landing_surface_at(
+    choices: pd.DataFrame,
+    shot_id: str,
+    shot_x_m: float,
+    shot_y_m: float,
+    three: bool,
+    shot_type: str,
+    region: str,
+    exclude_game_id: int | None = None,
+    cell_size_m: float = 0.75,
+    bandwidth_m: float = 0.72,
+    grid_step_m: float = 0.28,
+) -> tuple[pd.DataFrame, int, float, dict[str, float | int]]:
+    """Estimate a landing surface for a draggable shot using a small origin cell.
+
+    The exact pointer remains a free coordinate in the UI, while historical
+    support and the landing map are evaluated at the centre of a fixed cell.
+    The selected game can be excluded to make the evidence genuinely
+    out-of-game rather than merely leave-one-shot-out.
+    """
+    cell_x = round(float(shot_x_m) / cell_size_m) * cell_size_m
+    cell_y = round(float(shot_y_m) / cell_size_m) * cell_size_m
+    shots = choices[choices["shooter"] == 1].copy()
+    reference = shots[
+        (shots["shot_id"].astype(str) != str(shot_id))
+        & shots["rebound_x_m"].notna()
+        & shots["rebound_y_m"].notna()
+    ].copy()
+    if exclude_game_id is not None:
+        reference = reference[reference["game_id"].astype(int) != int(exclude_game_id)]
+    origin_gap = np.hypot(reference["shot_x_m"] - cell_x, reference["shot_y_m"] - cell_y)
+    weights = np.exp(-0.5 * (origin_gap / 2.55) ** 2)
+    weights *= np.where(reference["three"].astype(bool) == bool(three), 1.65, 0.62)
+    weights *= np.where(reference["shot_type"].astype(str) == str(shot_type), 1.35, 1.0)
+    weights *= np.where(reference["region"].astype(str) == str(region), 1.18, 1.0)
+    nearby_count = int((origin_gap <= 1.50).sum())
+    keep = weights > 0.02
+    reference = reference.loc[keep]
+    weights = weights.loc[keep].to_numpy(dtype=float)
+    if len(reference) < 20:
+        reference = shots[
+            (shots["shot_id"].astype(str) != str(shot_id))
+            & shots["rebound_x_m"].notna()
+            & shots["rebound_y_m"].notna()
+        ].copy()
+        if exclude_game_id is not None:
+            reference = reference[reference["game_id"].astype(int) != int(exclude_game_id)]
+        weights = np.ones(len(reference), dtype=float)
+
+    xs = np.arange(-14.15, -5.6 + grid_step_m, grid_step_m)
+    ys = np.arange(-6.7, 6.7 + grid_step_m, grid_step_m)
+    grid_x, grid_y = np.meshgrid(xs, ys)
+    density = np.zeros_like(grid_x, dtype=float)
+    for weight, (_, row) in zip(weights, reference.iterrows()):
+        squared = (grid_x - row["rebound_x_m"]) ** 2 + (grid_y - row["rebound_y_m"]) ** 2
+        density += weight * np.exp(-0.5 * squared / bandwidth_m**2)
+    density /= max(float(density.sum()), 1e-12)
+    surface = pd.DataFrame({"x_m": grid_x.ravel(), "y_m": grid_y.ravel(), "mass": density.ravel()})
+    surface["relative_probability"] = surface["mass"] / max(float(surface["mass"].max()), 1e-12)
+    ordered = surface.sort_values("mass", ascending=False)
+    cumulative = ordered["mass"].cumsum()
+    threshold_80 = float(ordered.loc[cumulative <= 0.80, "mass"].min())
+    surface["likely"] = surface["mass"] >= threshold_80
+    effective_samples = int(round(weights.sum() ** 2 / max(float(np.dot(weights, weights)), 1e-12)))
+    valid_time = reference["rebound_time_s"].between(0.5, 6.0) & reference["rebound_time_s"].notna()
+    times = reference.loc[valid_time, "rebound_time_s"].to_numpy(dtype=float)
+    time_weights = weights[valid_time.to_numpy()]
+    if len(times):
+        order = np.argsort(times)
+        cumulative_time_weight = np.cumsum(time_weights[order]) / max(float(time_weights.sum()), 1e-12)
+        available_time_s = float(times[order][np.searchsorted(cumulative_time_weight, 0.25)])
+    else:
+        available_time_s = 2.0
+    evidence: dict[str, float | int] = {
+        "cell_x_m": float(cell_x),
+        "cell_y_m": float(cell_y),
+        "cell_size_m": float(cell_size_m),
+        "nearby_shots": nearby_count,
+    }
+    return surface, effective_samples, available_time_s, evidence
+
+
 def _coverage_surface(surface: pd.DataFrame, reach_m: float = 1.35) -> pd.DataFrame:
     """Score staging points by the landing mass reachable around each point.
 
@@ -196,6 +278,66 @@ def _route_contact_costs(
             combined_pressure = 1.0 - float(np.prod(1.0 - np.clip(pressure, 0.0, 0.92)))
             contact_cost[player_index, zone_index] = 0.90 * combined_pressure
     return contact_cost
+
+
+def _transition_cover_targets(
+    attackers: pd.DataFrame,
+    defenders: pd.DataFrame,
+    retreat_indices: list[int],
+    max_reach_m: float,
+    surface: pd.DataFrame,
+) -> dict[int, dict[str, float | str]]:
+    """Place retreaters goal-side of the most likely transition outlets.
+
+    This is a release-time safety heuristic, not a future-tracking label. It
+    prioritises defenders already nearer half court and away from the expected
+    rebound area, then assigns each retreating attacker one distinct threat.
+    """
+    if not retreat_indices:
+        return {}
+    expected_landing = np.array([
+        float((surface["x_m"] * surface["mass"]).sum()),
+        float((surface["y_m"] * surface["mass"]).sum()),
+    ])
+    defender_points = defenders[["x_m", "y_m"]].to_numpy(dtype=float)
+    landing_gap = np.linalg.norm(defender_points - expected_landing, axis=1)
+    x_values = defender_points[:, 0]
+
+    def normalise(values: np.ndarray) -> np.ndarray:
+        spread = float(np.ptp(values))
+        return (values - values.min()) / spread if spread > 1e-9 else np.zeros_like(values)
+
+    outlet_risk = 0.62 * normalise(x_values) + 0.38 * normalise(landing_gap)
+    threat_indices = list(np.argsort(-outlet_risk)[: len(retreat_indices)])
+    assignment = min(
+        permutations(threat_indices, len(retreat_indices)),
+        key=lambda order: sum(
+            abs(float(attackers.iloc[attacker_index]["y_m"]) - 0.65 * float(defenders.iloc[defender_index]["y_m"]))
+            + 0.18 * abs(float(attackers.iloc[attacker_index]["x_m"]) - float(defenders.iloc[defender_index]["x_m"]))
+            for attacker_index, defender_index in zip(retreat_indices, order)
+        ),
+    )
+    targets: dict[int, dict[str, float | str]] = {}
+    for attacker_index, defender_index in zip(retreat_indices, assignment):
+        attacker = attackers.iloc[attacker_index]
+        threat = defenders.iloc[defender_index]
+        current = np.array([float(attacker["x_m"]), float(attacker["y_m"])])
+        desired = np.array([
+            min(-0.25, max(current[0] + 1.25, float(threat["x_m"]) + 1.20)),
+            float(np.clip(0.65 * float(threat["y_m"]), -5.25, 5.25)),
+        ])
+        route = desired - current
+        route_length = float(np.linalg.norm(route))
+        fraction = min(1.0, max_reach_m / max(route_length, 1e-9))
+        target = current + fraction * route
+        targets[attacker_index] = {
+            "x": float(target[0]),
+            "y": float(target[1]),
+            "distance": route_length * fraction,
+            "threat": str(threat["player"]),
+            "margin": float(target[0] - float(threat["x_m"])),
+        }
+    return targets
 
 
 def assign_attacker_zones(
@@ -348,8 +490,13 @@ def assign_attacker_zones(
     player_order, zone_order = min(assignments, key=assignment_cost) if crashers else ((), ())
     assigned_zone = dict(zip(player_order, zone_order))
     rows = []
-    retreat_order = sorted(retreat_player_ids)
-    retreat_lanes = dict(zip(retreat_order, np.linspace(-4.5, 4.5, len(retreat_order)) if len(retreat_order) > 1 else [0.0]))
+    retreat_indices = [
+        index for index in range(5)
+        if int(attackers.iloc[index]["player_id"]) in retreat_player_ids
+    ]
+    transition_targets = _transition_cover_targets(
+        attackers, defenders, retreat_indices, max_reach_m, surface
+    )
     for index in range(5):
         player = attackers.iloc[index]
         active = index in assigned_zone
@@ -369,16 +516,11 @@ def assign_attacker_zones(
             distance = 0.0
             coverage = np.nan
             colour = PLAYER_COLOURS[index]
-            if int(player["player_id"]) in retreat_lanes:
-                # Illustrative transition cover: head towards half court in
-                # separate lanes, respecting the same movement-time budget.
-                dx = max(0.0, -0.25 - target_x_value)
-                dy = float(retreat_lanes[int(player["player_id"])]) - target_y_value
-                length = float(np.hypot(dx, dy))
-                fraction = min(1.0, max_reach_m / max(length, 1e-9))
-                target_x_value += fraction * dx
-                target_y_value += fraction * dy
-                distance = length * fraction
+            transition = transition_targets.get(index)
+            if transition is not None:
+                target_x_value = float(transition["x"])
+                target_y_value = float(transition["y"])
+                distance = float(transition["distance"])
             contact_cost_value = np.nan
             effective_reach_value = np.nan
             defender_gap = float(
@@ -394,7 +536,7 @@ def assign_attacker_zones(
                 "player": player["player"],
                 "shooter": bool(player["shooter"]),
                 "active": active,
-                "role": "Carga el rebote" if active else "Cubre contraataque" if int(player["player_id"]) in retreat_lanes else "Mantiene balance",
+                "role": "Carga el rebote" if active else "Cubre contraataque" if index in transition_targets else "Mantiene balance",
                 "x_current": float(player["x_m"]),
                 "y_current": float(player["y_m"]),
                 "x_target": target_x_value,
@@ -410,6 +552,19 @@ def assign_attacker_zones(
                 "defender": matchup["player"],
                 "defender_id": int(matchup["player_id"]),
                 "nearest_defender_m": defender_gap,
+                "transition_threat": str(transition_targets[index]["threat"]) if index in transition_targets else None,
+                "transition_margin_m": float(transition_targets[index]["margin"]) if index in transition_targets else np.nan,
+                "reason": (
+                    f"Covers {float(coverage) * 100:.0f}% of the strongest landing area with {float(contact_cost_value):.1f} m defensive friction."
+                    if active
+                    else (
+                        f"Gets goal-side of {transition_targets[index]['threat']} with a {float(transition_targets[index]['margin']):.1f} m safety margin."
+                        if float(transition_targets[index]["margin"]) >= 0
+                        else f"Closes {transition_targets[index]['threat']}'s outlet lane; {abs(float(transition_targets[index]['margin'])):.1f} m remains to get goal-side."
+                    )
+                    if index in transition_targets
+                    else f"Holds the release position while {crashers} teammates attack the glass."
+                ),
                 "colour": colour,
             }
         )

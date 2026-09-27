@@ -366,6 +366,77 @@ def build_choice_dataset(data_root: str | Path, min_quality: int = 3) -> pd.Data
     return result.sort_values(["game_id", "shot_id", "option_id"]).reset_index(drop=True)
 
 
+def build_shot_outcomes(data_root: str | Path) -> pd.DataFrame:
+    """Return leakage-safe shot-result rows for local make-probability estimates."""
+    root = validate_data_root(data_root)
+    rows: list[dict] = []
+    for game_dir in sorted((root / "matches").iterdir()):
+        if not game_dir.is_dir() or not game_dir.name.isdigit():
+            continue
+        game_id = int(game_dir.name)
+        events_path = game_dir / f"{game_id}_dynamic_events.json"
+        if not events_path.is_file():
+            continue
+        with events_path.open(encoding="utf-8") as handle:
+            events = json.load(handle)
+        for shot in events["shots"]:
+            location = shot.get("location")
+            if bool(shot.get("fouled")) or not location or shot.get("distance") is None:
+                continue
+            rows.append(
+                {
+                    "game_id": game_id,
+                    "shot_id": str(shot["id"]),
+                    "x_m": float(location[0]) * FT_TO_M,
+                    "y_m": float(location[1]) * FT_TO_M,
+                    "distance_m": float(shot["distance"]) * FT_TO_M,
+                    "three": bool(shot.get("three")),
+                    "shot_type": shot.get("complexShotType") or shot.get("shotType") or "unknown",
+                    "contest_score": CONTEST_SCORE.get(shot.get("contestLevel"), 0.0),
+                    "made": bool(shot.get("outcome")),
+                }
+            )
+    if not rows:
+        raise ValueError("No se encontraron tiros para estimar la probabilidad de acierto.")
+    return pd.DataFrame(rows)
+
+
+def build_chance_points(data_root: str | Path) -> pd.DataFrame:
+    """Build observed points per chance, including second-chance possessions."""
+    root = validate_data_root(data_root)
+    rows: list[dict] = []
+    for game_dir in sorted((root / "matches").iterdir()):
+        if not game_dir.is_dir() or not game_dir.name.isdigit():
+            continue
+        game_id = int(game_dir.name)
+        events_path = game_dir / f"{game_id}_dynamic_events.json"
+        if not events_path.is_file():
+            continue
+        with events_path.open(encoding="utf-8") as handle:
+            events = json.load(handle)
+        points: dict[str, int] = {str(chance["id"]): 0 for chance in events["chances"]}
+        for shot in events["shots"]:
+            if bool(shot.get("outcome")):
+                points[str(shot["chanceId"])] = points.get(str(shot["chanceId"]), 0) + (3 if bool(shot.get("three")) else 2)
+        for free_throw in events["free_throws"]:
+            if bool(free_throw.get("outcome")):
+                chance_id = str(free_throw["chanceId"])
+                points[chance_id] = points.get(chance_id, 0) + 1
+        for chance in events["chances"]:
+            chance_id = str(chance["id"])
+            rows.append(
+                {
+                    "game_id": game_id,
+                    "chance_id": chance_id,
+                    "start_type": str(chance.get("startType") or ""),
+                    "points": int(points.get(chance_id, 0)),
+                }
+            )
+    if not rows:
+        raise ValueError("No se encontraron posesiones para estimar el valor de la segunda oportunidad.")
+    return pd.DataFrame(rows)
+
+
 def shot_catalog(choices: pd.DataFrame) -> pd.DataFrame:
     """Return one human-readable row per choice set for UI selection."""
     rows = choices[choices["shooter"] == 1].copy()

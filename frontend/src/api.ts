@@ -1,4 +1,4 @@
-import type { AnalysisPayload, ShotCatalogItem, AttackerAction } from "./types";
+import type { AnalysisPayload, ShotCatalogItem, AttackerAction, ValidationReport } from "./types";
 
 async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal });
@@ -21,4 +21,34 @@ export function loadAnalysis(shotId: string, crashers: number, signal?: AbortSig
     params.set("retreat", Object.entries(roles).filter(([,action]) => action === "retreat").map(([id]) => id).sort().join(","));
   }
   return request<AnalysisPayload>(`/api/analysis/${encodeURIComponent(shotId)}?${params}`, signal);
+}
+
+export function loadValidation(signal?: AbortSignal) {
+  return request<ValidationReport>("/api/validation", signal);
+}
+
+export function loadDesigner(
+  shotId: string,
+  point: [number, number],
+  crashers: number,
+  signal?: AbortSignal,
+  roles?: Record<number, AttackerAction>,
+  positions?: Record<number, [number, number]>,
+) {
+  const params = new URLSearchParams({
+    x: point[0].toFixed(3),
+    y: point[1].toFixed(3),
+    crashers: String(crashers),
+  });
+  if (roles) {
+    params.set("rebounders", Object.entries(roles).filter(([, action]) => action === "rebound").map(([id]) => id).sort().join(","));
+    params.set("retreat", Object.entries(roles).filter(([, action]) => action === "retreat").map(([id]) => id).sort().join(","));
+  }
+  if (positions && Object.keys(positions).length) {
+    params.set("positions", Object.entries(positions)
+      .sort(([first], [second]) => Number(first) - Number(second))
+      .map(([id, position]) => `${id}:${position[0].toFixed(3)}:${position[1].toFixed(3)}`)
+      .join(";"));
+  }
+  return request<AnalysisPayload>(`/api/designer/${encodeURIComponent(shotId)}?${params}`, signal);
 }

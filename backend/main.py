@@ -20,7 +20,9 @@ PREPARED_ROOT = PROJECT_ROOT / "prepared_data"
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from beforethebounce.data import (  # noqa: E402
+    build_chance_points,
     build_choice_dataset,
+    build_shot_outcomes,
     default_data_root,
     load_pre_shot_tracking_windows,
     shot_catalog,
@@ -28,7 +30,19 @@ from beforethebounce.data import (  # noqa: E402
 from beforethebounce.landing import (  # noqa: E402
     assign_attacker_zones,
     estimate_landing_surface,
+    estimate_landing_surface_at,
     project_defender_positions,
+)
+from beforethebounce.designer import (  # noqa: E402
+    apply_manual_positions,
+    classify_shot,
+    expected_points,
+    local_make_probability,
+    move_shooter_with_matched_defender,
+    positions_with_following_defenders,
+    proportion_support_interval,
+    second_chance_points,
+    simulated_offensive_rebound_probability,
 )
 from beforethebounce.simulation import rebound_simulation_payload  # noqa: E402
 
@@ -39,6 +53,10 @@ app.add_middleware(
     allow_methods=["GET"],
     allow_headers=["*"],
 )
+
+
+class ShotNotFoundError(LookupError):
+    """Raised only when a requested shot id is absent from the catalogue."""
 
 
 def _data_root() -> Path:
@@ -57,8 +75,11 @@ def _choices() -> pd.DataFrame:
 @lru_cache(maxsize=10)
 def _game_tracking(game_id: int) -> pd.DataFrame:
     prepared = PREPARED_ROOT / f"tracking_full_{game_id}.pkl.gz"
+    legacy_prepared = PREPARED_ROOT / f"tracking_{game_id}.pkl.gz"
     if prepared.is_file():
         return pd.read_pickle(prepared)
+    if legacy_prepared.is_file():
+        return pd.read_pickle(legacy_prepared)
     choices = _choices()
     frames = tuple(sorted(choices.loc[choices["game_id"] == game_id, "frame"].astype(int).unique()))
     if not frames:
@@ -69,6 +90,18 @@ def _game_tracking(game_id: int) -> pd.DataFrame:
         frames,
         seconds_after=6.0,
     )
+
+
+@lru_cache(maxsize=1)
+def _shot_outcomes() -> pd.DataFrame:
+    prepared = PREPARED_ROOT / "shot_outcomes.pkl.gz"
+    return pd.read_pickle(prepared) if prepared.is_file() else build_shot_outcomes(_data_root())
+
+
+@lru_cache(maxsize=1)
+def _chance_points() -> pd.DataFrame:
+    prepared = PREPARED_ROOT / "chance_points.pkl.gz"
+    return pd.read_pickle(prepared) if prepared.is_file() else build_chance_points(_data_root())
 
 
 def _finite(value: object) -> object:
@@ -176,8 +209,313 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
                     "effective_reach_m",
                     "nearest_defender_m",
                     "zone_coverage",
+                    "transition_threat",
+                    "transition_margin_m",
+                    "reason",
                 ],
             ),
+        }
+    )
+    return payload
+
+
+def _recommendation(
+    choice_set: pd.DataFrame,
+    surface: pd.DataFrame,
+    available_time_s: float,
+    crashers: int,
+    rebounders: tuple[int, ...] | None,
+    retreat: tuple[int, ...],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    recommendations = assign_attacker_zones(
+        choice_set,
+        surface,
+        available_time_s,
+        crashers=crashers,
+        selected_player_ids=rebounders,
+        retreat_player_ids=retreat,
+    )
+    defenders = project_defender_positions(choice_set, recommendations, surface)
+    return recommendations, defenders
+
+
+def _designer_values(
+    choices: pd.DataFrame,
+    choice_set: pd.DataFrame,
+    shot_id: str,
+    game_id: int,
+    x_m: float,
+    y_m: float,
+    shot_type: str,
+    contest_score: float,
+    crashers: int,
+    rebounders: tuple[int, ...] | None,
+    retreat: tuple[int, ...],
+    shot_class_override: dict | None = None,
+) -> dict:
+    shot_class = shot_class_override or classify_shot(x_m, y_m)
+    surface, effective_samples, available_time_s, cell = estimate_landing_surface_at(
+        choices,
+        shot_id,
+        x_m,
+        y_m,
+        bool(shot_class["three"]),
+        shot_type,
+        str(shot_class["region"]),
+        exclude_game_id=game_id,
+    )
+    recommendations, defenders = _recommendation(
+        choice_set,
+        surface,
+        available_time_s,
+        crashers,
+        rebounders,
+        retreat,
+    )
+    make_probability, make_effective, make_nearby = local_make_probability(
+        _shot_outcomes(),
+        x_m,
+        y_m,
+        bool(shot_class["three"]),
+        shot_type,
+        contest_score,
+        game_id,
+    )
+    rebound_probability = simulated_offensive_rebound_probability(
+        surface, recommendations, defenders
+    )
+    second_value, second_samples = second_chance_points(_chance_points(), game_id)
+    first_chance, total = expected_points(
+        make_probability,
+        int(shot_class["shot_value"]),
+        rebound_probability,
+        second_value,
+    )
+    return {
+        "surface": surface,
+        "available_time_s": available_time_s,
+        "recommendations": recommendations,
+        "defenders": defenders,
+        "shot_class": shot_class,
+        "cell": cell,
+        "landing_effective": effective_samples,
+        "make_effective": make_effective,
+        "make_nearby": make_nearby,
+        "make_probability": make_probability,
+        "rebound_probability": rebound_probability,
+        "second_value": second_value,
+        "second_samples": second_samples,
+        "first_chance": first_chance,
+        "total": total,
+    }
+
+
+@lru_cache(maxsize=256)
+def _designer_analysis(
+    shot_id: str,
+    x_m: float,
+    y_m: float,
+    crashers: int,
+    rebounders: tuple[int, ...] | None = None,
+    retreat: tuple[int, ...] = (),
+    positions: tuple[tuple[int, float, float], ...] = (),
+) -> dict:
+    choices = _choices()
+    choice_set = choices[choices["shot_id"].astype(str) == str(shot_id)].copy()
+    if choice_set.empty:
+        raise ShotNotFoundError(shot_id)
+    game_id = int(choice_set["game_id"].iloc[0])
+    original_shooter = choice_set.loc[choice_set["shooter"] == 1].iloc[0]
+    shot_type = str(original_shooter["shot_type"])
+    contest_score = float(original_shooter["contest_score"])
+
+    original_x = float(original_shooter["x_m"])
+    original_y = float(original_shooter["y_m"])
+    at_observed_release = math.hypot(x_m - original_x, y_m - original_y) < 0.05
+    observed_class = {
+        "distance_m": float(original_shooter["shot_distance_m"]),
+        "three": bool(original_shooter["three"]),
+        "region": str(original_shooter["region"]),
+        "shot_value": 3 if bool(original_shooter["three"]) else 2,
+    }
+    baseline_choice, baseline_movement = move_shooter_with_matched_defender(
+        choice_set, original_x, original_y, observed_class
+    )
+    if at_observed_release:
+        # Tracking and event coordinates can differ by a few centimetres. At
+        # the untouched release, preserve the official event classification.
+        moved, movement = baseline_choice, baseline_movement
+    else:
+        moved, movement = move_shooter_with_matched_defender(choice_set, x_m, y_m)
+    shooter_id = int(original_shooter["player_id"])
+    manual_player_ids = {int(player_id) for player_id, _, _ in positions}
+    expanded_positions, defender_links, auto_moved_defender_ids = positions_with_following_defenders(
+        moved,
+        positions,
+        reserved_defender_ids=(int(movement["defender_id"]),),
+    )
+    moved = apply_manual_positions(moved, expanded_positions, locked_player_ids=(shooter_id,))
+    movement["manual_override"] = int(movement["defender_id"]) in manual_player_ids
+    if movement["manual_override"]:
+        manual_defender = moved.loc[moved["player_id"].eq(int(movement["defender_id"]))].iloc[0]
+        defender_point = [float(manual_defender["x_m"]), float(manual_defender["y_m"])]
+        movement["distance_after_m"] = float(math.hypot(defender_point[0] - x_m, defender_point[1] - y_m))
+        movement["hoop_distance_after_m"] = float(math.hypot(defender_point[0] + 41.75 * 0.3048, defender_point[1]))
+    edited = _designer_values(
+        choices,
+        moved,
+        shot_id,
+        game_id,
+        x_m,
+        y_m,
+        shot_type,
+        contest_score,
+        crashers,
+        rebounders,
+        retreat,
+        observed_class if at_observed_release else None,
+    )
+    baseline_x = original_x
+    baseline_y = original_y
+    baseline = _designer_values(
+        choices,
+        baseline_choice,
+        shot_id,
+        game_id,
+        baseline_x,
+        baseline_y,
+        shot_type,
+        contest_score,
+        crashers,
+        rebounders,
+        retreat,
+        observed_class,
+    )
+
+    payload = rebound_simulation_payload(
+        pd.DataFrame(),
+        edited["surface"],
+        edited["recommendations"],
+        edited["defenders"],
+        float(edited["available_time_s"]),
+    )
+    for player, row in zip(payload["attackers"], edited["recommendations"].itertuples(index=False)):
+        player["action"] = "rebound" if row.active else "retreat" if row.role == "Cubre contraataque" else "hold"
+    payload.pop("orientation", None)
+
+    nearby_landing = int(edited["cell"]["nearby_shots"])
+    if nearby_landing >= 15 and edited["make_nearby"] >= 15 and edited["landing_effective"] >= 40:
+        confidence = "high"
+    elif nearby_landing >= 5 and edited["make_nearby"] >= 5 and edited["landing_effective"] >= 18:
+        confidence = "medium"
+    else:
+        confidence = "low"
+    make_low, make_high = proportion_support_interval(
+        float(edited["make_probability"]), int(edited["make_effective"])
+    )
+    rebound_low, rebound_high = proportion_support_interval(
+        float(edited["rebound_probability"]), int(edited["landing_effective"])
+    )
+    shot_value = int(edited["shot_class"]["shot_value"])
+    second_value = float(edited["second_value"])
+    expected_low = make_low * shot_value + (1.0 - make_high) * rebound_low * second_value
+    expected_high = make_high * shot_value + (1.0 - make_low) * rebound_high * second_value
+
+    payload.update(
+        {
+            "actualLanding": None,
+            "actualReboundTime": float(edited["available_time_s"]),
+            "actualRebounderId": None,
+            "shot": {
+                "id": str(shot_id),
+                "gameId": game_id,
+                "shooter": str(original_shooter["player"]),
+                "region": str(edited["shot_class"]["region"]),
+                "shotType": shot_type,
+                "distanceM": float(edited["shot_class"]["distance_m"]),
+                "period": int(original_shooter["period"]),
+                "gameClock": float(original_shooter["game_clock"]),
+                "actualRebounder": str(original_shooter["actual_rebounder"]),
+                "actualOffensiveRebound": bool(original_shooter["actual_offensive_rebound"]),
+            },
+            "metrics": {
+                "effectiveSamples": int(edited["landing_effective"]),
+                "availableTimeS": float(edited["available_time_s"]),
+                "crashers": int(edited["recommendations"]["active"].sum()),
+                "balance": int((~edited["recommendations"]["active"]).sum()),
+                "likelyMass": float(edited["surface"].loc[edited["surface"]["likely"], "mass"].sum()),
+            },
+            "assignments": _records(
+                edited["recommendations"],
+                [
+                    "player", "role", "defender", "shooter", "distance_m",
+                    "max_reach_m", "contact_cost_m", "effective_reach_m",
+                    "nearest_defender_m", "zone_coverage", "transition_threat",
+                    "transition_margin_m", "reason",
+                ],
+            ),
+            "designer": {
+                "requested": [float(x_m), float(y_m)],
+                "cell": {
+                    "center": [float(edited["cell"]["cell_x_m"]), float(edited["cell"]["cell_y_m"])],
+                    "sizeM": float(edited["cell"]["cell_size_m"]),
+                    "nearbyLandingShots": nearby_landing,
+                },
+                "linkedDefender": {
+                    "id": int(movement["defender_id"]),
+                    "name": str(movement["defender"]),
+                    "selection": str(movement["selection"]),
+                    "distanceM": float(movement["preserved_distance_m"]),
+                    "targetDistanceM": float(movement["target_distance_m"]),
+                    "distanceAfterM": float(movement["distance_after_m"]),
+                    "hoopDistanceM": float(movement["hoop_distance_m"]),
+                    "targetHoopDistanceM": float(movement["target_hoop_distance_m"]),
+                    "hoopDistanceAfterM": float(movement["hoop_distance_after_m"]),
+                    "shooterHoopDistanceM": float(movement["shooter_hoop_distance_m"]),
+                    "shooterHoopDistanceAfterM": float(movement["shooter_hoop_distance_after_m"]),
+                    "relativeScale": float(movement["relative_scale"]),
+                    "lateralFactor": float(movement["lateral_factor"]),
+                    "originalShooterYM": float(movement["original_shooter_y_m"]),
+                    "radialRatio": float(movement["radial_ratio"]),
+                    "tangentRatio": float(movement["tangent_ratio"]),
+                    "manual": bool(movement["manual_override"]),
+                },
+                "manualPlayerIds": sorted(manual_player_ids),
+                "defenderLinks": [
+                    {"attackerId": attacker_id, "defenderId": defender_id}
+                    for attacker_id, defender_id in defender_links
+                ],
+                "autoMovedDefenderIds": list(auto_moved_defender_ids),
+                "shotValue": int(edited["shot_class"]["shot_value"]),
+                "probabilities": {
+                    "make": float(edited["make_probability"]),
+                    "offensiveRebound": float(edited["rebound_probability"]),
+                    "makeRange90": [make_low, make_high],
+                    "offensiveReboundRange90": [rebound_low, rebound_high],
+                },
+                "expectedPoints": {
+                    "withoutRebound": float(edited["first_chance"]),
+                    "withOffensiveRebound": float(edited["total"]),
+                    "secondChanceAdded": float(edited["total"] - edited["first_chance"]),
+                    "pointsAfterOffensiveRebound": float(edited["second_value"]),
+                    "range90": [expected_low, expected_high],
+                },
+                "baseline": {
+                    "point": [baseline_x, baseline_y],
+                    "make": float(baseline["make_probability"]),
+                    "offensiveRebound": float(baseline["rebound_probability"]),
+                    "withoutRebound": float(baseline["first_chance"]),
+                    "withOffensiveRebound": float(baseline["total"]),
+                },
+                "evidence": {
+                    "confidence": confidence,
+                    "landingEffectiveSamples": int(edited["landing_effective"]),
+                    "makeEffectiveSamples": int(edited["make_effective"]),
+                    "makeNearbyShots": int(edited["make_nearby"]),
+                    "secondChanceSamples": int(edited["second_samples"]),
+                    "selectedGameExcluded": True,
+                },
+            },
         }
     )
     return payload
@@ -186,6 +524,12 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/validation")
+def validation() -> dict:
+    """Return the checked-in, reproducible leave-one-game-out report."""
+    return json.loads((PROJECT_ROOT / "backend" / "validation.json").read_text(encoding="utf-8"))
 
 
 @app.get("/api/catalog")
@@ -221,6 +565,36 @@ def analysis(shot_id: str, crashers: int = Query(default=4, ge=0, le=4), rebound
         back = tuple(sorted(int(value) for value in retreat.split(",") if value.strip()))
         return _analysis(str(shot_id), crashers, selected, back)
     except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Tiro no encontrado.") from exc
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/designer/{shot_id}")
+def designer(
+    shot_id: str,
+    x: float = Query(ge=-14.325, le=0.0),
+    y: float = Query(ge=-7.62, le=7.62),
+    crashers: int = Query(default=4, ge=0, le=4),
+    rebounders: str | None = Query(default=None),
+    retreat: str = Query(default=""),
+    positions: str = Query(default=""),
+) -> dict:
+    try:
+        selected = tuple(sorted(int(value) for value in rebounders.split(",") if value.strip())) if rebounders is not None else None
+        back = tuple(sorted(int(value) for value in retreat.split(",") if value.strip()))
+        manual_positions: list[tuple[int, float, float]] = []
+        for value in positions.split(";"):
+            if not value.strip():
+                continue
+            player_id, player_x, player_y = value.split(":")
+            manual_positions.append((int(player_id), round(float(player_x), 3), round(float(player_y), 3)))
+        manual_positions.sort(key=lambda item: item[0])
+        return _designer_analysis(
+            str(shot_id), round(float(x), 3), round(float(y), 3), crashers, selected, back,
+            tuple(manual_positions),
+        )
+    except ShotNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Tiro no encontrado.") from exc
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

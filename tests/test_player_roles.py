@@ -24,6 +24,10 @@ def test_transition_cover_is_forward_and_reachable_while_hold_stays_put(state_an
     assert (retreat.x_target > retreat.x_current).all()
     assert (retreat.distance_m <= retreat.max_reach_m+1e-9).all()
     assert (retreat.role == 'Cubre contraataque').all()
+    assert retreat.transition_threat.notna().all()
+    assert retreat.transition_threat.nunique() == 2
+    assert retreat.reason.str.contains("goal-side").all()
+    assert ~retreat.reason.str.contains("with a -").any()
     held=result[result.player_id.isin([3,4])]
     assert (held.distance_m == 0).all()
 

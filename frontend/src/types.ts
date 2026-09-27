@@ -52,6 +52,83 @@ export interface Assignment {
   effective_reach_m: number | null;
   nearest_defender_m: number;
   zone_coverage: number | null;
+  transition_threat: string | null;
+  transition_margin_m: number | null;
+  reason: string;
+}
+
+export interface ValidationReport {
+  method: "leave-one-game-out";
+  games: number;
+  shots: number;
+  weighted: {
+    choiceLogLoss: number;
+    topOneAccuracy: number;
+    teamOrbBrier: number;
+    uniformChoiceLogLoss: number;
+    uniformTopOneAccuracy: number;
+    baselineTeamOrbBrier: number;
+  };
+}
+
+export interface DesignerSummary {
+  requested: Point;
+  cell: {
+    center: Point;
+    sizeM: number;
+    nearbyLandingShots: number;
+  };
+  linkedDefender: {
+    id: number;
+    name: string;
+    selection: "nearest_at_release";
+    distanceM: number;
+    targetDistanceM: number;
+    distanceAfterM: number;
+    hoopDistanceM: number;
+    targetHoopDistanceM: number;
+    hoopDistanceAfterM: number;
+    shooterHoopDistanceM: number;
+    shooterHoopDistanceAfterM: number;
+    relativeScale: number;
+    lateralFactor: number;
+    originalShooterYM: number;
+    radialRatio: number;
+    tangentRatio: number;
+    manual: boolean;
+  };
+  manualPlayerIds: number[];
+  defenderLinks: { attackerId: number; defenderId: number }[];
+  autoMovedDefenderIds: number[];
+  shotValue: 2 | 3;
+  probabilities: {
+    make: number;
+    offensiveRebound: number;
+    makeRange90: Point;
+    offensiveReboundRange90: Point;
+  };
+  expectedPoints: {
+    withoutRebound: number;
+    withOffensiveRebound: number;
+    secondChanceAdded: number;
+    pointsAfterOffensiveRebound: number;
+    range90: Point;
+  };
+  baseline: {
+    point: Point;
+    make: number;
+    offensiveRebound: number;
+    withoutRebound: number;
+    withOffensiveRebound: number;
+  };
+  evidence: {
+    confidence: "low" | "medium" | "high";
+    landingEffectiveSamples: number;
+    makeEffectiveSamples: number;
+    makeNearbyShots: number;
+    secondChanceSamples: number;
+    selectedGameExcluded: boolean;
+  };
 }
 
 export interface AnalysisPayload {
@@ -84,4 +161,5 @@ export interface AnalysisPayload {
     likelyMass: number;
   };
   assignments: Assignment[];
+  designer?: DesignerSummary;
 }

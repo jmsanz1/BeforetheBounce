@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { loadAnalysis, loadCatalog } from "./api";
+import { loadAnalysis, loadCatalog, loadDesigner, loadValidation } from "./api";
 import CourtOverview from "./CourtOverview";
+import PlayDesigner from "./PlayDesigner";
 import ReboundCanvas from "./ReboundCanvas";
-import type { AnalysisPayload, ShotCatalogItem, AttackerAction } from "./types";
+import type { AnalysisPayload, ShotCatalogItem, AttackerAction, Point, ValidationReport } from "./types";
 
 const DEFAULT_CRASHERS = 4;
 const clock = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
@@ -21,13 +22,21 @@ export default function App() {
   const [scope, setScope] = useState<"triples" | "all">("triples");
   const [gameId, setGameId] = useState<number | null>(null);
   const [shotId, setShotId] = useState("");
-  const [activeView, setActiveView] = useState<"real" | "simulations">("real");
+  const [activeView, setActiveView] = useState<"real" | "simulations" | "designer">("real");
   const [manual, setManual] = useState<{ shotId: string; roles: Record<number, AttackerAction> } | null>(null);
   const roles = manual?.shotId === shotId ? manual.roles : undefined;
   const [observed, setObserved] = useState<AnalysisPayload | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisPayload | null>(null);
+  const [designerData, setDesignerData] = useState<AnalysisPayload | null>(null);
+  const [designerLayout, setDesignerLayout] = useState<{
+    shotId: string;
+    point: Point;
+    positions: Record<number, Point>;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [designerRefreshing, setDesignerRefreshing] = useState(false);
+  const [validation, setValidation] = useState<ValidationReport | null>(null);
   const [error, setError] = useState("");
   const cache = useRef(new Map<string, AnalysisPayload>());
 
@@ -44,6 +53,12 @@ export default function App() {
         setLoading(false);
       })
       .catch((reason: Error) => { if (reason.name !== "AbortError") { setError(reason.message); setLoading(false); } });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadValidation(controller.signal).then(setValidation).catch(() => undefined);
     return () => controller.abort();
   }, []);
 
@@ -72,6 +87,18 @@ export default function App() {
     return () => controller.abort();
   }, [shotId, roles]);
 
+  useEffect(() => {
+    if (activeView !== "designer" || !analysis || analysis.shot.id !== shotId) return;
+    const layout = designerLayout?.shotId === shotId ? designerLayout : null;
+    const point = layout?.point ?? analysis.shotStart;
+    const controller = new AbortController();
+    setDesignerRefreshing(true); setError("");
+    loadDesigner(shotId, point, DEFAULT_CRASHERS, controller.signal, roles, layout?.positions)
+      .then((payload) => { setDesignerData(payload); setDesignerRefreshing(false); })
+      .catch((reason: Error) => { if (reason.name !== "AbortError") { setError(reason.message); setDesignerRefreshing(false); } });
+    return () => controller.abort();
+  }, [activeView, analysis?.shot.id, shotId, designerLayout, roles]);
+
   const changeRole = (id: number, action: AttackerAction) => {
     if (!analysis || analysis.shot.id !== shotId) return;
     setManual(previous => {
@@ -86,6 +113,8 @@ export default function App() {
   };
   const gameNames = new Map(catalog.map(shot => [shot.gameId, `${shot.homeTeam} – ${shot.awayTeam}`]));
   const selected = catalog.find((shot) => shot.shotId === shotId);
+  const displayed = activeView === "designer" && designerData?.shot.id === shotId ? designerData : analysis;
+  const busy = refreshing || designerRefreshing;
 
   return (
     <div className="app-shell">
@@ -105,58 +134,97 @@ export default function App() {
           <label className="control-group"><span>Game</span><select value={gameId ?? ""} onChange={(event) => { const id = Number(event.target.value); setGameId(id); setShotId(scoped.find((shot) => shot.gameId === id)?.shotId ?? ""); }}>{games.map((game) => <option key={game} value={game}>{gameNames.get(game)}</option>)}</select></label>
           <label className="control-group shot-select"><span>Missed shot</span><select value={shotId} onChange={(event) => setShotId(event.target.value)}>{gameShots.map((shot) => <option key={shot.shotId} value={shot.shotId}>{shot.label}</option>)}</select></label>
         </section>
-        <nav className="view-switch segmented" aria-label="Analysis view"><div role="tablist"><button role="tab" aria-selected={activeView === "real"} className={activeView === "real" ? "active" : ""} onClick={() => setActiveView("real")}>Real play</button><button role="tab" aria-selected={activeView === "simulations"} className={activeView === "simulations" ? "active" : ""} onClick={() => setActiveView("simulations")}>Simulations</button></div></nav>
+        <nav className="view-switch segmented" aria-label="Analysis view"><div role="tablist"><button role="tab" aria-selected={activeView === "real"} className={activeView === "real" ? "active" : ""} onClick={() => setActiveView("real")}>Real play</button><button role="tab" aria-selected={activeView === "simulations"} className={activeView === "simulations" ? "active" : ""} onClick={() => setActiveView("simulations")}>Simulations</button><button role="tab" aria-selected={activeView === "designer"} className={activeView === "designer" ? "active" : ""} onClick={() => setActiveView("designer")}>Play designer</button></div></nav>
 
         {error && <div className="error-banner"><strong>Could not load the analysis.</strong><span>{error}</span></div>}
-        {loading || (!analysis && refreshing) ? <Skeleton /> : analysis && (
+        {loading || (!analysis && refreshing) ? <Skeleton /> : analysis && displayed && (
           <>
             <div className="analysis-layout">
-              <section className="analysis-content panel">
+              <section className={`analysis-content panel ${activeView === "designer" ? "is-designer" : ""}`}>
                 {activeView === "real" ? <div className="comparison-grid" role="tabpanel" aria-label="Real play">
                   <ReboundCanvas key="actual" data={observed ?? analysis} mode="actual" />
                   <CourtOverview data={analysis} kind="recommended" pending={refreshing} />
-                </div> : <div className={`simulation-view ${refreshing ? "is-refreshing" : ""}`} role="tabpanel" aria-label="Simulations">
+                </div> : activeView === "simulations" ? <div className={`simulation-view ${refreshing ? "is-refreshing" : ""}`} role="tabpanel" aria-label="Simulations">
                   <ReboundCanvas key="simulation" data={analysis} mode="simulation" compact />
                   {refreshing && <div className="simulation-update-overlay" role="status">Updating the simulated strategy…</div>}
-                </div>}
+                </div> : designerData?.designer ? <PlayDesigner
+                  data={designerData}
+                  pending={designerRefreshing}
+                  manualPositions={designerLayout?.shotId === shotId ? designerLayout.positions : {}}
+                  onCommit={(point) => setDesignerLayout(previous => ({
+                    shotId,
+                    point,
+                    positions: previous?.shotId === shotId ? previous.positions : {},
+                  }))}
+                  onMovePlayer={(id, point) => setDesignerLayout(previous => ({
+                    shotId,
+                    point: previous?.shotId === shotId
+                      ? previous.point
+                      : designerData.designer?.requested ?? analysis.shotStart,
+                    positions: {
+                      ...(previous?.shotId === shotId ? previous.positions : {}),
+                      [id]: point,
+                    },
+                  }))}
+                  onReset={() => setDesignerLayout(null)}
+                /> : <div className="designer-loading" role="status">Recalculating the play…</div>}
               </section>
-              <aside className={`role-strategy panel ${refreshing ? "is-refreshing" : ""}`} aria-busy={refreshing}>
+              <aside className={`role-strategy panel ${busy ? "is-refreshing" : ""}`} aria-busy={busy}>
                 <div className="role-strategy-copy">
                   <div><span className="eyebrow">{roles ? "Custom strategy" : "Model recommendation"}</span><h2>Player roles</h2></div>
                   <p>{roles
                     ? "Every change recalculates the rebound zones as one coordinated plan. A lone rebounder is sent towards the highest-probability reachable zone."
-                    : `${analysis.metrics.crashers} players attack separate high-probability zones; ${analysis.metrics.balance} ${analysis.metrics.balance === 1 ? "player protects" : "players protect"} the possession balance.`}</p>
+                    : `${displayed.metrics.crashers} players attack separate high-probability zones; ${displayed.metrics.balance} ${displayed.metrics.balance === 1 ? "player protects" : "players protect"} the possession balance.`}</p>
                   {roles && <button type="button" className="reset-recommendation" onClick={() => setManual(null)}>Reset recommendation</button>}
                 </div>
                 <div className="role-roster">
-                  {analysis.attackers.map((player, index) => {
+                  {displayed.attackers.map((player, index) => {
                     const action = roles?.[player.id] ?? player.action;
-                    const reboundCount = analysis.attackers.filter(item => (roles?.[item.id] ?? item.action) === "rebound").length;
+                    const reboundCount = displayed.attackers.filter(item => (roles?.[item.id] ?? item.action) === "rebound").length;
+                    const assignment = displayed.assignments.find(row => row.player === player.name);
+                    const cue = action === "rebound"
+                      ? `${Math.round((assignment?.zone_coverage ?? 0) * 100)}% landing coverage`
+                      : action === "retreat" && assignment?.transition_threat
+                        ? `Cover ${surname(assignment.transition_threat)}`
+                        : "Preserve spacing";
                     return <div key={player.id} className="role-player">
-                      <span className="role-player-name"><b style={{ background: player.colour }}>{index + 1}</b>{surname(player.name)}</span>
+                      <div className="role-player-identity"><span className="role-player-name"><b style={{ background: player.colour }}>{index + 1}</b>{surname(player.name)}</span><small>{cue}</small></div>
                       <div className="role-picker" role="group" aria-label={`Role for ${player.name}`}>
                         {(["rebound", "hold", "retreat"] as AttackerAction[]).map(option => <button key={option} type="button" className={action === option ? "active" : ""} disabled={option === "rebound" && reboundCount >= 4 && action !== "rebound"} onClick={() => changeRole(player.id, option)}>{option === "rebound" ? "Rebound" : option === "hold" ? "Hold" : "Get back"}</button>)}
                       </div>
                     </div>;
                   })}
                 </div>
-                {refreshing && <span className="strategy-updating" role="status">Recalculating positions…</span>}
+                {busy && <span className="strategy-updating" role="status">Recalculating positions…</span>}
               </aside>
             </div>
-            <section className={`metric-strip ${refreshing ? "is-refreshing" : ""}`}>
-              <Metric label="Similar shots" value={String(analysis.metrics.effectiveSamples)} />
-              <Metric label="Time to rebound" value={`${analysis.metrics.availableTimeS.toFixed(2)} s`} accent="#66d1ff" />
-              <Metric label="Attack the glass" value={`${analysis.metrics.crashers} / 5`} accent="#ff7a4b" />
-              <Metric label="Transition balance" value={`${analysis.metrics.balance} / 5`} accent="#77d59a" />
-              <Metric label="Actual rebound" value={analysis.shot.actualOffensiveRebound ? "OFF" : "DEF"} accent={analysis.shot.actualOffensiveRebound ? "#ff7a4b" : "#65aef2"} />
+            <section className={`metric-strip ${busy ? "is-refreshing" : ""}`}>
+              <Metric label="Similar shots" value={String(displayed.metrics.effectiveSamples)} />
+              <Metric label="Time to rebound" value={`${displayed.metrics.availableTimeS.toFixed(2)} s`} accent="#66d1ff" />
+              <Metric label="Attack the glass" value={`${displayed.metrics.crashers} / 5`} accent="#ff7a4b" />
+              <Metric label="Transition balance" value={`${displayed.metrics.balance} / 5`} accent="#77d59a" />
+              <Metric label="Actual rebound" value={displayed.shot.actualOffensiveRebound ? "OFF" : "DEF"} accent={displayed.shot.actualOffensiveRebound ? "#ff7a4b" : "#65aef2"} />
             </section>
             <section className="panel assignment-panel">
-              <div className="section-heading"><div><span className="eyebrow">Route detail</span><h2>Attacker assignments</h2></div><p>The recommendation balances landing coverage, travel time and defensive friction.</p></div>
-              <div className="table-wrap"><table><thead><tr><th>Attacker</th><th>Role</th><th>Primary defender</th><th>Travel</th><th>Open reach</th><th>Contact cost</th><th>Landing coverage</th></tr></thead><tbody>
-                {analysis.assignments.map((row) => <tr key={row.player} className={row.role.includes("Carga") ? "active-row" : ""}><td><strong>{row.player}</strong>{row.shooter && <span className="tag">Shooter</span>}</td><td>{row.role}</td><td>{row.defender}</td><td>{row.distance_m.toFixed(1)} m</td><td>{row.max_reach_m.toFixed(1)} m</td><td>{row.contact_cost_m === null ? "—" : `${row.contact_cost_m.toFixed(1)} m`}</td><td>{row.zone_coverage === null ? "—" : `${Math.round(row.zone_coverage * 100)}%`}</td></tr>)}
+              <div className="section-heading"><div><span className="eyebrow">Why this plan</span><h2>Attacker assignments</h2></div><p>Every role states the spatial or transition reason behind it.</p></div>
+              <div className="table-wrap"><table><thead><tr><th>Attacker</th><th>Role rationale</th><th>Primary defender</th><th>Travel</th><th>Open reach</th><th>Contact cost</th><th>Landing coverage</th></tr></thead><tbody>
+                {displayed.assignments.map((row) => <tr key={row.player} className={row.role.includes("Carga") ? "active-row" : ""}><td><strong>{row.player}</strong>{row.shooter && <span className="tag">Shooter</span>}</td><td><strong className="assignment-role">{row.role}</strong><small className="assignment-reason">{row.reason}</small></td><td>{row.defender}</td><td>{row.distance_m.toFixed(1)} m</td><td>{row.max_reach_m.toFixed(1)} m</td><td>{row.contact_cost_m === null ? "—" : `${row.contact_cost_m.toFixed(1)} m`}</td><td>{row.zone_coverage === null ? "—" : `${Math.round(row.zone_coverage * 100)}%`}</td></tr>)}
               </tbody></table></div>
             </section>
-            <section className="method-note"><span>Selected event</span><strong>{analysis.shot.shooter} · Q{analysis.shot.period} {clock(analysis.shot.gameClock)} · {analysis.shot.distanceM.toFixed(1)} m</strong><p>The selected shot is excluded from its own landing estimate. Recommendations are model-based counterfactuals, not causal claims.</p></section>
+            {validation && <section className="panel validation-panel" aria-label="Model validation">
+              <div className="validation-copy">
+                <span className="eyebrow">Out-of-game evidence</span>
+                <h2>Leave-one-game-out validation</h2>
+                <p>Every score comes from a game excluded from training. Baselines use a uniform player choice and the training-fold offensive-rebound prevalence.</p>
+                <small>{validation.games} held-out games · {validation.shots} shots · lower is better for log loss and Brier</small>
+              </div>
+              <div className="validation-metrics">
+                <div><span>Choice log loss</span><strong>{validation.weighted.choiceLogLoss.toFixed(3)}</strong><small>uniform {validation.weighted.uniformChoiceLogLoss.toFixed(3)}</small><em>{Math.round((1 - validation.weighted.choiceLogLoss / validation.weighted.uniformChoiceLogLoss) * 100)}% lower</em></div>
+                <div><span>Top-one winner</span><strong>{Math.round(validation.weighted.topOneAccuracy * 100)}%</strong><small>uniform {Math.round(validation.weighted.uniformTopOneAccuracy * 100)}%</small><em>{(validation.weighted.topOneAccuracy / validation.weighted.uniformTopOneAccuracy).toFixed(1)}× baseline</em></div>
+                <div><span>Team OREB Brier</span><strong>{validation.weighted.teamOrbBrier.toFixed(3)}</strong><small>prevalence {validation.weighted.baselineTeamOrbBrier.toFixed(3)}</small><em>{Math.round((1 - validation.weighted.teamOrbBrier / validation.weighted.baselineTeamOrbBrier) * 100)}% lower</em></div>
+              </div>
+            </section>}
+            <section className="method-note"><span>{activeView === "designer" ? "Designed release" : "Selected event"}</span><strong>{displayed.shot.shooter} · Q{displayed.shot.period} {clock(displayed.shot.gameClock)} · {displayed.shot.distanceM.toFixed(1)} m</strong><p>{activeView === "designer" ? "The selected game is excluded from local estimates. Expected points combine shot value and modeled second-chance value." : "The selected shot is excluded from its own landing estimate. Recommendations are model-based counterfactuals, not causal claims."}</p></section>
           </>
         )}
       </main>
