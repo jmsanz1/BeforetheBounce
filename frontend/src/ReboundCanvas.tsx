@@ -76,13 +76,16 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
     const ctx = context;
     const times = playbackTimeline(data.attackers.filter((item) => item.active).length, mode, data.actualReboundTime);
     let viewWidth = W;
+    let viewOffsetX = 0;
     let latest: { scenario: Scenario; elapsed: number } | null = null;
     const resize = () => {
       const ratio = Math.min(window.devicePixelRatio || 1, 3);
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
-      viewWidth = (compact && mode === "simulation") || (mode === "actual" && document.fullscreenElement !== stageRef.current) || (stageRef.current?.clientWidth ?? W) < 660 ? 720 : W;
+      const embeddedActual = mode === "actual" && document.fullscreenElement !== stageRef.current;
+      viewWidth = (compact && mode === "simulation") || (!embeddedActual && (stageRef.current?.clientWidth ?? W) < 660) ? 720 : W;
+      viewOffsetX = embeddedActual ? (W - 720) / 2 : 0;
       canvas.width = width; canvas.height = Math.round(width * H / viewWidth);
-      ctx.setTransform(width / viewWidth, 0, 0, canvas.height / H, 0, 0);
+      ctx.setTransform(width / viewWidth, 0, 0, canvas.height / H, viewOffsetX * width / viewWidth, 0);
       if (latest) draw(latest.scenario, latest.elapsed);
     };
 

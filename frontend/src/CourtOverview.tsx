@@ -17,6 +17,7 @@ export default function CourtOverview({ data, kind, pending = false }: { data: A
   const actual = kind === "actual";
   const routes = data.attackers.map(player => actual ? observedRoute(player.track, data.actualReboundTime) : player.active || player.action === "retreat" ? [player.start, player.end] : []);
   const observedRoutes = data.attackers.map(player => observedRoute(player.track, data.actualReboundTime));
+  const showObserved = !actual && showRealMovement && observedRoutes.some(route => route.length > 1);
   const actualLabels = new Map<number, LabelBox>();
   if (actual) {
     const occupied: LabelBox[] = [
@@ -57,7 +58,7 @@ export default function CourtOverview({ data, kind, pending = false }: { data: A
           <clipPath id={`${prefix}-court`}><rect x={sx(BASELINE)} y={sy(7.62)} width={sx(1.9)-sx(BASELINE)} height={15.24*scale}/></clipPath>
         </defs>
         <rect x={sx(BASELINE)} y={sy(7.62)} width={sx(1.9)-sx(BASELINE)} height={15.24*scale} fill="#f6f5ed"/>
-        {!actual && <g clipPath={`url(#${prefix}-court)`} opacity={showRealMovement ? 0.12 : 1}>{data.surface.filter(c => c[4]).map((c,i) => <circle key={i} cx={sx(c[0])} cy={sy(c[1])} r={7} fill="#ee9940" opacity={c[3]*0.34}/>)}</g>}
+        {!actual && <g clipPath={`url(#${prefix}-court)`} opacity={showObserved ? 0.28 : 1}>{data.surface.filter(c => c[4]).map((c,i) => <circle key={i} cx={sx(c[0])} cy={sy(c[1])} r={7} fill="#ee9940" opacity={c[3]*0.34}/>)}</g>}
         <g fill="none" stroke="#a4aaa2" strokeWidth={2}>
           <path d={`M${sx(1.9)},${sy(7.62)} H${sx(BASELINE)} V${sy(-7.62)} H${sx(1.9)}`}/>
           <path d={`M${sx(0)},${sy(7.62)} V${sy(-7.62)}`}/>
@@ -69,12 +70,12 @@ export default function CourtOverview({ data, kind, pending = false }: { data: A
           <path d={`M${sx(-13.2)},${sy(-.9)}V${sy(.9)}`}/>
           <circle cx={sx(HOOP_X)} cy={sy(0)} r={7} stroke="#c77337" strokeWidth={3}/>
         </g>
-        {data.defenders.map(player => <rect key={player.id} x={sx(player.start[0])-8} y={sy(player.start[1])-8} width={16} height={16} rx={2} fill="#6f879c" opacity={!actual && showRealMovement ? 0.16 : 0.5}><title>{player.name} at release</title></rect>)}
+        {data.defenders.map(player => <rect key={player.id} x={sx(player.start[0])-8} y={sy(player.start[1])-8} width={16} height={16} rx={2} fill="#6f879c" opacity={showObserved ? 0.28 : 0.5}><title>{player.name} at release</title></rect>)}
         {data.attackers.map((player, i) => {
           const route = routes[i]; const end = route.at(-1);
           const start = displayPosition(data, player.name, player.start);
           const label = actualLabels.get(player.id);
-          return <g key={player.id} opacity={!actual && showRealMovement ? 0.18 : 1}>
+          return <g key={player.id} opacity={showObserved ? 0.2 : 1}>
             <title>{player.name}: {actual ? route.length ? `${routeLength(route).toFixed(1)} m observed travel` : "Tracking unavailable" : player.active ? "Recommended rebound route" : player.action === "retreat" ? "Transition cover towards half court" : "Holds position"}</title>
             {!actual && player.active && end && <circle cx={sx(end[0])} cy={sy(end[1])} r={25} fill={player.colour} fillOpacity={0.14} stroke={player.colour} strokeWidth={2}/>}
             {route.length > 1 && <polyline points={line(route)} fill="none" stroke={player.colour} strokeWidth={3.5} strokeDasharray={actual ? undefined : player.action === "retreat" ? "3 6" : "9 6"} strokeLinejoin="round" strokeLinecap="round" markerEnd={`url(#${prefix}-${player.id})`}/>}
@@ -87,7 +88,7 @@ export default function CourtOverview({ data, kind, pending = false }: { data: A
             </> : !actual && <text x={sx(start[0])} y={sy(start[1])+6} textAnchor="middle" fill="white" fontSize={17} fontWeight={800}>{i+1}</text>}
           </g>;
         })}
-        {!actual && showRealMovement && <g className="real-movement-overlay">
+        {showObserved && <g className="real-movement-overlay">
           {observedRoutes.map((route, index) => {
             if (route.length < 2) return null;
             const player = data.attackers[index];
@@ -95,10 +96,13 @@ export default function CourtOverview({ data, kind, pending = false }: { data: A
             const end = route.at(-1)!;
             return <g key={player.id}>
               <title>{player.name}: real movement</title>
-              <polyline points={line(route)} fill="none" stroke={player.colour} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" markerEnd={`url(#${prefix}-${player.id})`}/>
+              <polyline points={line(route)} fill="none" stroke="#17202a" strokeOpacity={0.86} strokeWidth={9} strokeLinejoin="round" strokeLinecap="round"/>
+              <polyline points={line(route)} fill="none" stroke={player.colour} strokeWidth={4.5} strokeLinejoin="round" strokeLinecap="round" markerEnd={`url(#${prefix}-${player.id})`}/>
+              <circle cx={sx(start[0])} cy={sy(start[1])} r={19} fill="#17202a" fillOpacity={0.9}/>
               <circle cx={sx(start[0])} cy={sy(start[1])} r={15} fill={player.colour} stroke="white" strokeWidth={2}/>
               <text x={sx(start[0])} y={sy(start[1])+6} textAnchor="middle" fill="white" fontSize={17} fontWeight={800}>{index+1}</text>
-              <circle cx={sx(end[0])} cy={sy(end[1])} r={6} fill={player.colour} stroke="white" strokeWidth={1.5}/>
+              <circle cx={sx(end[0])} cy={sy(end[1])} r={8} fill={player.colour} stroke="#17202a" strokeWidth={3}/>
+              <text x={sx(start[0])} y={sy(start[1])-25} textAnchor="middle" fill="#17202a" stroke="#f6f5ed" strokeWidth={4} paintOrder="stroke" fontSize={12} fontWeight={800}>{surname(player.name)}</text>
             </g>;
           })}
         </g>}
