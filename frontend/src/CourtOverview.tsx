@@ -96,9 +96,9 @@ export default function CourtOverview({ data, kind, pending = false }: { data: A
             const end = route.at(-1)!;
             return <g key={player.id}>
               <title>{player.name}: real movement</title>
-              <polyline points={line(route)} fill="none" stroke="#17202a" strokeOpacity={0.86} strokeWidth={9} strokeLinejoin="round" strokeLinecap="round"/>
-              <polyline points={line(route)} fill="none" stroke={player.colour} strokeWidth={4.5} strokeLinejoin="round" strokeLinecap="round" markerEnd={`url(#${prefix}-${player.id})`}/>
-              <circle cx={sx(start[0])} cy={sy(start[1])} r={19} fill="#17202a" fillOpacity={0.9}/>
+              <polyline points={line(route)} fill="none" stroke="#17202a" strokeOpacity={0.78} strokeWidth={5.5} strokeLinejoin="round" strokeLinecap="round"/>
+              <polyline points={line(route)} fill="none" stroke={player.colour} strokeWidth={2.75} strokeLinejoin="round" strokeLinecap="round" markerEnd={`url(#${prefix}-${player.id})`}/>
+              <circle cx={sx(start[0])} cy={sy(start[1])} r={17} fill="#17202a" fillOpacity={0.82}/>
               <circle cx={sx(start[0])} cy={sy(start[1])} r={15} fill={player.colour} stroke="white" strokeWidth={2}/>
               <text x={sx(start[0])} y={sy(start[1])+6} textAnchor="middle" fill="white" fontSize={17} fontWeight={800}>{index+1}</text>
               <circle cx={sx(end[0])} cy={sy(end[1])} r={8} fill={player.colour} stroke="#17202a" strokeWidth={3}/>

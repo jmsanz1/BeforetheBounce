@@ -48,6 +48,46 @@ function closeoutPosition(shooter: Point, preferred: Point, shooterGap: number, 
   });
 }
 
+function followingDefenderPosition(attacker: Point, defender: Point, target: Point): Point {
+  const originalHoopDistance = Math.max(Math.hypot(attacker[0] - HOOP_X, attacker[1]), 0.001);
+  const targetHoopDistance = Math.hypot(target[0] - HOOP_X, target[1]);
+  const scale = targetHoopDistance / originalHoopDistance;
+  const originalRadial: Point = [
+    (attacker[0] - HOOP_X) / originalHoopDistance,
+    attacker[1] / originalHoopDistance,
+  ];
+  const originalTangent: Point = [-originalRadial[1], originalRadial[0]];
+  const defenderFromHoop: Point = [defender[0] - HOOP_X, defender[1]];
+  const radialComponent = defenderFromHoop[0] * originalRadial[0] + defenderFromHoop[1] * originalRadial[1];
+  const tangentComponent = defenderFromHoop[0] * originalTangent[0] + defenderFromHoop[1] * originalTangent[1];
+  const targetRadial: Point = targetHoopDistance > 0.001
+    ? [(target[0] - HOOP_X) / targetHoopDistance, target[1] / targetHoopDistance]
+    : originalRadial;
+  const targetTangent: Point = [-targetRadial[1], targetRadial[0]];
+  const lateralFactor = Math.abs(attacker[1]) > 0.75
+    ? clamp(target[1] / attacker[1], -1, 1)
+    : Math.hypot(target[0] - attacker[0], target[1] - attacker[1]) < 0.05
+      ? 1
+      : clamp(Math.abs(target[1]) / 7.62, 0, 1);
+  const attackerGap = Math.hypot(defender[0] - attacker[0], defender[1] - attacker[1]) * scale;
+  const hoopGap = Math.hypot(defender[0] - HOOP_X, defender[1]) * scale;
+  const targetTangentComponent = scale * lateralFactor * tangentComponent;
+  const attackerRadial = targetHoopDistance - Math.sqrt(Math.max(
+    attackerGap ** 2 - targetTangentComponent ** 2,
+    0,
+  ));
+  const hoopRadial = Math.sqrt(Math.max(
+    hoopGap ** 2 - targetTangentComponent ** 2,
+    0,
+  ));
+  const targetRadialComponent = 0.5 * (attackerRadial + hoopRadial);
+  const preferred: Point = [
+    HOOP_X + targetRadialComponent * targetRadial[0] + targetTangentComponent * targetTangent[0],
+    targetRadialComponent * targetRadial[1] + targetTangentComponent * targetTangent[1],
+  ];
+  return closeoutPosition(target, preferred, attackerGap, hoopGap);
+}
+
 export default function PlayDesigner({
   data,
   pending,
@@ -97,10 +137,7 @@ export default function PlayDesigner({
       && !designer.manualPlayerIds.includes(id)
       && !Object.prototype.hasOwnProperty.call(manualPositions, id);
     if (!followsDraggedAttacker || !draggedAttacker || !dragState) return fallback;
-    return [
-      clamp(fallback[0] + dragState.point[0] - draggedAttacker.start[0], BASELINE + COURT_MARGIN, -COURT_MARGIN),
-      clamp(fallback[1] + dragState.point[1] - draggedAttacker.start[1], -7.62 + COURT_MARGIN, 7.62 - COURT_MARGIN),
-    ];
+    return followingDefenderPosition(draggedAttacker.start, fallback, dragState.point);
   };
 
   const linkedDefender = data.defenders.find((player) => player.id === designer.linkedDefender.id);
@@ -304,6 +341,10 @@ export default function PlayDesigner({
               pointerEvents="none"
             />;
           })()}
+          {(shooter.active || shooter.action === "retreat") && Math.hypot(shooterPoint[0] - shooter.end[0], shooterPoint[1] - shooter.end[1]) > 0.05 && <>
+            {shooter.active && <circle cx={sx(shooter.end[0])} cy={sy(shooter.end[1])} r={22} fill={shooter.colour} fillOpacity={0.13} stroke={shooter.colour} strokeWidth={1.5} />}
+            <polyline points={points([shooterPoint, shooter.end])} fill="none" stroke={shooter.colour} strokeWidth={3} strokeDasharray={shooter.action === "retreat" ? "3 6" : "9 6"} markerEnd={`url(#${prefix}-${shooter.id})`} />
+          </>}
           {displayDefender && <line x1={sx(shooterPoint[0])} y1={sy(shooterPoint[1])} x2={sx(displayDefender[0])} y2={sy(displayDefender[1])} stroke="#4c83b1" strokeWidth={2} strokeDasharray="4 4" />}
 
           <g

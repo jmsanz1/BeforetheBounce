@@ -112,9 +112,10 @@ def positions_with_following_defenders(
 ) -> tuple[tuple[tuple[int, float, float], ...], tuple[tuple[int, int], ...], tuple[int, ...]]:
     """Add automatic defender positions for manually moved attackers.
 
-    Each primary defender keeps its observed vector to the attacker. Explicitly
-    moving that defender takes precedence and disables following for that pair.
-    Automatic targets are clipped to the playable half court.
+    Each primary defender preserves the observed attacker-defender-hoop
+    triangle proportionally, using the same radial and lateral closeout logic
+    as the shooter. Explicitly moving that defender takes precedence and
+    disables following for that pair.
     """
     pairs = linked_defender_pairs(choice_set, reserved_defender_ids)
     explicit = {int(player_id): (float(x_m), float(y_m)) for player_id, x_m, y_m in positions}
@@ -128,13 +129,13 @@ def positions_with_following_defenders(
             continue
         attacker = indexed.loc[attacker_id]
         defender = indexed.loc[defender_id]
-        target_x, target_y = explicit[attacker_id]
-        delta_x = target_x - float(attacker["x_m"])
-        delta_y = target_y - float(attacker["y_m"])
-        expanded[defender_id] = (
-            float(np.clip(float(defender["x_m"]) + delta_x, BASELINE_M + COURT_MARGIN_M, -COURT_MARGIN_M)),
-            float(np.clip(float(defender["y_m"]) + delta_y, -HALF_WIDTH_M + COURT_MARGIN_M, HALF_WIDTH_M - COURT_MARGIN_M)),
+        target = np.asarray(explicit[attacker_id], dtype=float)
+        defender_target, _ = _proportional_closeout_geometry(
+            attacker[["x_m", "y_m"]].to_numpy(dtype=float),
+            defender[["x_m", "y_m"]].to_numpy(dtype=float),
+            target,
         )
+        expanded[defender_id] = (float(defender_target[0]), float(defender_target[1]))
         automatic.append(defender_id)
     expanded_positions = tuple(
         (player_id, coordinates[0], coordinates[1])
@@ -197,6 +198,79 @@ def _closeout_position(
     return candidate_array[int(np.argmin(score))]
 
 
+def _proportional_closeout_geometry(
+    original_attacker: np.ndarray,
+    original_defender: np.ndarray,
+    target_attacker: np.ndarray,
+) -> tuple[np.ndarray, dict[str, float]]:
+    """Rotate and scale an observed closeout around the basket.
+
+    The defender keeps its relative distance to both attacker and rim, while
+    the sideways shade is centred near the middle and mirrored when the
+    attacker crosses to the opposite side of the court.
+    """
+    hoop = np.array([HOOP_X_M, 0.0])
+    original_gap = float(np.linalg.norm(original_defender - original_attacker))
+    original_hoop_gap = float(np.linalg.norm(original_defender - hoop))
+    original_attacker_hoop_gap = max(float(np.linalg.norm(original_attacker - hoop)), 1e-9)
+    target_attacker_hoop_gap = float(np.linalg.norm(target_attacker - hoop))
+    relative_scale = target_attacker_hoop_gap / original_attacker_hoop_gap
+
+    original_radial = (original_attacker - hoop) / original_attacker_hoop_gap
+    original_tangent = np.array([-original_radial[1], original_radial[0]])
+    defender_from_hoop = original_defender - hoop
+    radial_component = float(np.dot(defender_from_hoop, original_radial))
+    tangent_component = float(np.dot(defender_from_hoop, original_tangent))
+    target_radial = (
+        (target_attacker - hoop) / target_attacker_hoop_gap
+        if target_attacker_hoop_gap > 1e-9
+        else original_radial
+    )
+    target_tangent = np.array([-target_radial[1], target_radial[0]])
+    if abs(float(original_attacker[1])) > 0.75:
+        lateral_factor = float(np.clip(target_attacker[1] / original_attacker[1], -1.0, 1.0))
+    elif np.linalg.norm(target_attacker - original_attacker) < 0.05:
+        lateral_factor = 1.0
+    else:
+        lateral_factor = float(np.clip(abs(target_attacker[1]) / HALF_WIDTH_M, 0.0, 1.0))
+
+    target_gap = original_gap * relative_scale
+    target_hoop_gap = original_hoop_gap * relative_scale
+    target_tangent_component = relative_scale * lateral_factor * tangent_component
+    attacker_radial = target_attacker_hoop_gap - float(np.sqrt(max(
+        target_gap**2 - target_tangent_component**2,
+        0.0,
+    )))
+    hoop_radial = float(np.sqrt(max(
+        target_hoop_gap**2 - target_tangent_component**2,
+        0.0,
+    )))
+    target_radial_component = 0.5 * (attacker_radial + hoop_radial)
+    preferred = (
+        hoop
+        + target_radial_component * target_radial
+        + target_tangent_component * target_tangent
+    )
+    defender_target = _closeout_position(
+        target_attacker,
+        preferred,
+        target_gap,
+        target_hoop_gap,
+    )
+    return defender_target, {
+        "original_gap": original_gap,
+        "original_hoop_gap": original_hoop_gap,
+        "original_attacker_hoop_gap": original_attacker_hoop_gap,
+        "target_attacker_hoop_gap": target_attacker_hoop_gap,
+        "relative_scale": relative_scale,
+        "radial_component": radial_component,
+        "tangent_component": tangent_component,
+        "lateral_factor": lateral_factor,
+        "target_gap": target_gap,
+        "target_hoop_gap": target_hoop_gap,
+    }
+
+
 def classify_shot(x_m: float, y_m: float) -> dict[str, float | bool | str]:
     """Classify a free court coordinate using FIBA half-court geometry."""
     distance = float(np.hypot(float(x_m) - HOOP_X_M, float(y_m)))
@@ -242,56 +316,22 @@ def move_shooter_with_matched_defender(
     defender_before = out.loc[defender_index, ["x_m", "y_m"]].to_numpy(dtype=float)
     defender_id = int(out.loc[defender_index, "player_id"])
     defender_name = str(out.loc[defender_index, "player"])
-    hoop = np.array([HOOP_X_M, 0.0])
-    original_gap = float(np.linalg.norm(defender_before - original))
-    original_hoop_gap = float(np.linalg.norm(defender_before - hoop))
-    original_shooter_hoop_gap = max(float(np.linalg.norm(original - hoop)), 1e-9)
-    target_shooter_hoop_gap = float(np.linalg.norm(target - hoop))
-    relative_scale = target_shooter_hoop_gap / original_shooter_hoop_gap
-
-    # Rotate and scale the original hoop-shooter-defender triangle. This keeps
-    # closeout geometry proportional when a three becomes a mid-range or rim
-    # attempt, rather than preserving an implausible absolute gap.
-    original_radial = (original - hoop) / original_shooter_hoop_gap
-    original_tangent = np.array([-original_radial[1], original_radial[0]])
-    defender_from_hoop = defender_before - hoop
-    radial_component = float(np.dot(defender_from_hoop, original_radial))
-    tangent_component = float(np.dot(defender_from_hoop, original_tangent))
-    if target_shooter_hoop_gap > 1e-9:
-        target_radial = (target - hoop) / target_shooter_hoop_gap
-    else:
-        target_radial = original_radial
-    target_tangent = np.array([-target_radial[1], target_radial[0]])
-    if abs(original[1]) > 0.75:
-        lateral_factor = float(np.clip(target[1] / original[1], -1.0, 1.0))
-    elif np.linalg.norm(target - original) < 0.05:
-        lateral_factor = 1.0
-    else:
-        lateral_factor = float(np.clip(abs(target[1]) / HALF_WIDTH_M, 0.0, 1.0))
-    target_gap = original_gap * relative_scale
-    target_hoop_gap = original_hoop_gap * relative_scale
-    # A strict two-circle solution fixes the magnitude of the sideways angle,
-    # so it cannot become frontal through the middle of the floor. Scale the
-    # tangential component with court side instead, then balance the remaining
-    # radial coordinate between the ideal shooter and rim distances. At the
-    # observed side (factor 1) and mirrored corner (factor -1), this reconstructs
-    # the scaled triangle exactly; at centre court (factor 0), it is frontal.
-    target_tangent_component = relative_scale * lateral_factor * tangent_component
-    shooter_radial = target_shooter_hoop_gap - float(np.sqrt(max(
-        target_gap**2 - target_tangent_component**2,
-        0.0,
-    )))
-    hoop_radial = float(np.sqrt(max(
-        target_hoop_gap**2 - target_tangent_component**2,
-        0.0,
-    )))
-    target_radial_component = 0.5 * (shooter_radial + hoop_radial)
-    preferred = (
-        hoop
-        + target_radial_component * target_radial
-        + target_tangent_component * target_tangent
+    defender_target, geometry = _proportional_closeout_geometry(
+        original,
+        defender_before,
+        target,
     )
-    defender_target = _closeout_position(target, preferred, target_gap, target_hoop_gap)
+    hoop = np.array([HOOP_X_M, 0.0])
+    original_gap = geometry["original_gap"]
+    original_hoop_gap = geometry["original_hoop_gap"]
+    original_shooter_hoop_gap = geometry["original_attacker_hoop_gap"]
+    target_shooter_hoop_gap = geometry["target_attacker_hoop_gap"]
+    relative_scale = geometry["relative_scale"]
+    radial_component = geometry["radial_component"]
+    tangent_component = geometry["tangent_component"]
+    lateral_factor = geometry["lateral_factor"]
+    target_gap = geometry["target_gap"]
+    target_hoop_gap = geometry["target_hoop_gap"]
     out.loc[shooter_index, ["x_m", "y_m"]] = target
     out.loc[defender_index, ["x_m", "y_m"]] = defender_target
     shooter_id = int(shooter["player_id"])

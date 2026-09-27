@@ -150,9 +150,34 @@ def test_primary_defender_follows_a_manually_moved_attacker() -> None:
 
     assert dict(pairs)[2] == 7
     assert positions[2] == pytest.approx((-8.0, 2.0))
-    assert positions[7] == pytest.approx((-8.4, 1.8))
     assert automatic == (7,)
-    assert np.hypot(positions[2][0] - positions[7][0], positions[2][1] - positions[7][1]) == pytest.approx(np.hypot(0.4, 0.2))
+    hoop = np.array([-41.75 * 0.3048, 0.0])
+    original_attacker = np.array([-11.0, 1.0])
+    original_defender = np.array([-11.4, 0.8])
+    target_attacker = np.array(positions[2])
+    target_defender = np.array(positions[7])
+    relative_scale = np.linalg.norm(target_attacker - hoop) / np.linalg.norm(original_attacker - hoop)
+    assert np.linalg.norm(target_defender - target_attacker) == pytest.approx(
+        np.linalg.norm(original_defender - original_attacker) * relative_scale,
+        abs=0.04,
+    )
+    assert np.linalg.norm(target_defender - hoop) == pytest.approx(
+        np.linalg.norm(original_defender - hoop) * relative_scale,
+        abs=0.04,
+    )
+
+
+def test_primary_defender_mirrors_its_shade_when_attacker_crosses_court() -> None:
+    choice = _choice_set()
+    expanded, _, automatic = positions_with_following_defenders(
+        choice,
+        ((2, -11.0, -1.0),),
+        reserved_defender_ids=(6,),
+    )
+    positions = {player_id: (x_m, y_m) for player_id, x_m, y_m in expanded}
+
+    assert automatic == (7,)
+    assert positions[7] == pytest.approx((-11.4, -0.8), abs=0.02)
 
 
 def test_manual_defender_position_overrides_automatic_following() -> None:
