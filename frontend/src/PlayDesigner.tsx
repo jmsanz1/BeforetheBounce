@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { AnalysisPayload, Point } from "./types";
+import type { AnalysisPayload, Point, StrategyProfile } from "./types";
 import { BASELINE, HOOP_X } from "./court";
+import ReboundCanvas from "./ReboundCanvas";
 
 const SCALE = 34;
 const sx = (x: number) => 48 + (x - BASELINE) * SCALE;
@@ -9,6 +10,11 @@ const clamp = (value: number, low: number, high: number) => Math.max(low, Math.m
 const surname = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;
 const pct = (value: number) => `${Math.round(value * 100)}%`;
 const COURT_MARGIN = 0.15;
+const STRATEGIES: { id: StrategyProfile; label: string; detail: string }[] = [
+  { id: "aggressive", label: "Aggressive", detail: "4 crash · 1 safety" },
+  { id: "balanced", label: "Balanced", detail: "2 crash · 2 back" },
+  { id: "defensive", label: "Defensive", detail: "1 crash · 4 back" },
+];
 
 function closeoutPosition(shooter: Point, preferred: Point, shooterGap: number, hoopGap: number): Point {
   const preferredInside = preferred[0] >= BASELINE + COURT_MARGIN
@@ -94,6 +100,8 @@ export default function PlayDesigner({
   manualPositions,
   onCommit,
   onMovePlayer,
+  strategyProfile,
+  onStrategyProfile,
   onReset,
 }: {
   data: AnalysisPayload;
@@ -101,6 +109,8 @@ export default function PlayDesigner({
   manualPositions: Record<number, Point>;
   onCommit: (point: Point) => void;
   onMovePlayer: (id: number, point: Point) => void;
+  strategyProfile: StrategyProfile | null;
+  onStrategyProfile: (profile: StrategyProfile) => void;
   onReset: () => void;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -108,6 +118,7 @@ export default function PlayDesigner({
   const designer = data.designer;
   const [shooterDraft, setShooterDraft] = useState<Point>(designer?.requested ?? data.shotStart);
   const [dragState, setDragState] = useState<{ id: number; point: Point } | null>(null);
+  const [workspaceMode, setWorkspaceMode] = useState<"edit" | "simulate">("edit");
 
   useEffect(() => {
     setShooterDraft(designer?.requested ?? data.shotStart);
@@ -220,13 +231,22 @@ export default function PlayDesigner({
   return <div className="play-designer" role="tabpanel" aria-label="Play designer">
     <section className="designer-court-panel">
       <header className="designer-heading">
-        <div><span className="eyebrow">Interactive counterfactual</span><h2>Drag any player to redesign the play</h2></div>
+        <div><span className="eyebrow">Interactive counterfactual</span><h2>{workspaceMode === "edit" ? "Drag any player to redesign the play" : "Test this positioning"}</h2></div>
         <div className="designer-heading-actions">
           <span>{designer.shotValue}PT · {data.shot.distanceM.toFixed(1)} m{designer.manualPlayerIds.length ? ` · ${designer.manualPlayerIds.length} manual` : ""}{designer.autoMovedDefenderIds.length ? ` · ${designer.autoMovedDefenderIds.length} following` : ""}</span>
           <button type="button" onClick={onReset}>Reset scenario</button>
         </div>
       </header>
-      <div className="designer-court-stage">
+      <div className="designer-strategy-bar">
+        <div className="designer-strategies" role="group" aria-label="Coaching strategy">
+          {STRATEGIES.map((strategy) => <button key={strategy.id} type="button" className={strategyProfile === strategy.id ? "active" : ""} aria-pressed={strategyProfile === strategy.id} onClick={() => onStrategyProfile(strategy.id)}><strong>{strategy.label}</strong><small>{strategy.detail}</small></button>)}
+        </div>
+        <button type="button" className={`designer-preview-toggle ${workspaceMode === "simulate" ? "active" : ""}`} onClick={() => setWorkspaceMode(mode => mode === "edit" ? "simulate" : "edit")}>{workspaceMode === "edit" ? "▶ Simulate" : "Edit positions"}</button>
+      </div>
+      {workspaceMode === "simulate" ? <div className="designer-simulation">
+        <ReboundCanvas data={data} mode="simulation" compact />
+        {pending && <div className="designer-pending" role="status">Recalculating the play…</div>}
+      </div> : <div className="designer-court-stage">
         <svg
           ref={svgRef}
           viewBox="-5 -7 625 624"
@@ -376,7 +396,7 @@ export default function PlayDesigner({
         </svg>
         <div className="designer-court-hint"><span>Drag any player · primary defenders follow automatically</span><span>{designer.linkedDefender.manual ? "Manual closeout" : `Closeout: ${surname(designer.linkedDefender.name)} · geometry ${Math.round(designer.linkedDefender.relativeScale * 100)}% · ${lateralShade}`}</span></div>
         {pending && <div className="designer-pending" role="status">Recalculating the play…</div>}
-      </div>
+      </div>}
     </section>
 
     <aside className="designer-insights">

@@ -32,6 +32,7 @@ from beforethebounce.landing import (  # noqa: E402
     estimate_landing_surface,
     estimate_landing_surface_at,
     project_defender_positions,
+    recommend_strategy_profile,
 )
 from beforethebounce.designer import (  # noqa: E402
     apply_manual_positions,
@@ -226,14 +227,19 @@ def _recommendation(
     crashers: int,
     rebounders: tuple[int, ...] | None,
     retreat: tuple[int, ...],
+    profile: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    recommendations = assign_attacker_zones(
-        choice_set,
-        surface,
-        available_time_s,
-        crashers=crashers,
-        selected_player_ids=rebounders,
-        retreat_player_ids=retreat,
+    recommendations = (
+        recommend_strategy_profile(choice_set, surface, available_time_s, profile)
+        if profile is not None and rebounders is None and not retreat
+        else assign_attacker_zones(
+            choice_set,
+            surface,
+            available_time_s,
+            crashers=crashers,
+            selected_player_ids=rebounders,
+            retreat_player_ids=retreat,
+        )
     )
     defenders = project_defender_positions(choice_set, recommendations, surface)
     return recommendations, defenders
@@ -252,6 +258,7 @@ def _designer_values(
     rebounders: tuple[int, ...] | None,
     retreat: tuple[int, ...],
     shot_class_override: dict | None = None,
+    profile: str | None = None,
 ) -> dict:
     shot_class = shot_class_override or classify_shot(x_m, y_m)
     surface, effective_samples, available_time_s, cell = estimate_landing_surface_at(
@@ -271,6 +278,7 @@ def _designer_values(
         crashers,
         rebounders,
         retreat,
+        profile,
     )
     make_probability, make_effective, make_nearby = local_make_probability(
         _shot_outcomes(),
@@ -319,6 +327,7 @@ def _designer_analysis(
     rebounders: tuple[int, ...] | None = None,
     retreat: tuple[int, ...] = (),
     positions: tuple[tuple[int, float, float], ...] = (),
+    profile: str | None = None,
 ) -> dict:
     choices = _choices()
     choice_set = choices[choices["shot_id"].astype(str) == str(shot_id)].copy()
@@ -374,6 +383,7 @@ def _designer_analysis(
         rebounders,
         retreat,
         observed_class if at_observed_release else None,
+        profile,
     )
     baseline_x = original_x
     baseline_y = original_y
@@ -390,6 +400,7 @@ def _designer_analysis(
         rebounders,
         retreat,
         observed_class,
+        profile,
     )
 
     payload = rebound_simulation_payload(
@@ -455,6 +466,7 @@ def _designer_analysis(
                 ],
             ),
             "designer": {
+                "strategyProfile": profile,
                 "requested": [float(x_m), float(y_m)],
                 "cell": {
                     "center": [float(edited["cell"]["cell_x_m"]), float(edited["cell"]["cell_y_m"])],
@@ -579,6 +591,7 @@ def designer(
     rebounders: str | None = Query(default=None),
     retreat: str = Query(default=""),
     positions: str = Query(default=""),
+    profile: str | None = Query(default=None),
 ) -> dict:
     try:
         selected = tuple(sorted(int(value) for value in rebounders.split(",") if value.strip())) if rebounders is not None else None
@@ -592,7 +605,7 @@ def designer(
         manual_positions.sort(key=lambda item: item[0])
         return _designer_analysis(
             str(shot_id), round(float(x), 3), round(float(y), 3), crashers, selected, back,
-            tuple(manual_positions),
+            tuple(manual_positions), profile,
         )
     except ShotNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Tiro no encontrado.") from exc

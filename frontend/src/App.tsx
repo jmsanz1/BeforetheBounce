@@ -3,7 +3,7 @@ import { loadAnalysis, loadCatalog, loadDesigner, loadValidation } from "./api";
 import CourtOverview from "./CourtOverview";
 import PlayDesigner from "./PlayDesigner";
 import ReboundCanvas from "./ReboundCanvas";
-import type { AnalysisPayload, ShotCatalogItem, AttackerAction, Point, ValidationReport } from "./types";
+import type { AnalysisPayload, ShotCatalogItem, AttackerAction, Point, StrategyProfile, ValidationReport } from "./types";
 
 const DEFAULT_CRASHERS = 4;
 const clock = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
@@ -23,6 +23,7 @@ export default function App() {
   const [gameId, setGameId] = useState<number | null>(null);
   const [shotId, setShotId] = useState("");
   const [activeView, setActiveView] = useState<"real" | "simulations" | "designer">("real");
+  const [designerProfile, setDesignerProfile] = useState<StrategyProfile>("balanced");
   const [manual, setManual] = useState<{ shotId: string; roles: Record<number, AttackerAction> } | null>(null);
   const roles = manual?.shotId === shotId ? manual.roles : undefined;
   const [observed, setObserved] = useState<AnalysisPayload | null>(null);
@@ -93,18 +94,19 @@ export default function App() {
     const point = layout?.point ?? analysis.shotStart;
     const controller = new AbortController();
     setDesignerRefreshing(true); setError("");
-    loadDesigner(shotId, point, DEFAULT_CRASHERS, controller.signal, roles, layout?.positions)
+    loadDesigner(shotId, point, DEFAULT_CRASHERS, controller.signal, roles, layout?.positions, roles ? undefined : designerProfile)
       .then((payload) => { setDesignerData(payload); setDesignerRefreshing(false); })
       .catch((reason: Error) => { if (reason.name !== "AbortError") { setError(reason.message); setDesignerRefreshing(false); } });
     return () => controller.abort();
-  }, [activeView, analysis?.shot.id, shotId, designerLayout, roles]);
+  }, [activeView, analysis?.shot.id, shotId, designerLayout, roles, designerProfile]);
 
   const changeRole = (id: number, action: AttackerAction) => {
-    if (!analysis || analysis.shot.id !== shotId) return;
+    const roleSource = activeView === "designer" && designerData?.shot.id === shotId ? designerData : analysis;
+    if (!roleSource || roleSource.shot.id !== shotId) return;
     setManual(previous => {
       const current = previous?.shotId === shotId
         ? previous.roles
-        : Object.fromEntries(analysis.attackers.map(player => [player.id, player.action]));
+        : Object.fromEntries(roleSource.attackers.map(player => [player.id, player.action]));
       const next = { ...current, [id]: action };
       return Object.values(next).filter(value => value === "rebound").length > 4
         ? previous
@@ -166,6 +168,8 @@ export default function App() {
                       [id]: point,
                     },
                   }))}
+                  strategyProfile={roles ? null : designerProfile}
+                  onStrategyProfile={(profile) => { setDesignerProfile(profile); setManual(null); }}
                   onReset={() => setDesignerLayout(null)}
                 /> : <div className="designer-loading" role="status">Recalculating the play…</div>}
               </section>
@@ -174,7 +178,7 @@ export default function App() {
                   <div><span className="eyebrow">{roles ? "Custom strategy" : "Model recommendation"}</span><h2>Player roles</h2></div>
                   <p>{roles
                     ? "Every change recalculates the rebound zones as one coordinated plan. A lone rebounder is sent towards the highest-probability reachable zone."
-                    : `${displayed.metrics.crashers} players attack separate high-probability zones; ${displayed.metrics.balance} ${displayed.metrics.balance === 1 ? "player protects" : "players protect"} the possession balance.`}</p>
+                    : `${displayed.metrics.crashers} ${displayed.metrics.crashers === 1 ? "player attacks" : "players attack"} separate high-probability zones; ${displayed.metrics.balance} ${displayed.metrics.balance === 1 ? "player protects" : "players protect"} the possession balance.`}</p>
                   {roles && <button type="button" className="reset-recommendation" onClick={() => setManual(null)}>Reset recommendation</button>}
                 </div>
                 <div className="role-roster">

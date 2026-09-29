@@ -571,6 +571,59 @@ def assign_attacker_zones(
     return pd.DataFrame(rows)
 
 
+def recommend_strategy_profile(
+    choice_set: pd.DataFrame,
+    surface: pd.DataFrame,
+    available_time_s: float,
+    profile: str,
+) -> pd.DataFrame:
+    """Build a position-aware coaching plan for a fixed risk profile.
+
+    Rebounders are optimized first against landing mass, travel and defensive
+    friction. From the remaining attackers, transition players are selected by
+    how efficiently they can get goal-side of the most dangerous outlets.
+    """
+    plans = {
+        "aggressive": (4, 1),
+        "balanced": (2, 2),
+        "defensive": (1, 4),
+    }
+    if profile not in plans:
+        raise ValueError("El perfil debe ser aggressive, balanced o defensive.")
+    crashers, retreaters = plans[profile]
+    rebound_plan = assign_attacker_zones(
+        choice_set,
+        surface,
+        available_time_s,
+        crashers=crashers,
+    )
+    rebounder_ids = tuple(sorted(
+        rebound_plan.loc[rebound_plan["active"], "player_id"].astype(int)
+    ))
+    remaining_ids = tuple(sorted(
+        rebound_plan.loc[~rebound_plan["active"], "player_id"].astype(int)
+    ))
+    retreat_count = min(retreaters, len(remaining_ids))
+
+    candidates: list[tuple[float, tuple[int, ...], pd.DataFrame]] = []
+    for retreat_ids in combinations(remaining_ids, retreat_count):
+        recommendation = assign_attacker_zones(
+            choice_set,
+            surface,
+            available_time_s,
+            selected_player_ids=rebounder_ids,
+            retreat_player_ids=tuple(sorted(retreat_ids)),
+        )
+        transition = recommendation[recommendation["role"] == "Cubre contraataque"]
+        margins = transition["transition_margin_m"].fillna(-5.0).to_numpy(dtype=float)
+        travel = transition["distance_m"].to_numpy(dtype=float)
+        # First reward getting goal-side, then prefer the same coverage with
+        # less travel so the player arrives earlier in the possession clock.
+        score = float(margins.sum() - 0.16 * travel.sum())
+        candidates.append((score, tuple(sorted(retreat_ids)), recommendation))
+    return max(candidates, key=lambda item: (item[0], item[1]))[2]
+
+
 def project_defender_positions(
     choice_set: pd.DataFrame,
     recommendations: pd.DataFrame,

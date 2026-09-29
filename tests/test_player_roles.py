@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from beforethebounce.landing import assign_attacker_zones
+from beforethebounce.landing import assign_attacker_zones, recommend_strategy_profile
 
 @pytest.fixture
 def state_and_surface():
@@ -49,6 +49,37 @@ def test_no_crashers_is_a_valid_balance_strategy(state_and_surface):
     result=assign_attacker_zones(state,surface,1.7,selected_player_ids=(),retreat_player_ids=(0,1,2,3,4))
     assert not result.active.any()
     assert np.isfinite(result[['x_target','y_target','distance_m']].to_numpy()).all()
+
+
+@pytest.mark.parametrize(
+    ("profile", "rebounders", "retreaters", "holders"),
+    [("aggressive", 4, 1, 0), ("balanced", 2, 2, 1), ("defensive", 1, 4, 0)],
+)
+def test_strategy_profiles_enforce_coaching_risk_budgets(
+    state_and_surface, profile, rebounders, retreaters, holders
+):
+    state, surface = state_and_surface
+    result = recommend_strategy_profile(state, surface, 1.7, profile)
+
+    assert int(result.active.sum()) == rebounders
+    assert int((result.role == "Cubre contraataque").sum()) == retreaters
+    assert int((result.role == "Mantiene balance").sum()) == holders
+    assert not result.loc[result.shooter.astype(bool), "active"].any()
+
+
+def test_balanced_profile_recalculates_transition_cover_from_current_positions(state_and_surface):
+    state, surface = state_and_surface
+    first = recommend_strategy_profile(state, surface, 1.7, "balanced")
+    moved = state.copy()
+    moved.loc[moved.player_id == 4, ["x_m", "y_m"]] = [-1.0, 0.0]
+    second = recommend_strategy_profile(moved, surface, 1.7, "balanced")
+
+    first_player = first.loc[first.player_id == 4].iloc[0]
+    second_player = second.loc[second.player_id == 4].iloc[0]
+    assert second_player.x_current == pytest.approx(-1.0)
+    assert (first_player.x_target, first_player.y_target) != pytest.approx(
+        (second_player.x_target, second_player.y_target)
+    )
 
 @pytest.mark.parametrize('selected,retreat', [((0,0),()),((8,),()),((0,1,2,3,4),()),((0,),(0,)),((1,),(8,))])
 def test_invalid_selections_are_rejected(state_and_surface, selected, retreat):

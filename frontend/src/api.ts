@@ -1,4 +1,4 @@
-import type { AnalysisPayload, ShotCatalogItem, AttackerAction, ValidationReport } from "./types";
+import type { AnalysisPayload, ShotCatalogItem, AttackerAction, StrategyProfile, ValidationReport } from "./types";
 
 async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal });
@@ -34,6 +34,7 @@ export function loadDesigner(
   signal?: AbortSignal,
   roles?: Record<number, AttackerAction>,
   positions?: Record<number, [number, number]>,
+  profile?: StrategyProfile,
 ) {
   const params = new URLSearchParams({
     x: point[0].toFixed(3),
@@ -50,5 +51,6 @@ export function loadDesigner(
       .map(([id, position]) => `${id}:${position[0].toFixed(3)}:${position[1].toFixed(3)}`)
       .join(";"));
   }
+  if (profile) params.set("profile", profile);
   return request<AnalysisPayload>(`/api/designer/${encodeURIComponent(shotId)}?${params}`, signal);
 }

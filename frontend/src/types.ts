@@ -16,6 +16,7 @@ export interface ShotCatalogItem {
 }
 
 export type AttackerAction = "rebound" | "hold" | "retreat";
+export type StrategyProfile = "aggressive" | "balanced" | "defensive";
 
 export interface Attacker {
   action: AttackerAction;
@@ -72,6 +73,7 @@ export interface ValidationReport {
 }
 
 export interface DesignerSummary {
+  strategyProfile: StrategyProfile | null;
   requested: Point;
   cell: {
     center: Point;
