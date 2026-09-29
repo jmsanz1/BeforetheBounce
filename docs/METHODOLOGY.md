@@ -1,0 +1,65 @@
+# Methodology
+
+## Sporting question
+
+Given the release-time geometry of a missed shot, how should the attacking team divide responsibility between offensive rebounding and transition defence?
+
+The application answers with a transparent local recommendation. It does not claim that moving a player to the suggested location will causally create the displayed improvement.
+
+## Leakage boundary
+
+Model features use only information available at shot release. Future `rimLoc`, `reboundLoc`, the rebound winner, and post-release tracking are outcomes or visual evidence, never recommendation inputs. The observed replay may show them because it is explicitly the real play.
+
+## Rebound choice model
+
+Each eligible missed, non-fouled field goal produces a 12-option choice set: ten players, offensive team rebound, and defensive team rebound. Candidate features include release-time hoop distance and angle, distance rank, nearest-opponent and matchup separation, inside position, local crowding, shooter status, and shot context.
+
+A regularised conditional softmax returns one coherent distribution whose probabilities sum to one. Team offensive-rebound probability is the sum of attacking-player and offensive-team outcomes.
+
+## Landing surface
+
+An empirical kernel surface is conditioned on shot location, shot type, region, and three-point status. The standard analysis excludes the selected shot from its own surface. Play Designer excludes the selected game from local make, landing, and second-chance estimates. It accepts continuous coordinates, but the estimate is evaluated in explicit 0.75 m cells so a single pointer position does not imply point-level evidence.
+
+## Coordinated assignment
+
+The assignment layer sends selected attackers to distinct reachable landing zones. Its objective balances landing probability mass, travel time, overlap, spacing, and defensive friction. The shooter is excluded from automatic rebounder selection but can receive a manual role.
+
+The coaching profiles fix the risk budget before optimisation:
+
+| Profile | Rebound | Get back | Hold |
+|---|---:|---:|---:|
+| Aggressive | 4 | 1 | 0 |
+| Balanced | 2 | 2 | 1 |
+| Defensive | 1 | 4 | 0 |
+
+Within that budget, rebounders are chosen against the landing surface and current geometry. Remaining transition players are selected by how efficiently they can get goal-side of dangerous outlet threats. Consequently, the same profile can assign different players after the user moves them.
+
+## Defender response
+
+Tracked matchup identifiers are preferred; a one-to-one spatial fallback resolves missing or duplicated matches. Each non-shooting attacker brings along one primary defender until that defender is manually moved. Defender travel is capped by the distance covered at the matched attacker's speed.
+
+The shooter's closeout is separate. Its radial geometry scales with shot distance. Its lateral component reduces toward the middle, mirrors on the opposite side of the court, balances shooter and hoop distance, and is clamped in bounds.
+
+## Expected possession value
+
+```text
+EPV = P(make) × shot value
+    + P(miss) × P(OREB | miss) × second-chance value
+```
+
+The second-chance term uses observed points after an offensive rebound. It communicates the tactical importance of positioning but remains an associative scenario estimate.
+
+## Simulation
+
+Every simulation samples, or accepts a chosen, landing point from the modelled surface and then samples a rebound outcome. It uses the currently edited release coordinates and roles. The top-down ball path is explanatory and is constrained not to cross the physical backboard segment; it is not a fitted 3D trajectory.
+
+## Validation
+
+Leave-one-game-out evaluation holds out each complete game, fits on the remainder, and compares against uniform choice and training-fold prevalence baselines. The checked-in report covers 655 shots and 10 games.
+
+The dataset is small and teams are mostly seen in a single game. Therefore:
+
+- no player height or external data is added;
+- no player-specific rebounding-talent rating is presented;
+- uncertainty and scope are more important than model complexity;
+- results should not be described as causal or production-ready.

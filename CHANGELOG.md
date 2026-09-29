@@ -1,0 +1,35 @@
+# Changelog
+
+Meaningful product, methodology, and documentation changes are recorded here. Small visual adjustments and internal refactors are grouped with the feature they support.
+
+## Unreleased
+
+### Changed
+
+- Separated public documentation, current working state, architecture, methodology, decisions, and competition framing.
+- Added a milestone handoff workflow for compacting project context.
+
+## 2026-09-29
+
+### Added
+
+- Aggressive, balanced, and defensive coaching profiles in Play Designer.
+- Random and manually selected rebound landings inside the redesigned play simulation.
+- Draggable attackers and defenders with automatic primary-defender following.
+- Expected offensive-rebound probability alongside expected possession value.
+
+### Changed
+
+- Transition cover now targets dangerous release-time outlet lanes.
+- Shooter closeout geometry scales with shot distance, recentres toward the middle, mirrors across court sides, and remains in bounds.
+- Player-specific rebounding talent was postponed because the public sample cannot support a credible rating.
+
+### Fixed
+
+- Real-movement overlays and defender routes no longer interfere with the observed replay.
+- Get-back routes include the shooter when the selected strategy assigns that role.
+
+## Earlier development
+
+- Replaced the Streamlit prototype with a React frontend served by FastAPI.
+- Added observed tracking replay, landing simulations, coordinated positioning recommendations, Docker deployment, and leave-one-game-out validation.

@@ -1,0 +1,19 @@
+# Decision log
+
+This file records durable choices that future work should not silently reverse. It is not a chronological implementation log; see `CHANGELOG.md` for product history.
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-09-29 | Use React/FastAPI as the only interface. | The Streamlit prototype was replaced by a deployable application with finer visual control. |
+| 2026-09-29 | Keep observed tracking immutable and separate. | A recommendation must never be mistaken for real player movement. |
+| 2026-09-29 | Support aggressive, balanced, and defensive risk profiles. | Coaches need explicit trade-offs rather than one supposedly universal optimum. |
+| 2026-09-29 | Recalculate roles from current positions. | Who should rebound or get back depends on reachability, defenders, and outlet threats. |
+| 2026-09-29 | Allow random and chosen rebound landings. | Users need both exploratory variation and controlled scenario testing. |
+| 2026-09-29 | Exclude height and other external player data. | The competition entry must remain reproducible from the allowed dataset. |
+| 2026-09-29 | Postpone player-specific rebounding talent. | Ten games with mostly different teams cannot separate talent from role and opportunity credibly. |
+| 2026-09-29 | Remove evidence strength from the main interaction. | It increased information density without improving the coaching decision; validation remains available elsewhere. |
+| 2026-09-29 | Use 0.75 m cells for free designer coordinates. | The sample supports local zones, not probability at an exact continuous point. |
+
+## How to change a decision
+
+If new evidence or competition requirements justify a reversal, update the implementation, this entry, `PROJECT_STATE.md`, and the methodology in the same milestone. Do not preserve an obsolete decision merely for historical consistency; Git retains its earlier form.

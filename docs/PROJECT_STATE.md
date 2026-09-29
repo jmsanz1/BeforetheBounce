@@ -1,0 +1,54 @@
+# Current project state
+
+Last updated: 2026-09-29
+Last verified product commit: `5a4048c`
+
+## Product now
+
+Before the Bounce is a working React/FastAPI decision-support application. A user selects one of the public games and a missed shot, watches the observed tracking, compares it with modelled positioning, runs rebound simulations, or redesigns the release by dragging players.
+
+Play Designer supports three coordinated coaching profiles and manual role overrides. Every attacker and defender can be moved. Primary defenders follow moved attackers unless moved explicitly; the shooter's closeout uses separate rim-aware geometry. The redesigned coordinates rebuild the landing surface, assignments, offensive-rebound probability, and expected possession value.
+
+## Stable product decisions
+
+- React/FastAPI is the only interface; Streamlit has been removed.
+- Observed tracking is immutable and visually separate from recommendations.
+- Recommendations use only release-time information and are associative counterfactuals.
+- Designer make, landing, and second-chance estimates exclude the selected game; the standard landing estimate excludes the selected shot itself.
+- The small public sample remains the sole evidence base, so the product exposes limited support rather than claiming player-level talent.
+- No height or other external player data is used.
+- Automatic plans use at most four non-shooting rebounders.
+- Coaching profiles are aggressive `4+1`, balanced `2+2+1`, and defensive `1+4`.
+
+## Current evidence
+
+- 655 eligible misses across 10 held-out games.
+- Choice log loss: 2.242 versus 2.485 uniform.
+- Top-one rebound winner: 16.5% versus 8.3% uniform.
+- Team-OREB Brier score: 0.217 versus 0.223 prevalence.
+- The main UI deliberately omits an evidence-strength panel; validation remains available separately.
+
+## In progress
+
+No implementation is intentionally left half-finished. The documentation and context-handoff structure is now in place.
+
+## Next priorities
+
+1. Perform a final desktop and narrow-screen usability pass across all three modes.
+2. Tighten the competition story around the sporting decision, transparent methodology, and actionable coaching profiles.
+3. Review whether the assignment explanation can be made more visual without adding information density.
+4. Freeze a reproducible competition release and capture final screenshots or a short demonstration.
+
+## Known limitations
+
+- Ten public games are insufficient for credible player-specific rebounding talent.
+- Expected second-chance value is observational, not causal.
+- Transition cover is a geometry heuristic; transition points conceded are not modelled.
+- The ball path is a top-down explanatory animation rather than a fitted 3D trajectory.
+- Broadcast tracking measures player centres, not feet.
+
+## Resume prompt
+
+Use this in a fresh chat:
+
+> Read `AGENTS.md` and `docs/PROJECT_STATE.md`. Check the working tree, then continue with the first relevant item under “Next priorities”. Load other documentation only when the task requires it.

@@ -1,37 +1,48 @@
-# Before the Bounce: working context
+# Before the Bounce
 
-## Purpose
+## Product boundary
 
-React/FastAPI application for exploring observed basketball-rebound movement and modelled positioning recommendations. The web app is the sole user interface; do not add Streamlit files or dependencies.
+Before the Bounce is a React/FastAPI application for exploring observed basketball-rebound movement and modelled positioning recommendations. The web app is the only user interface; do not add Streamlit files or dependencies.
+
+## Non-negotiable rules
+
+- Preserve the observed replay. Recommendations must never alter actual tracking playback.
+- Use only information available at shot release for model inputs.
+- Describe recommendations as modelled counterfactuals, never causal facts.
+- Keep player actions exclusive: `rebound`, `hold`, or `retreat`. Cap rebounders at four.
+- Do not add external player data. Raw competition data, `prepared_data/`, virtual environments, `frontend/node_modules/`, and `frontend/dist/` must not be committed.
+- Keep UI copy in English unless the task explicitly requests another language.
+
+## Read only what the task needs
+
+- Resume previous work: `docs/PROJECT_STATE.md`.
+- Change service boundaries or API contracts: `docs/ARCHITECTURE.md`.
+- Change the model, simulation, evidence, or interpretation: `docs/METHODOLOGY.md`.
+- Revisit an established product decision: `docs/DECISIONS.md`.
+- Prepare the competition narrative: `docs/COMPETITION.md`.
 
 ## Fast orientation
 
-- `frontend/src/App.tsx`: page state, API loading and user controls.
-- `frontend/src/ReboundCanvas.tsx`: observed replay and simulation canvas.
-- `frontend/src/CourtOverview.tsx`: static Actual movement and Recommended positioning maps.
-- `frontend/src/styles.css`: responsive presentation.
+- `frontend/src/App.tsx`: application state, API loading, and page composition.
+- `frontend/src/ReboundCanvas.tsx`: observed replay and probabilistic simulation.
+- `frontend/src/PlayDesigner.tsx`: draggable counterfactual and coaching profiles.
 - `backend/main.py`: read-only FastAPI endpoints.
-- `src/beforethebounce/`: data preparation, landing model and assignment logic.
+- `src/beforethebounce/`: data preparation, models, landing surfaces, and assignments.
 
-## Rules
+## Verification
 
-- Preserve the observed replay: recommendations must never alter the actual tracking playback.
-- Treat recommendations as modelled counterfactuals, not causal facts.
-- Keep player actions exclusive (`rebound`, `hold`, or `retreat`) and cap rebounders at four.
-- Do not commit raw data, `prepared_data/`, virtual environments, `frontend/node_modules/` or `frontend/dist/`.
-- Keep UI copy in English unless a task explicitly requests a language change.
-
-## Commands
+Run the smallest relevant checks. Frontend changes require the build and presentation tests. Backend or model changes require focused Python tests; run the complete suite before a release or when shared contracts change.
 
 ```powershell
 npm --prefix frontend run build
 node --test frontend/tests/presentation.test.mjs
 .venv\Scripts\python.exe -m pytest
-.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --port 8000
 ```
 
-Run the smallest relevant check before committing. For a frontend-only change, build and run the presentation test; backend/model changes also need pytest.
+The test data is synthetic or local and has no production access. Fix failures caused by the requested change and rerun the affected checks without requesting approval for each iteration.
 
-## Delegation profiles
+## Delegation and handoff
 
-Use the focused briefs in `.agents/` when delegating. Give each agent only the files and acceptance criteria relevant to its area.
+Use the focused briefs in `.agents/` when delegating and provide only the files and acceptance criteria relevant to that area. Every delegated result must report: `Changed`, `Verified`, `Decisions`, `Remaining`, and `Files`.
+
+At a meaningful milestone, or when asked to document or compact context, use the repo skill `.codex/skills/project-handoff/SKILL.md`. Do not run it after every small edit.
