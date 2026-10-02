@@ -13,8 +13,10 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 - Separated public documentation, current working state, architecture, methodology, decisions, and competition framing.
 - Added a milestone handoff workflow for compacting project context.
 - Centered the analysis-view selector and split the observed and recommended courts into distinct cards.
-- Replaced elapsed playback timing with the shot clock remaining, and made the actual rebounder and name grow smoothly at the end of the replay.
+- Replaced elapsed playback timing with the shot clock remaining.
 - Removed the temporary competition badge from the product interface.
+- Simplified the replay outcome cue: the rebounder now keeps the normal marker size and receives an orange name outline alongside the final rebound banner.
+- Removed the custom-strategy implementation copy from Player roles, reserving methodology explanations for a future dedicated page.
 
 ## 2026-09-29
 

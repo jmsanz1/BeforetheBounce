@@ -204,7 +204,7 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
     let labelBoxes: LabelBox[] = [];
     let markerBoxes: LabelBox[] = [];
     const overlap = (a: LabelBox, b: LabelBox) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-    const player = (position: Point, name: string, colour: string, square = false, alpha = 1, emphasis = 1) => {
+    const player = (position: Point, name: string, colour: string, square = false, alpha = 1, highlightLabel = false) => {
       const shown = displayPosition(data, name, position);
       const x = px(shown[0]); const y = py(shown[1]); ctx.globalAlpha = alpha;
       if (distance(shown, position) > 0.01) {
@@ -212,20 +212,18 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
         ctx.beginPath(); ctx.moveTo(px(position[0]), py(position[1])); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); ctx.arc(px(position[0]), py(position[1]), 2, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
       }
-      if (emphasis > 1) { ctx.beginPath(); ctx.arc(x, y, 12 * emphasis, 0, 2 * Math.PI); ctx.fillStyle = "rgba(255,255,255,.24)"; ctx.fill(); }
-      const radius = 8 * emphasis;
-      ctx.beginPath(); if (square) ctx.roundRect(x - 9 * emphasis, y - 9 * emphasis, 18 * emphasis, 18 * emphasis, 4); else ctx.arc(x, y, radius, 0, 2 * Math.PI);
-      ctx.fillStyle = colour; ctx.fill(); ctx.strokeStyle = "#eef1f4"; ctx.lineWidth = emphasis > 1 ? 2.4 : 1.4; ctx.stroke();
-      const label = surname(name); const labelScale = 1 + (emphasis - 1) * 0.48; const labelSize = 20 * labelScale; const labelHeight = 28 * labelScale;
-      ctx.font = `650 ${labelSize}px Inter, sans-serif`; const width = Math.max(42 * labelScale, ctx.measureText(label).width + 12 * labelScale);
-      const labelGap = 15 * labelScale;
-      const candidates = [[x - width / 2, y - 40 * labelScale], [x - width / 2, y + labelGap], [x + labelGap, y - labelHeight / 2], [x - width - labelGap, y - labelHeight / 2], [x - width / 2, y - 62 * labelScale], [x - width / 2, y + 40 * labelScale]].map(([lx, ly]) => ({ x: Math.max(22, Math.min(714 - width, lx)), y: Math.max(40, Math.min(585 - labelHeight, ly)), w: width, h: labelHeight }));
+      ctx.beginPath(); if (square) ctx.roundRect(x - 9, y - 9, 18, 18, 4); else ctx.arc(x, y, 8, 0, 2 * Math.PI);
+      ctx.fillStyle = colour; ctx.fill(); ctx.strokeStyle = "#eef1f4"; ctx.lineWidth = 1.4; ctx.stroke();
+      const label = surname(name); const labelSize = 20; const labelHeight = 28;
+      ctx.font = `650 ${labelSize}px Inter, sans-serif`; const width = Math.max(42, ctx.measureText(label).width + 12);
+      const labelGap = 15;
+      const candidates = [[x - width / 2, y - 40], [x - width / 2, y + labelGap], [x + labelGap, y - labelHeight / 2], [x - width - labelGap, y - labelHeight / 2], [x - width / 2, y - 62], [x - width / 2, y + 40]].map(([lx, ly]) => ({ x: Math.max(22, Math.min(714 - width, lx)), y: Math.max(40, Math.min(585 - labelHeight, ly)), w: width, h: labelHeight }));
       const score = (box: LabelBox) => [...labelBoxes, ...markerBoxes].reduce((sum, other) => sum + overlap(box, other), 0);
       const box = candidates.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best);
       labelBoxes.push({x:box.x - 2, y:box.y - 2, w:box.w + 4, h:box.h + 4});
-      ctx.strokeStyle = "#657283"; ctx.lineWidth = 0.8;
+      ctx.strokeStyle = highlightLabel ? "#ff7847" : "#657283"; ctx.lineWidth = highlightLabel ? 1.8 : 0.8;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(box.x + box.w / 2, box.y + box.h / 2); ctx.stroke();
-      rounded(box.x, box.y, width, labelHeight, 5 * labelScale, "rgba(7,9,13,.94)", "#343b46");
+      rounded(box.x, box.y, width, labelHeight, 5, "rgba(7,9,13,.94)", highlightLabel ? "#ff7847" : "#343b46");
       text(label, box.x + width / 2, box.y + labelHeight * 0.73, labelSize, "#e9edf1", 650, "center"); ctx.globalAlpha = 1;
     };
     const drawHeat = (alpha: number) => {
@@ -352,20 +350,19 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
         ctx.beginPath(); ctx.arc(x, y, 22, 0, 2 * Math.PI); ctx.fillStyle = "rgba(255,120,71,.12)"; ctx.fill(); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.lineTo(x + 8, y); ctx.moveTo(x, y - 8); ctx.lineTo(x, y + 8); ctx.stroke();
       }
-      const winnerFocus = mode === "actual" && phase === 2 ? smooth((raw - 0.58) / 0.42) : 0;
+      const winnerVisible = mode === "actual" && phase === 2 && raw > 0.9;
       const winnerAttacker = data.attackers.findIndex((item) => item.id === data.actualRebounderId);
       const winnerDefender = data.defenders.findIndex((item) => item.id === data.actualRebounderId);
-      data.attackers.forEach((item, index) => { if (winnerFocus <= 0 || index !== winnerAttacker) player(attack[index], item.name, (mode === "actual" ? item.name !== data.shot.shooter : item.active) ? item.colour : "#737d88"); });
-      data.defenders.forEach((item, index) => { if (winnerFocus <= 0 || index !== winnerDefender) player(defence[index], item.name, "#3985d1", true, phase === 1 ? 0.48 : 1); });
+      data.attackers.forEach((item, index) => { if (!winnerVisible || index !== winnerAttacker) player(attack[index], item.name, (mode === "actual" ? item.name !== data.shot.shooter : item.active) ? item.colour : "#737d88"); });
+      data.defenders.forEach((item, index) => { if (!winnerVisible || index !== winnerDefender) player(defence[index], item.name, "#3985d1", true, phase === 1 ? 0.48 : 1); });
       ctx.beginPath(); ctx.arc(px(ball[0]), py(ball[1]), 7, 0, 2 * Math.PI); ctx.fillStyle = "#ff8a45"; ctx.fill(); ctx.strokeStyle = "#3a1d0d"; ctx.stroke();
       if (phase === 2 && raw > 0.75) { ctx.beginPath(); ctx.arc(px(simulation.landing[0]), py(simulation.landing[1]), 18, 0, 2 * Math.PI); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 3; ctx.stroke(); }
       if (mode === "simulation" && phase === 2 && raw > 0.92) { const winner = simulation.winner; rounded(125, 65, 500, 40, 8, winner.team === "Ataque" ? "#b94f32" : "#246aa7"); text(`${winner.team === "Ataque" ? "OFFENSIVE" : "DEFENSIVE"} REBOUND · ${winner.name}`, 375, 91, 13, "#fff", 800, "center"); }
-      if (winnerFocus > 0) {
-        const emphasis = 1 + 1.45 * winnerFocus;
-        if (winnerAttacker >= 0) { const item = data.attackers[winnerAttacker]; player(attack[winnerAttacker], item.name, item.name !== data.shot.shooter ? item.colour : "#737d88", false, 1, emphasis); }
-        if (winnerDefender >= 0) { const item = data.defenders[winnerDefender]; player(defence[winnerDefender], item.name, "#3985d1", true, 1, emphasis); }
+      if (winnerVisible) {
+        if (winnerAttacker >= 0) { const item = data.attackers[winnerAttacker]; player(attack[winnerAttacker], item.name, item.name !== data.shot.shooter ? item.colour : "#737d88", false, 1, true); }
+        if (winnerDefender >= 0) { const item = data.defenders[winnerDefender]; player(defence[winnerDefender], item.name, "#3985d1", true, 1, true); }
       }
-      if (winnerFocus > 0.9) {
+      if (winnerVisible) {
         rounded(105, 535, 540, 58, 10, "rgba(5,7,10,.92)", "#ff7847");
         text(`REBOUND · ${data.shot.actualRebounder.toUpperCase()}`, 375, 572, 22, "#fff", 800, "center");
       }

@@ -175,9 +175,7 @@ export default function App() {
               <aside className={`role-strategy panel ${busy ? "is-refreshing" : ""}`} aria-busy={busy}>
                 <div className="role-strategy-copy">
                   <div><span className="eyebrow">{roles ? "Custom strategy" : "Model recommendation"}</span><h2>Player roles</h2></div>
-                  <p>{roles
-                    ? "Every change recalculates the rebound zones as one coordinated plan. A lone rebounder is sent towards the highest-probability reachable zone."
-                    : `${displayed.metrics.crashers} ${displayed.metrics.crashers === 1 ? "player attacks" : "players attack"} separate high-probability zones; ${displayed.metrics.balance} ${displayed.metrics.balance === 1 ? "player protects" : "players protect"} the possession balance.`}</p>
+                  {!roles && <p>{`${displayed.metrics.crashers} ${displayed.metrics.crashers === 1 ? "player attacks" : "players attack"} separate high-probability zones; ${displayed.metrics.balance} ${displayed.metrics.balance === 1 ? "player protects" : "players protect"} the possession balance.`}</p>}
                   {roles && <button type="button" className="reset-recommendation" onClick={() => setManual(null)}>Reset recommendation</button>}
                 </div>
                 <div className="role-roster">
