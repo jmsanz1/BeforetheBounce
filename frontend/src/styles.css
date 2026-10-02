@@ -367,7 +367,7 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 .analysis-content.is-real .comparison-grid>.tactical-sheet{position:relative;grid-column:2;display:grid;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 50px}
 .analysis-content.is-real .comparison-grid>.tactical-sheet .sheet-heading{position:static;grid-row:2;display:flex;align-items:center;justify-content:center;width:100%;height:50px;min-height:50px;padding:6px 10px;border:0;background:transparent}
 .analysis-content.is-real .comparison-grid>.tactical-sheet .sheet-heading h2,.analysis-content.is-real .comparison-grid>.tactical-sheet .sheet-heading p{display:none}
-.analysis-content.is-real .comparison-grid>.tactical-sheet .movement-toggle{height:30px;padding:0 12px;background:#151a21}
+.analysis-content.is-real .comparison-grid>.tactical-sheet .movement-toggle{height:30px;margin:0 auto;padding:0 12px;background:#151a21}
 .analysis-content.is-real .comparison-grid>.tactical-sheet .sheet-court{grid-row:1;width:190px;max-width:100%;height:190px;max-height:100%;min-height:0;aspect-ratio:auto;align-self:center;justify-self:center;margin:0}
 
 @media(max-width:1050px) and (min-width:901px){
