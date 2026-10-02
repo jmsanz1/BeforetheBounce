@@ -20,6 +20,7 @@ Before the Bounce is a React/FastAPI application for exploring observed basketba
 - Change the model, simulation, evidence, or interpretation: `docs/METHODOLOGY.md`.
 - Revisit an established product decision: `docs/DECISIONS.md`.
 - Prepare the competition narrative: `docs/COMPETITION.md`.
+- Work in an area with a previous correction: search `docs/LESSONS.md` for the component or feature name.
 
 ## Fast orientation
 

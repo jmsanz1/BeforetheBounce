@@ -12,6 +12,7 @@ Own `frontend/src/` and `frontend/tests/`. Work against existing API contracts u
 - Do not add a second application framework.
 
 Read `docs/ARCHITECTURE.md` only when changing view state, payload flow, or component boundaries.
+For a previously corrected component, search `docs/LESSONS.md` by component name before editing. In particular, measure rendered media bounds rather than inferring them from panel size.
 
 ## Verify
 

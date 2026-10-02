@@ -144,6 +144,7 @@ tests/                          synthetic unit tests
 - [Architecture and API flow](docs/ARCHITECTURE.md)
 - [Methodology and limitations](docs/METHODOLOGY.md)
 - [Decision log](docs/DECISIONS.md)
+- [Lessons learned](docs/LESSONS.md)
 - [Competition criteria](docs/COMPETITION.md)
 - [Changelog](CHANGELOG.md)
 

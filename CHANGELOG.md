@@ -4,6 +4,10 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 ## Unreleased
 
+### Added
+
+- Added a lessons-learned register for recurring errors, their causes, and testable prevention.
+
 ### Changed
 
 - Separated public documentation, current working state, architecture, methodology, decisions, and competition framing.

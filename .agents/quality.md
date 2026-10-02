@@ -11,6 +11,7 @@ Review for regressions, leakage, broken contracts, and unintended files. Do not 
 - Confirm observed playback is not influenced by recommendations.
 - Confirm no future outcome fields become recommendation inputs.
 - Confirm raw data, caches, builds, and environments are not staged.
+- Search `docs/LESSONS.md` for the changed component and verify only the relevant recorded regressions.
 - Report failures with reproducible commands and file paths.
 
 ## Handoff

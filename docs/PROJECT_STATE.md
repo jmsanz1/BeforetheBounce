@@ -1,6 +1,6 @@
 # Current project state
 
-Last updated: 2026-09-29
+Last updated: 2026-10-02
 Last verified product commit: `5a4048c`
 
 ## Product now
@@ -30,7 +30,7 @@ Play Designer supports three coordinated coaching profiles and manual role overr
 
 ## In progress
 
-No implementation is intentionally left half-finished. The documentation and context-handoff structure is now in place.
+No implementation is intentionally left half-finished. Project memory now separates current state, history, durable decisions, and reusable lessons from previous corrections.
 
 ## Next priorities
 
