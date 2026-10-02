@@ -4,8 +4,9 @@ import { HOOP_X, BASELINE, displayPosition } from "./court";
 import { observedRoute, routeLength } from "./observed";
 
 const COURT_CENTRE_X = 482;
-const SCALE_X = 29.5;
-const SCALE_Y = 34;
+const COURT_SCALE = 31;
+const SCALE_X = COURT_SCALE;
+const SCALE_Y = COURT_SCALE;
 const HALF_WIDTH = 7.62;
 const BOARD_X = 13.2;
 const FREE_THROW_X = 8.525;
@@ -29,7 +30,11 @@ export default function CourtOverview({ data, kind, pending = false }: { data: A
   const showObserved = !actual && showRealMovement && observedRoutes.some(route => route.length > 1);
   const courtMinX = -Math.abs(BASELINE);
   const courtMaxX = Math.abs(BASELINE);
-  const recommendedViewBox = orientation > 0 ? "0 0 520 610" : "444 0 520 610";
+  const halfCourtPadding = 15;
+  const courtTop = sy(HALF_WIDTH);
+  const courtBottom = sy(-HALF_WIDTH);
+  const halfCourtWidth = sx(0) - sx(courtMinX);
+  const recommendedViewBox = `${orientation > 0 ? sx(courtMinX) - halfCourtPadding : sx(0) - halfCourtPadding} ${courtTop - halfCourtPadding} ${halfCourtWidth + halfCourtPadding * 2} ${courtBottom - courtTop + halfCourtPadding * 2}`;
   const actualLabels = new Map<number, LabelBox>();
 
   if (actual) {

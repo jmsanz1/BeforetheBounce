@@ -326,16 +326,9 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
  .designer-kpis{grid-template-columns:1fr}.designer-score:first-child{border-right:0;border-bottom:1px solid var(--line)}
 }
 
-/* Keep the mode selector neutral and make the observed/recommended pair independent cards. */
+/* Keep the mode selector neutral and present replay plus recommendation as one workspace. */
 .view-switch{margin:0 auto 12px}
-.analysis-content.is-real{background:transparent;border:0;box-shadow:none;overflow:visible}
-.analysis-content.is-real .comparison-grid{gap:12px;align-items:stretch}
-.analysis-content.is-real .comparison-grid>.actual-panel,.analysis-content.is-real .comparison-grid>.tactical-sheet{border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.18);background:linear-gradient(145deg,rgba(17,21,28,.96),rgba(11,14,19,.96));overflow:hidden}
-.analysis-content.is-real .comparison-grid>.actual-panel{border-right:1px solid var(--line)}
-
-/* Real tracking uses the full floor; keep its vertical room and use the card width. */
-.analysis-content.is-real .comparison-grid>.actual-panel .canvas-stage{width:100%}
-.analysis-content.is-real .comparison-grid>.actual-panel .canvas-stage canvas{width:100%;height:100%;object-fit:fill}
+.analysis-content.is-real{border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,rgba(17,21,28,.96),rgba(11,14,19,.96));box-shadow:0 20px 60px rgba(0,0,0,.18);overflow:hidden}
 
 /* Leave more visual weight to the courts while keeping every player action accessible. */
 .analysis-layout{grid-template-columns:minmax(0,1fr) 348px}
@@ -360,16 +353,22 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 .analysis-layout>.role-strategy .role-player{grid-template-columns:140px minmax(0,1fr);gap:7px;padding:5px 0}
 .analysis-layout>.role-strategy .role-picker button{height:22px;padding-inline:1px;font-size:7px}
 
-/* Three equal-height cards; reserve the complete bottom row for replay controls. */
-.analysis-content.is-real .comparison-grid{height:100%;grid-template-columns:minmax(0,1.5fr) minmax(260px,.82fr);align-items:stretch}
-.analysis-content.is-real .comparison-grid>.actual-panel,.analysis-content.is-real .comparison-grid>.tactical-sheet{height:100%;min-height:0}
-.analysis-content.is-real .comparison-grid>.actual-panel{display:flex;overflow:hidden}
-.analysis-content.is-real .comparison-grid>.actual-panel .section-heading{height:50px;min-height:50px;padding:8px 13px}
-.analysis-content.is-real .comparison-grid>.actual-panel .canvas-stage{width:100%;height:auto;min-height:0;aspect-ratio:auto;flex:1 1 auto}
+/* One shared header and one aligned media row. Both floors use a uniform scale. */
+.analysis-content.is-real .comparison-grid{height:100%;grid-template-columns:minmax(0,1.4fr) minmax(280px,.9fr);grid-template-rows:50px minmax(0,1fr);gap:0;align-items:stretch}
+.real-comparison-heading{grid-column:1/-1;grid-row:1;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(280px,.9fr);height:50px;border-bottom:1px solid var(--line);background:#11161d}
+.real-comparison-heading h2{display:flex;align-items:center;margin:0;padding:0 14px;color:#f0f2f5;font:700 18px Manrope;letter-spacing:-.025em}.real-comparison-heading h2+ h2{border-left:1px solid var(--line)}
+.analysis-content.is-real .comparison-grid>.actual-panel,.analysis-content.is-real .comparison-grid>.tactical-sheet{grid-row:2;height:100%;min-height:0;margin:0;border:0;border-radius:0;box-shadow:none;background:transparent;overflow:hidden}
+.analysis-content.is-real .comparison-grid>.actual-panel{grid-column:1;display:flex;border-right:1px solid var(--line)}
+.analysis-content.is-real .comparison-grid>.actual-panel .section-heading{display:none}
+.analysis-content.is-real .comparison-grid>.actual-panel .canvas-stage{width:100%;height:auto;min-height:0;aspect-ratio:auto;flex:1 1 0;overflow:hidden}
+.analysis-content.is-real .comparison-grid>.actual-panel .canvas-stage canvas{display:block;width:auto;height:100%;max-width:100%;max-height:none;aspect-ratio:1000/650;object-fit:contain;margin:auto}
 .analysis-content.is-real .comparison-grid>.actual-panel .playback-bar{min-height:50px;padding:6px 8px;flex:0 0 auto}
-.analysis-content.is-real .comparison-grid>.tactical-sheet{grid-template-columns:1fr;grid-template-rows:50px minmax(0,1fr)}
-.analysis-content.is-real .comparison-grid>.tactical-sheet .sheet-heading{height:50px;min-height:50px;padding:7px 12px}
-.analysis-content.is-real .comparison-grid>.tactical-sheet .sheet-court{grid-row:2;width:100%;height:235px;max-height:100%;min-height:0;aspect-ratio:auto;align-self:center;margin:0}
+.shot-clock-readout{display:inline-flex;align-items:center;height:28px;padding:0 8px;border:1px solid #303945;border-radius:6px;background:#151a21;color:#c5ced8;font:700 9px Manrope;white-space:nowrap}
+.analysis-content.is-real .comparison-grid>.tactical-sheet{position:relative;grid-column:2;display:grid;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 50px}
+.analysis-content.is-real .comparison-grid>.tactical-sheet .sheet-heading{position:static;grid-row:2;display:flex;align-items:center;justify-content:center;width:100%;height:50px;min-height:50px;padding:6px 10px;border:0;background:transparent}
+.analysis-content.is-real .comparison-grid>.tactical-sheet .sheet-heading h2,.analysis-content.is-real .comparison-grid>.tactical-sheet .sheet-heading p{display:none}
+.analysis-content.is-real .comparison-grid>.tactical-sheet .movement-toggle{height:30px;padding:0 12px;background:#151a21}
+.analysis-content.is-real .comparison-grid>.tactical-sheet .sheet-court{grid-row:1;width:190px;max-width:100%;height:190px;max-height:100%;min-height:0;aspect-ratio:auto;align-self:center;justify-self:center;margin:0}
 
 @media(max-width:1050px) and (min-width:901px){
  .analysis-layout{grid-template-columns:330px minmax(0,1fr)}

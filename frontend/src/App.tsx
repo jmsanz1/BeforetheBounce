@@ -140,7 +140,8 @@ export default function App() {
           <>
             <div className="analysis-layout">
               <section className={`analysis-content panel ${activeView === "designer" ? "is-designer" : ""} ${activeView === "real" ? "is-real" : ""}`}>
-                {activeView === "real" ? <div className="comparison-grid" role="tabpanel" aria-label="Real play">
+                {activeView === "real" ? <div className="comparison-grid" role="tabpanel" aria-label="Real play and recommended positioning">
+                  <header className="real-comparison-heading"><h2>Real play</h2><h2>Recommended positioning</h2></header>
                   <ReboundCanvas key="actual" data={observed ?? analysis} mode="actual" />
                   <CourtOverview data={analysis} kind="recommended" pending={refreshing} />
                 </div> : activeView === "simulations" ? <div className={`simulation-view ${refreshing ? "is-refreshing" : ""}`} role="tabpanel" aria-label="Simulations">

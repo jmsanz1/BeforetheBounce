@@ -12,10 +12,9 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 - Real play now renders the full court and preserves each possession's original attacking direction. Recommended positioning presents only the matching left or right half-court without stretching the court geometry.
 - Moved the analysis selector and Player roles into a persistent left sidebar, with the selected workspace on the right in every view.
-- Rebalanced the three Real play cards: the replay remains the main visual, the recommendation is narrower, all cards share one height, and player cues and replay controls remain readable.
+- Merged Real play and Recommended positioning into one aligned workspace. Both floors are centred at the same visible height, use uniform FIBA proportions, and the live shot clock now sits beside the replay reset control.
 - Separated public documentation, current working state, architecture, methodology, decisions, and competition framing.
 - Added a milestone handoff workflow for compacting project context.
-- Centered the analysis-view selector and split the observed and recommended courts into distinct cards.
 - Replaced elapsed playback timing with the shot clock remaining.
 - Removed the temporary competition badge from the product interface.
 - Simplified the replay outcome cue: the rebounder now keeps the normal marker size and receives an orange name outline alongside the final rebound banner.

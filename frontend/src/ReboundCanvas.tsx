@@ -47,6 +47,7 @@ function moveAtDistance(start: Point, end: Point, travelled: number): Point {
 export default function ReboundCanvas({ data, mode, compact = false }: { data: AnalysisPayload; mode: Mode; compact?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const shotClockRef = useRef<HTMLSpanElement>(null);
   const engineRef = useRef<Engine | null>(null);
   const frameRef = useRef<number | null>(null);
   const runRef = useRef(0);
@@ -76,12 +77,12 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
     const ctx = context;
     const times = playbackTimeline(data.attackers.filter((item) => item.active).length, mode, data.actualReboundTime);
     const fullCourt = mode === "actual";
-    const courtLeft = fullCourt ? 24 : COURT.left;
-    const courtRight = fullCourt ? 916 : COURT.right;
+    const courtLeft = fullCourt ? 54 : COURT.left;
+    const courtRight = fullCourt ? 946 : COURT.right;
     const courtXMin = fullCourt ? -Math.abs(BASELINE) : BASELINE;
     const courtXMax = fullCourt ? Math.abs(BASELINE) : 2.3;
     const scaleX = fullCourt ? (courtRight - courtLeft) / (courtXMax - courtXMin) : SCALE;
-    const scaleY = fullCourt ? 32.5 : SCALE;
+    const scaleY = fullCourt ? scaleX : SCALE;
     const px = (x: number) => courtLeft + (x - courtXMin) * scaleX;
     const py = (y: number) => 325 - y * scaleY;
     const observedOrientation = data.orientation || 1;
@@ -274,7 +275,6 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
     };
     const chrome = (elapsed: number, label: string) => {
       if (mode === "actual") {
-        if (label) text(label, courtRight, 31, 18, "#fff", 700, "right");
         ctx.fillStyle = "#29313d"; ctx.fillRect(courtLeft, 623, courtRight - courtLeft, 3);
         ctx.fillStyle = "#7ebeff"; ctx.fillRect(courtLeft, 623, (courtRight - courtLeft) * elapsed / times.total, 3);
         return;
@@ -388,6 +388,7 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
         text(`REBOUND · ${data.shot.actualRebounder.toUpperCase()}`, 375, 572, 22, "#fff", 800, "center");
       }
       if (winnerVisible) ctx.restore();
+      if (mode === "actual" && shotClockRef.current) shotClockRef.current.textContent = clock;
       chrome(elapsed, clock);
     };
     engineRef.current = { draw, scenario, ready: times.ready, total: times.total };
@@ -490,6 +491,7 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
       <div className="playback-bar">
         <button className="primary-button" onClick={play}>{running ? "Ⅱ Pause" : actual ? "▶ Play real possession" : "▶ Run simulation"}</button>
         <button className="restart-button" onClick={restart} aria-label="Restart walkthrough">↺ Restart</button>
+        {actual && <span className="shot-clock-readout" ref={shotClockRef}>{`Shot clock ${data.shot.shotClock.toFixed(1)} s`}</span>}
         <span className="playback-status"><i className={running ? "status-live" : ""} />{status}</span>
         <label className="speed-control">Speed<select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={0.75}>0.75×</option><option value={1}>1×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option></select></label>
         <button className="icon-button" onClick={fullscreen} aria-label="Full screen">⛶</button>
