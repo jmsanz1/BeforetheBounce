@@ -356,7 +356,7 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 /* One shared header and one aligned media row. Both floors use a uniform scale. */
 .analysis-content.is-real .comparison-grid{height:100%;grid-template-columns:minmax(0,1.4fr) minmax(280px,.9fr);grid-template-rows:50px minmax(0,1fr);gap:0;align-items:stretch}
 .real-comparison-heading{grid-column:1/-1;grid-row:1;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(280px,.9fr);height:50px;border-bottom:1px solid var(--line);background:#11161d}
-.real-comparison-heading h2{display:flex;align-items:center;margin:0;padding:0 14px;color:#f0f2f5;font:700 18px Manrope;letter-spacing:-.025em}.real-comparison-heading h2+ h2{border-left:1px solid var(--line)}
+.real-comparison-heading h2{display:flex;align-items:center;margin:0;padding:0 14px;color:#f0f2f5;font:700 18px/1 Manrope;letter-spacing:-.025em}.real-comparison-heading h2+ h2{justify-content:center;padding-inline:10px;border-left:1px solid var(--line);text-align:center}
 .analysis-content.is-real .comparison-grid>.actual-panel,.analysis-content.is-real .comparison-grid>.tactical-sheet{grid-row:2;height:100%;min-height:0;margin:0;border:0;border-radius:0;box-shadow:none;background:transparent;overflow:hidden}
 .analysis-content.is-real .comparison-grid>.actual-panel{grid-column:1;display:flex;border-right:1px solid var(--line)}
 .analysis-content.is-real .comparison-grid>.actual-panel .section-heading{display:none}
