@@ -325,3 +325,10 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
  .analysis-content .simulation-view .lab-panel .playback-bar{flex-wrap:wrap}
  .designer-kpis{grid-template-columns:1fr}.designer-score:first-child{border-right:0;border-bottom:1px solid var(--line)}
 }
+
+/* Keep the mode selector neutral and make the observed/recommended pair independent cards. */
+.view-switch{margin:0 auto 12px}
+.analysis-content.is-real{background:transparent;border:0;box-shadow:none;overflow:visible}
+.analysis-content.is-real .comparison-grid{gap:12px;align-items:stretch}
+.analysis-content.is-real .comparison-grid>.actual-panel,.analysis-content.is-real .comparison-grid>.tactical-sheet{border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.18);background:linear-gradient(145deg,rgba(17,21,28,.96),rgba(11,14,19,.96));overflow:hidden}
+.analysis-content.is-real .comparison-grid>.actual-panel{border-right:1px solid var(--line)}

@@ -122,7 +122,6 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <a className="brand" href="#top" aria-label="Before the Bounce home"><span className="brand-mark">B</span><span><b>Before the Bounce</b><small>Rebound decision lab</small></span></a>
-        <div className="competition-badge"><span /> PySport Analytics Cup 2.0</div>
       </header>
 
       <main id="top">
@@ -142,7 +141,7 @@ export default function App() {
         {loading || (!analysis && refreshing) ? <Skeleton /> : analysis && displayed && (
           <>
             <div className="analysis-layout">
-              <section className={`analysis-content panel ${activeView === "designer" ? "is-designer" : ""}`}>
+              <section className={`analysis-content panel ${activeView === "designer" ? "is-designer" : ""} ${activeView === "real" ? "is-real" : ""}`}>
                 {activeView === "real" ? <div className="comparison-grid" role="tabpanel" aria-label="Real play">
                   <ReboundCanvas key="actual" data={observed ?? analysis} mode="actual" />
                   <CourtOverview data={analysis} kind="recommended" pending={refreshing} />

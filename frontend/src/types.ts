@@ -152,6 +152,7 @@ export interface AnalysisPayload {
     distanceM: number;
     period: number;
     gameClock: number;
+    shotClock: number;
     actualRebounder: string;
     actualOffensiveRebound: boolean;
   };
