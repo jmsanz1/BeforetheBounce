@@ -10,6 +10,8 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 ### Changed
 
+- Real play now renders the full court and preserves each possession's original attacking direction, while recommendations remain in their shared half-court model view.
+- Compacted the Player roles card and its action controls to leave more room for the replay and positioning courts.
 - Separated public documentation, current working state, architecture, methodology, decisions, and competition framing.
 - Added a milestone handoff workflow for compacting project context.
 - Centered the analysis-view selector and split the observed and recommended courts into distinct cards.

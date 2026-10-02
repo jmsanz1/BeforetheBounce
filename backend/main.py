@@ -156,7 +156,6 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
     )
     for player, row in zip(payload["attackers"], recommendations.itertuples(index=False)):
         player["action"] = "rebound" if row.active else "retreat" if row.role == "Cubre contraataque" else "hold"
-    payload.pop("orientation", None)
     actual_landing = None
     if pd.notna(shooter["rebound_x_m"]) and pd.notna(shooter["rebound_y_m"]):
         actual_landing = [

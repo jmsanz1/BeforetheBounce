@@ -75,6 +75,17 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
     if (!context) return;
     const ctx = context;
     const times = playbackTimeline(data.attackers.filter((item) => item.active).length, mode, data.actualReboundTime);
+    const fullCourt = mode === "actual";
+    const courtLeft = fullCourt ? 54 : COURT.left;
+    const courtRight = fullCourt ? 946 : COURT.right;
+    const courtXMin = fullCourt ? -Math.abs(BASELINE) : BASELINE;
+    const courtXMax = fullCourt ? Math.abs(BASELINE) : 2.3;
+    const scaleX = fullCourt ? (courtRight - courtLeft) / (courtXMax - courtXMin) : SCALE;
+    const scaleY = SCALE;
+    const px = (x: number) => courtLeft + (x - courtXMin) * scaleX;
+    const py = (y: number) => 325 - y * scaleY;
+    const observedOrientation = data.orientation || 1;
+    const present = (point: Point): Point => fullCourt ? [observedOrientation * point[0], observedOrientation * point[1]] : point;
     let viewWidth = W;
     let viewOffsetX = 0;
     let latest: { scenario: Scenario; elapsed: number } | null = null;
@@ -82,7 +93,7 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
       const ratio = Math.min(window.devicePixelRatio || 1, 3);
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
       const embeddedActual = mode === "actual" && document.fullscreenElement !== stageRef.current;
-      viewWidth = (compact && mode === "simulation") || (!embeddedActual && (stageRef.current?.clientWidth ?? W) < 660) ? 720 : W;
+      viewWidth = (compact && mode === "simulation") || (!embeddedActual && mode !== "actual" && (stageRef.current?.clientWidth ?? W) < 660) ? 720 : W;
       viewOffsetX = embeddedActual ? (W - 720) / 2 : 0;
       canvas.width = width; canvas.height = Math.round(width * H / viewWidth);
       ctx.setTransform(width / viewWidth, 0, 0, canvas.height / H, viewOffsetX * width / viewWidth, 0);
@@ -108,31 +119,37 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
     staticCourt.width = W; staticCourt.height = H;
     const bg = staticCourt.getContext("2d")!;
     bg.fillStyle = "#090b0f"; bg.fillRect(0, 0, W, H);
-    bg.fillStyle = "#090b0f"; bg.fillRect(px(X_MIN), py(HALF_WIDTH), px(X_MAX) - px(X_MIN), HALF_WIDTH * 2 * SCALE);
+    bg.fillStyle = "#090b0f"; bg.fillRect(px(courtXMin), py(HALF_WIDTH), px(courtXMax) - px(courtXMin), HALF_WIDTH * 2 * scaleY);
     bg.strokeStyle = "#eef1f4"; bg.lineWidth = 1.5;
-    bg.beginPath(); bg.moveTo(px(X_MIN), py((-HALF_WIDTH))); bg.lineTo(px(X_MAX), py((-HALF_WIDTH)));
-    bg.moveTo(px(X_MIN), py(HALF_WIDTH)); bg.lineTo(px(X_MAX), py(HALF_WIDTH)); bg.moveTo(px(X_MIN), py((-HALF_WIDTH))); bg.lineTo(px(X_MIN), py(HALF_WIDTH)); bg.stroke();
+    bg.beginPath(); bg.moveTo(px(courtXMin), py((-HALF_WIDTH))); bg.lineTo(px(courtXMax), py((-HALF_WIDTH)));
+    bg.lineTo(px(courtXMax), py(HALF_WIDTH)); bg.lineTo(px(courtXMin), py(HALF_WIDTH)); bg.closePath(); bg.stroke();
     bg.beginPath(); bg.moveTo(px(0), py((-HALF_WIDTH))); bg.lineTo(px(0), py(HALF_WIDTH)); bg.lineWidth = 2; bg.stroke();
     bg.beginPath(); bg.ellipse(px(0), py(0), Math.abs(px(1.8) - px(0)), Math.abs(py(1.8) - py(0)), 0, 0, 2 * Math.PI); bg.lineWidth = 1.5; bg.stroke();
-    bg.strokeRect(px(X_MIN), py(2.45), px(-8.525) - px(X_MIN), py(-2.45) - py(2.45));
-    bg.beginPath(); bg.ellipse(px(-8.525), py(0), Math.abs(px(-6.725) - px(-8.525)), Math.abs(py(1.8) - py(0)), 0, 0, 2 * Math.PI); bg.stroke();
-    const cornerBreak = HOOP_X + Math.sqrt(6.75 ** 2 - 6.6 ** 2);
-    bg.beginPath(); bg.moveTo(px(X_MIN), py(-6.6)); bg.lineTo(px(cornerBreak), py(-6.6));
-    bg.moveTo(px(X_MIN), py(6.6)); bg.lineTo(px(cornerBreak), py(6.6)); bg.stroke();
-    const three: Point[] = [];
-    for (let index = 0; index <= 90; index += 1) {
-      const y = -6.6 + (13.2 * index) / 90;
-      three.push([HOOP_X + Math.sqrt(Math.max(0, 6.75 ** 2 - y ** 2)), y]);
-    }
-    polyline(bg, three);
-    const restricted: Point[] = [];
-    for (let index = 0; index <= 45; index += 1) {
-      const angle = -Math.PI / 2 + (index * Math.PI) / 45;
-      restricted.push([HOOP_X + 1.25 * Math.cos(angle), 1.25 * Math.sin(angle)]);
-    }
-    polyline(bg, restricted);
-    bg.beginPath(); bg.moveTo(px(BOARD_X), py(-0.9)); bg.lineTo(px(BOARD_X), py(0.9)); bg.lineWidth = 2.5; bg.stroke();
-    bg.beginPath(); bg.arc(px(HOOP_X), py(0), 8, 0, 2 * Math.PI); bg.strokeStyle = "#ff7847"; bg.lineWidth = 3; bg.stroke();
+    const drawBasketEnd = (side: -1 | 1) => {
+      const baseline = side * Math.abs(BASELINE); const hoop = side * Math.abs(HOOP_X); const board = side * Math.abs(BOARD_X); const freeThrow = side * 8.525;
+      bg.strokeStyle = "#eef1f4"; bg.lineWidth = 1.5;
+      bg.strokeRect(Math.min(px(baseline), px(freeThrow)), py(2.45), Math.abs(px(freeThrow) - px(baseline)), py(-2.45) - py(2.45));
+      bg.beginPath(); bg.ellipse(px(freeThrow), py(0), Math.abs(px(freeThrow - side * 1.8) - px(freeThrow)), Math.abs(py(1.8) - py(0)), 0, 0, 2 * Math.PI); bg.stroke();
+      const cornerBreak = hoop - side * Math.sqrt(6.75 ** 2 - 6.6 ** 2);
+      bg.beginPath(); bg.moveTo(px(baseline), py(-6.6)); bg.lineTo(px(cornerBreak), py(-6.6));
+      bg.moveTo(px(baseline), py(6.6)); bg.lineTo(px(cornerBreak), py(6.6)); bg.stroke();
+      const three: Point[] = [];
+      for (let index = 0; index <= 90; index += 1) {
+        const y = -6.6 + (13.2 * index) / 90;
+        three.push([hoop - side * Math.sqrt(Math.max(0, 6.75 ** 2 - y ** 2)), y]);
+      }
+      polyline(bg, three);
+      const restricted: Point[] = [];
+      for (let index = 0; index <= 45; index += 1) {
+        const angle = -Math.PI / 2 + (index * Math.PI) / 45;
+        restricted.push([hoop - side * 1.25 * Math.cos(angle), 1.25 * Math.sin(angle)]);
+      }
+      polyline(bg, restricted);
+      bg.beginPath(); bg.moveTo(px(board), py(-0.9)); bg.lineTo(px(board), py(0.9)); bg.lineWidth = 2.5; bg.stroke();
+      bg.beginPath(); bg.arc(px(hoop), py(0), 8, 0, 2 * Math.PI); bg.strokeStyle = "#ff7847"; bg.lineWidth = 3; bg.stroke();
+    };
+    drawBasketEnd(-1);
+    if (fullCourt) drawBasketEnd(1);
 
     const heatmap = document.createElement("canvas");
     heatmap.width = W; heatmap.height = H;
@@ -205,19 +222,20 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
     let markerBoxes: LabelBox[] = [];
     const overlap = (a: LabelBox, b: LabelBox) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
     const player = (position: Point, name: string, colour: string, square = false, alpha = 1, highlightLabel = false) => {
-      const shown = displayPosition(data, name, position);
+      const releasePosition = present(position);
+      const shown = present(displayPosition(data, name, position));
       const x = px(shown[0]); const y = py(shown[1]); ctx.globalAlpha = alpha;
-      if (distance(shown, position) > 0.01) {
+      if (distance(shown, releasePosition) > 0.01) {
         ctx.strokeStyle = "#a4aebc"; ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
-        ctx.beginPath(); ctx.moveTo(px(position[0]), py(position[1])); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
-        ctx.beginPath(); ctx.arc(px(position[0]), py(position[1]), 2, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
+        ctx.beginPath(); ctx.moveTo(px(releasePosition[0]), py(releasePosition[1])); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(px(releasePosition[0]), py(releasePosition[1]), 2, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
       }
       ctx.beginPath(); if (square) ctx.roundRect(x - 9, y - 9, 18, 18, 4); else ctx.arc(x, y, 8, 0, 2 * Math.PI);
       ctx.fillStyle = colour; ctx.fill(); ctx.strokeStyle = "#eef1f4"; ctx.lineWidth = 1.4; ctx.stroke();
       const label = surname(name); const labelSize = 20; const labelHeight = 28;
       ctx.font = `650 ${labelSize}px Inter, sans-serif`; const width = Math.max(42, ctx.measureText(label).width + 12);
       const labelGap = 15;
-      const candidates = [[x - width / 2, y - 40], [x - width / 2, y + labelGap], [x + labelGap, y - labelHeight / 2], [x - width - labelGap, y - labelHeight / 2], [x - width / 2, y - 62], [x - width / 2, y + 40]].map(([lx, ly]) => ({ x: Math.max(22, Math.min(714 - width, lx)), y: Math.max(40, Math.min(585 - labelHeight, ly)), w: width, h: labelHeight }));
+      const candidates = [[x - width / 2, y - 40], [x - width / 2, y + labelGap], [x + labelGap, y - labelHeight / 2], [x - width - labelGap, y - labelHeight / 2], [x - width / 2, y - 62], [x - width / 2, y + 40]].map(([lx, ly]) => ({ x: Math.max(courtLeft + 8, Math.min(courtRight - width - 8, lx)), y: Math.max(40, Math.min(585 - labelHeight, ly)), w: width, h: labelHeight }));
       const score = (box: LabelBox) => [...labelBoxes, ...markerBoxes].reduce((sum, other) => sum + overlap(box, other), 0);
       const box = candidates.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best);
       labelBoxes.push({x:box.x - 2, y:box.y - 2, w:box.w + 4, h:box.h + 4});
@@ -256,9 +274,9 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
     };
     const chrome = (elapsed: number, label: string) => {
       if (mode === "actual") {
-        if (label) text(label, 650, 31, 18, "#fff", 700, "right");
-        ctx.fillStyle = "#29313d"; ctx.fillRect(56, 623, 660, 3);
-        ctx.fillStyle = "#7ebeff"; ctx.fillRect(56, 623, 660 * elapsed / times.total, 3);
+        if (label) text(label, courtRight, 31, 18, "#fff", 700, "right");
+        ctx.fillStyle = "#29313d"; ctx.fillRect(courtLeft, 623, courtRight - courtLeft, 3);
+        ctx.fillStyle = "#7ebeff"; ctx.fillRect(courtLeft, 623, (courtRight - courtLeft) * elapsed / times.total, 3);
         return;
       }
       const tactical = elapsed >= times.heat && elapsed < times.ready;
@@ -344,7 +362,7 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
 
       }
       labelBoxes = [];
-      markerBoxes = [...data.attackers.map((item, index) => displayPosition(data, item.name, attack[index])), ...defence].map((point) => ({x:px(point[0]) - 11, y:py(point[1]) - 11, w:22, h:22}));
+      markerBoxes = [...data.attackers.map((item, index) => present(displayPosition(data, item.name, attack[index]))), ...defence.map(present)].map((point) => ({x:px(point[0]) - 11, y:py(point[1]) - 11, w:22, h:22}));
       if (mode === "simulation" && landingModeRef.current === "pick" && selectedLandingRef.current) {
         const chosen = selectedLandingRef.current; const x = px(chosen[0]); const y = py(chosen[1]);
         ctx.beginPath(); ctx.arc(x, y, 22, 0, 2 * Math.PI); ctx.fillStyle = "rgba(255,120,71,.12)"; ctx.fill(); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
@@ -355,17 +373,21 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
       const winnerDefender = data.defenders.findIndex((item) => item.id === data.actualRebounderId);
       data.attackers.forEach((item, index) => { if (!winnerVisible || index !== winnerAttacker) player(attack[index], item.name, (mode === "actual" ? item.name !== data.shot.shooter : item.active) ? item.colour : "#737d88"); });
       data.defenders.forEach((item, index) => { if (!winnerVisible || index !== winnerDefender) player(defence[index], item.name, "#3985d1", true, phase === 1 ? 0.48 : 1); });
-      ctx.beginPath(); ctx.arc(px(ball[0]), py(ball[1]), 7, 0, 2 * Math.PI); ctx.fillStyle = "#ff8a45"; ctx.fill(); ctx.strokeStyle = "#3a1d0d"; ctx.stroke();
-      if (phase === 2 && raw > 0.75) { ctx.beginPath(); ctx.arc(px(simulation.landing[0]), py(simulation.landing[1]), 18, 0, 2 * Math.PI); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 3; ctx.stroke(); }
+      const shownBall = present(ball);
+      ctx.beginPath(); ctx.arc(px(shownBall[0]), py(shownBall[1]), 7, 0, 2 * Math.PI); ctx.fillStyle = "#ff8a45"; ctx.fill(); ctx.strokeStyle = "#3a1d0d"; ctx.stroke();
+      if (phase === 2 && raw > 0.75) { const shownLanding = present(simulation.landing); ctx.beginPath(); ctx.arc(px(shownLanding[0]), py(shownLanding[1]), 18, 0, 2 * Math.PI); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 3; ctx.stroke(); }
       if (mode === "simulation" && phase === 2 && raw > 0.92) { const winner = simulation.winner; rounded(125, 65, 500, 40, 8, winner.team === "Ataque" ? "#b94f32" : "#246aa7"); text(`${winner.team === "Ataque" ? "OFFENSIVE" : "DEFENSIVE"} REBOUND · ${winner.name}`, 375, 91, 13, "#fff", 800, "center"); }
       if (winnerVisible) {
         if (winnerAttacker >= 0) { const item = data.attackers[winnerAttacker]; player(attack[winnerAttacker], item.name, item.name !== data.shot.shooter ? item.colour : "#737d88", false, 1, true); }
         if (winnerDefender >= 0) { const item = data.defenders[winnerDefender]; player(defence[winnerDefender], item.name, "#3985d1", true, 1, true); }
       }
       if (winnerVisible) {
-        rounded(105, 535, 540, 58, 10, "rgba(5,7,10,.92)", "#ff7847");
+        const bannerWidth = 540; const bannerX = (courtLeft + courtRight - bannerWidth) / 2;
+        rounded(bannerX, 535, bannerWidth, 58, 10, "rgba(5,7,10,.92)", "#ff7847");
+        ctx.save(); ctx.translate(bannerX + bannerWidth / 2 - 375, 0);
         text(`REBOUND · ${data.shot.actualRebounder.toUpperCase()}`, 375, 572, 22, "#fff", 800, "center");
       }
+      if (winnerVisible) ctx.restore();
       chrome(elapsed, clock);
     };
     engineRef.current = { draw, scenario, ready: times.ready, total: times.total };

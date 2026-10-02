@@ -140,6 +140,7 @@ export interface AnalysisPayload {
   ballTrack: TrackPoint[];
   shotStart: Point;
   flightTime: number;
+  orientation: number;
   actualLanding: Point | null;
   actualReboundTime: number;
   actualRebounderId: number | null;

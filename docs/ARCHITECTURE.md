@@ -28,6 +28,8 @@ FastAPI ────────────────────────
 
 Analysis accepts either an automatic `crashers=0..4` count or explicit `rebounders` and `retreat` IDs. Designer also accepts `positions=id:x:y;...` and the profiles `aggressive`, `balanced`, or `defensive`. Explicit roles override the selected profile.
 
+The analysis payload carries an `orientation` multiplier for observed tracking. Real play uses it only for full-court playback, so a possession remains at its recorded basket while the modelled recommendation continues to use the common normalized half-court frame.
+
 ## State flow
 
 `App.tsx` owns shot selection, active mode, manual roles, coaching profile, and manual designer coordinates. API results remain immutable view payloads. Canvas components animate those payloads but do not modify the model or observed tracking.
