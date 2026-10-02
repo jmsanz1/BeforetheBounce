@@ -135,8 +135,6 @@ export default function App() {
           <label className="control-group"><span>Game</span><select value={gameId ?? ""} onChange={(event) => { const id = Number(event.target.value); setGameId(id); setShotId(scoped.find((shot) => shot.gameId === id)?.shotId ?? ""); }}>{games.map((game) => <option key={game} value={game}>{gameNames.get(game)}</option>)}</select></label>
           <label className="control-group shot-select"><span>Missed shot</span><select value={shotId} onChange={(event) => setShotId(event.target.value)}>{gameShots.map((shot) => <option key={shot.shotId} value={shot.shotId}>{shot.label}</option>)}</select></label>
         </section>
-        <nav className="view-switch segmented" aria-label="Analysis view"><div role="tablist"><button role="tab" aria-selected={activeView === "real"} className={activeView === "real" ? "active" : ""} onClick={() => setActiveView("real")}>Real play</button><button role="tab" aria-selected={activeView === "simulations"} className={activeView === "simulations" ? "active" : ""} onClick={() => setActiveView("simulations")}>Simulations</button><button role="tab" aria-selected={activeView === "designer"} className={activeView === "designer" ? "active" : ""} onClick={() => setActiveView("designer")}>Play designer</button></div></nav>
-
         {error && <div className="error-banner"><strong>Could not load the analysis.</strong><span>{error}</span></div>}
         {loading || (!analysis && refreshing) ? <Skeleton /> : analysis && displayed && (
           <>
@@ -173,9 +171,9 @@ export default function App() {
                 /> : <div className="designer-loading" role="status">Recalculating the play…</div>}
               </section>
               <aside className={`role-strategy panel ${busy ? "is-refreshing" : ""}`} aria-busy={busy}>
+                <nav className="view-switch segmented" aria-label="Analysis view"><div role="tablist"><button role="tab" aria-selected={activeView === "real"} className={activeView === "real" ? "active" : ""} onClick={() => setActiveView("real")}>Real play</button><button role="tab" aria-selected={activeView === "simulations"} className={activeView === "simulations" ? "active" : ""} onClick={() => setActiveView("simulations")}>Simulations</button><button role="tab" aria-selected={activeView === "designer"} className={activeView === "designer" ? "active" : ""} onClick={() => setActiveView("designer")}>Play designer</button></div></nav>
                 <div className="role-strategy-copy">
                   <div><span className="eyebrow">{roles ? "Custom strategy" : "Model recommendation"}</span><h2>Player roles</h2></div>
-                  {!roles && <p>{`${displayed.metrics.crashers} ${displayed.metrics.crashers === 1 ? "player attacks" : "players attack"} separate high-probability zones; ${displayed.metrics.balance} ${displayed.metrics.balance === 1 ? "player protects" : "players protect"} the possession balance.`}</p>}
                   {roles && <button type="button" className="reset-recommendation" onClick={() => setManual(null)}>Reset recommendation</button>}
                 </div>
                 <div className="role-roster">

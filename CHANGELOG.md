@@ -10,8 +10,9 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 ### Changed
 
-- Real play now renders the full court and preserves each possession's original attacking direction, while recommendations remain in their shared half-court model view.
-- Compacted the Player roles card and its action controls to leave more room for the replay and positioning courts.
+- Real play now renders the full court and preserves each possession's original attacking direction. Recommended positioning presents only the matching left or right half-court without stretching the court geometry.
+- Moved the analysis selector and Player roles into a persistent left sidebar, with the selected workspace on the right in every view.
+- Rebalanced the three Real play cards: the replay remains the main visual, the recommendation is narrower, all cards share one height, and player cues and replay controls remain readable.
 - Separated public documentation, current working state, architecture, methodology, decisions, and competition framing.
 - Added a milestone handoff workflow for compacting project context.
 - Centered the analysis-view selector and split the observed and recommended courts into distinct cards.

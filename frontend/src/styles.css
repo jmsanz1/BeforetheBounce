@@ -346,3 +346,47 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 .analysis-layout>.role-strategy .role-picker button{height:24px;font-size:7.5px}
 @media(max-width:1050px){.analysis-layout{grid-template-columns:minmax(0,1fr) 320px}}
 @media(max-width:900px){.analysis-layout{grid-template-columns:1fr}}
+
+/* Persistent controls at left; each changing workspace occupies the right. */
+.analysis-layout{grid-template-columns:370px minmax(0,1fr);height:clamp(322px,calc(100svh - 241px),397px);align-items:stretch}
+.analysis-content{grid-column:2;grid-row:1;height:100%}
+.analysis-layout>.role-strategy{grid-column:1;grid-row:1;display:flex;height:100%;margin:0}
+.analysis-layout>.role-strategy .view-switch{width:100%;margin:0;padding:9px 10px;border-bottom:1px solid var(--line);flex:0 0 auto}
+.analysis-layout>.role-strategy .view-switch>div{width:100%;min-width:0;height:38px}
+.analysis-layout>.role-strategy .view-switch button{padding:0 5px;font-size:9.5px}
+.analysis-layout>.role-strategy .role-strategy-copy{padding:10px 12px 8px;flex:0 0 auto}
+.analysis-layout>.role-strategy .role-strategy-copy h2{font-size:18px}
+.analysis-layout>.role-strategy .role-roster{padding:2px 9px 6px;overflow:hidden}
+.analysis-layout>.role-strategy .role-player{grid-template-columns:140px minmax(0,1fr);gap:7px;padding:5px 0}
+.analysis-layout>.role-strategy .role-picker button{height:22px;padding-inline:1px;font-size:7px}
+
+/* Three equal-height cards; reserve the complete bottom row for replay controls. */
+.analysis-content.is-real .comparison-grid{height:100%;grid-template-columns:minmax(0,1.5fr) minmax(260px,.82fr);align-items:stretch}
+.analysis-content.is-real .comparison-grid>.actual-panel,.analysis-content.is-real .comparison-grid>.tactical-sheet{height:100%;min-height:0}
+.analysis-content.is-real .comparison-grid>.actual-panel{display:flex;overflow:hidden}
+.analysis-content.is-real .comparison-grid>.actual-panel .section-heading{height:50px;min-height:50px;padding:8px 13px}
+.analysis-content.is-real .comparison-grid>.actual-panel .canvas-stage{width:100%;height:auto;min-height:0;aspect-ratio:auto;flex:1 1 auto}
+.analysis-content.is-real .comparison-grid>.actual-panel .playback-bar{min-height:50px;padding:6px 8px;flex:0 0 auto}
+.analysis-content.is-real .comparison-grid>.tactical-sheet{grid-template-columns:1fr;grid-template-rows:50px minmax(0,1fr)}
+.analysis-content.is-real .comparison-grid>.tactical-sheet .sheet-heading{height:50px;min-height:50px;padding:7px 12px}
+.analysis-content.is-real .comparison-grid>.tactical-sheet .sheet-court{grid-row:2;width:100%;height:235px;max-height:100%;min-height:0;aspect-ratio:auto;align-self:center;margin:0}
+
+@media(max-width:1050px) and (min-width:901px){
+ .analysis-layout{grid-template-columns:330px minmax(0,1fr)}
+ .analysis-layout>.role-strategy .role-player{grid-template-columns:115px minmax(0,1fr)}
+ .analysis-layout>.role-strategy .role-picker button{font-size:6.75px}
+}
+@media(max-width:900px){
+ .analysis-layout{grid-template-columns:1fr;height:auto}
+ .analysis-layout>.role-strategy{grid-column:1;grid-row:1;height:auto}
+ .analysis-content{grid-column:1;grid-row:2;height:auto}
+ .analysis-layout>.role-strategy .role-roster{grid-template-columns:repeat(5,minmax(155px,1fr));overflow-x:auto}
+ .analysis-layout>.role-strategy .role-player{display:block;padding:8px 5px}
+}
+
+@media(min-width:901px){
+ .analysis-layout{height:350px}
+ .analysis-content,.analysis-layout>.role-strategy{min-height:0;max-height:350px;box-sizing:border-box}
+ .analysis-layout>.role-strategy .role-roster{min-height:0}
+ .analysis-content.is-real .comparison-grid>.actual-panel .canvas-stage{flex:1 1 0;overflow:hidden}
+}

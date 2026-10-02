@@ -28,7 +28,7 @@ FastAPI ────────────────────────
 
 Analysis accepts either an automatic `crashers=0..4` count or explicit `rebounders` and `retreat` IDs. Designer also accepts `positions=id:x:y;...` and the profiles `aggressive`, `balanced`, or `defensive`. Explicit roles override the selected profile.
 
-The analysis payload carries an `orientation` multiplier for observed tracking. Real play uses it only for full-court playback, so a possession remains at its recorded basket while the modelled recommendation continues to use the common normalized half-court frame.
+The analysis payload carries an `orientation` multiplier for observed tracking. Real play uses it for full-court playback, so a possession remains at its recorded basket. Recommended positioning keeps the model's normalized coordinates for every calculation, then mirrors them only for presentation and crops the SVG to the recorded left or right half-court.
 
 ## State flow
 

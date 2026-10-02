@@ -76,12 +76,12 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
     const ctx = context;
     const times = playbackTimeline(data.attackers.filter((item) => item.active).length, mode, data.actualReboundTime);
     const fullCourt = mode === "actual";
-    const courtLeft = fullCourt ? 54 : COURT.left;
-    const courtRight = fullCourt ? 946 : COURT.right;
+    const courtLeft = fullCourt ? 24 : COURT.left;
+    const courtRight = fullCourt ? 916 : COURT.right;
     const courtXMin = fullCourt ? -Math.abs(BASELINE) : BASELINE;
     const courtXMax = fullCourt ? Math.abs(BASELINE) : 2.3;
     const scaleX = fullCourt ? (courtRight - courtLeft) / (courtXMax - courtXMin) : SCALE;
-    const scaleY = SCALE;
+    const scaleY = fullCourt ? 32.5 : SCALE;
     const px = (x: number) => courtLeft + (x - courtXMin) * scaleX;
     const py = (y: number) => 325 - y * scaleY;
     const observedOrientation = data.orientation || 1;
@@ -94,7 +94,7 @@ export default function ReboundCanvas({ data, mode, compact = false }: { data: A
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
       const embeddedActual = mode === "actual" && document.fullscreenElement !== stageRef.current;
       viewWidth = (compact && mode === "simulation") || (!embeddedActual && mode !== "actual" && (stageRef.current?.clientWidth ?? W) < 660) ? 720 : W;
-      viewOffsetX = embeddedActual ? (W - 720) / 2 : 0;
+      viewOffsetX = fullCourt ? 0 : embeddedActual ? (W - 720) / 2 : 0;
       canvas.width = width; canvas.height = Math.round(width * H / viewWidth);
       ctx.setTransform(width / viewWidth, 0, 0, canvas.height / H, viewOffsetX * width / viewWidth, 0);
       if (latest) draw(latest.scenario, latest.elapsed);
