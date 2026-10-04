@@ -10,6 +10,10 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 ### Changed
 
+- Focused the selectable analysis on observed defensive rebounds while retaining both outcomes in model reference data. Added expected offensive-rebound probability and a reproducible held-out-game opportunity report with an explicit holding-position baseline.
+- Made the shooter eligible for automatic rebound plans with a one-second post-release delay, reduced reachable distance, and matching recommended/simulation playback timing. Observed tracking is unchanged.
+- Removed extra fullscreen half-court enlargement and extended the Real play heatmap pause by one second at 1x; the UI is now frozen pending a new design request.
+
 - Moved the shared four-phase guide between the Real play courts as a vertical sequence with the current step highlighted. Reduced full-screen player labels and half-court enlargement.
 
 - Balanced Real play typography across headings, media selectors, playback controls, phases, and the shared player-role sidebar. Both courts use matching player-label sizes and two-line outcome banners, with larger controls in full screen and unchanged court dimensions.

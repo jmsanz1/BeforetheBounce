@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouse
 import type { AnalysisPayload, Point, TrackPoint } from "./types";
 import { HOOP_X, BASELINE, HALF_WIDTH, displayPosition, shooterOffset } from "./court";
 import { observedRoute } from "./observed";
-import { PRE_MS, FADE_MS, ROUTE_MS, MOVE_MS, RETURN_MS, REAL_ROUTE_STEP_MS, playbackTimeline, realPlayTimeline, PLAYBACK_BASE_RATE } from "./timeline";
+import { PRE_MS, FADE_MS, ROUTE_MS, MOVE_MS, RETURN_MS, REAL_ROUTE_STEP_MS, playbackTimeline, realPlayTimeline, PLAYBACK_BASE_RATE, delayedMovement } from "./timeline";
 
 type Mode = "actual" | "simulation";
 type Presentation = "still" | "playback";
@@ -439,7 +439,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         const zoomProgress = releaseZoomAt(elapsed);
         currentZoomProgress = zoomProgress;
         stageRef.current?.classList.toggle("is-half-court", zoomProgress > 0.9);
-        const zoom = 1 + 0.05 * zoomProgress;
+        const fullscreenComparison = paired && !!document.fullscreenElement?.contains(canvas);
+        const zoom = fullscreenComparison ? 1 : 1 + 0.05 * zoomProgress;
         const cameraCentreX = W / 2 + (halfCourtCentreX - W / 2) * zoomProgress;
         ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-cameraCentreX, -H / 2);
         const clipLeft = attackLeft ? 0 : midCourtX * zoomProgress;
@@ -510,15 +511,15 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
           const time = raw * reboundTime;
           if (recommended) {
             const movementProgress = smooth(Math.min(raw / 0.9, 1));
-            attack = data.attackers.map((item) => mix(item.start, item.end, movementProgress));
+            attack = data.attackers.map((item) => mix(item.start, item.end, delayedMovement(raw, reboundTime, item.movementDelayS)));
             defence = data.defenders.map((item) => {
               const matched = attackerByName.get(item.matchup);
               const attackerTravel = matched ? distance(matched.start, matched.end) : distance(item.start, item.end);
-              return moveAtDistance(item.start, item.end, attackerTravel * movementProgress);
+              return moveAtDistance(item.start, item.end, attackerTravel * (matched ? delayedMovement(raw, reboundTime, matched.movementDelayS) : movementProgress));
             });
             if (raw > 0.82) {
               const close = smooth((raw - 0.82) / 0.18);
-              if (simulation.winner.team === "Ataque" && attack[simulation.winner.index]) attack[simulation.winner.index] = mix(attack[simulation.winner.index], simulation.landing, close);
+              if (simulation.winner.team === "Ataque" && attack[simulation.winner.index] && time > (data.attackers[simulation.winner.index].movementDelayS ?? 0)) attack[simulation.winner.index] = mix(attack[simulation.winner.index], simulation.landing, close);
               if (simulation.winner.team === "Defensa" && defence[simulation.winner.index]) defence[simulation.winner.index] = mix(defence[simulation.winner.index], simulation.landing, close);
             }
           } else {
@@ -528,15 +529,15 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
           ball = at(data.ballTrack, time, data.shotStart);
         } else {
           const movement = smooth(Math.min(raw / 0.88, 1));
-          attack = data.attackers.map((item) => mix(item.start, item.end, movement));
+          attack = data.attackers.map((item) => mix(item.start, item.end, delayedMovement(raw, reboundTime, item.movementDelayS, 0.88)));
           defence = data.defenders.map((item) => {
             const matched = attackerByName.get(item.matchup);
             const attackerTravel = matched ? distance(matched.start, matched.end) : distance(item.start, item.end);
-            return moveAtDistance(item.start, item.end, attackerTravel * movement);
+            return moveAtDistance(item.start, item.end, attackerTravel * (matched ? delayedMovement(raw, reboundTime, matched.movementDelayS, 0.88) : movement));
           });
           if (raw > 0.82) {
             const close = smooth((raw - 0.82) / 0.18); const winner = simulation.winner;
-            if (winner.team === "Ataque" && attack[winner.index]) attack[winner.index] = mix(attack[winner.index], simulation.landing, close);
+            if (winner.team === "Ataque" && attack[winner.index] && raw * reboundTime > (data.attackers[winner.index].movementDelayS ?? 0)) attack[winner.index] = mix(attack[winner.index], simulation.landing, close);
             if (winner.team === "Defensa" && defence[winner.index]) defence[winner.index] = mix(defence[winner.index], simulation.landing, close);
           }
           ball = simulatedBall(simulation.landing, raw);

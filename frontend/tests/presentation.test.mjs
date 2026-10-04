@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { timeline, SETTLE_MS, OUTCOME_MS, ROUTE_MS } from '../src/timeline.ts';
+import { delayedMovement } from '../src/timeline.ts';
+
+test('shooter starts after one physical second, regardless of presentation pace', () => {
+  assert.equal(delayedMovement(.49, 2, 1), 0);
+  assert.equal(delayedMovement(.5, 2, 1), 0);
+  assert.ok(delayedMovement(.6, 2, 1) > 0);
+  assert.equal(delayedMovement(1, .8, 1), 0);
+  assert.equal(delayedMovement(1, 2, 1), 1);
+  assert.ok(delayedMovement(.3, 2, 0) > 0);
+});
 import { displayPosition, shooterOffset, CORNER_Y } from '../src/court.ts';
 
 test('all crasher counts finish the return, pause briefly, then resume automatically', () => {
@@ -46,6 +56,7 @@ test('real playback has no recommendation hold and follows the observed duration
 test('guided real play explains the release model before preserving the observed rebound duration', () => {
   const t = realPlayTimeline(5, 2.6);
   assert.equal(t.heat, PRE_MS);
+  assert.equal((t.fade - t.heat - 1200) / PLAYBACK_BASE_RATE, 1000);
   assert.ok(t.routes > t.fade);
   assert.ok(REAL_ROUTE_STEP_MS >= 2000);
   assert.ok(t.ready > t.routes);

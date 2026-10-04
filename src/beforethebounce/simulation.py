@@ -98,6 +98,7 @@ def rebound_simulation_payload(
                 "start": [float(row.x_current), float(row.y_current)],
                 "end": [float(row.x_target), float(row.y_target)],
                 "active": bool(row.active),
+                "movementDelayS": float(getattr(row, "movement_delay_s", 0.0)),
                 "friction": 0.0 if pd.isna(row.contact_cost_m) else float(row.contact_cost_m),
                 "coverage": 0.0 if pd.isna(row.zone_coverage) else float(row.zone_coverage),
                 "colour": str(row.colour), "track": player_track(int(row.player_id)),

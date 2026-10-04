@@ -111,13 +111,15 @@ npm --prefix frontend run build
 .venv\Scripts\python.exe scripts\validate.py
 ```
 
-Use `scripts/validate.py --json` for the machine-readable validation report. To prepare the compact local cache:
+Use `scripts/validate.py --json` for the machine-readable validation report.
+
+The app now selects observed **defensive rebounds** as offensive-rebound opportunities. The shooter can crash after a 1-second release delay. To estimate opportunities across the full defensive-rebound sample, run `python scripts/rebound_opportunities.py --profile balanced --summary` (also accepts `aggressive` and `defensive`). This reports expected rebounds under the plan and under a holding-at-release baseline, not proven conversions. Each evaluated game is excluded from the landing reference; all outcomes remain in training/reference data. Use `--limit 2` only for an explicitly incomplete smoke test. See [methodology](docs/METHODOLOGY.md).
 
 ```powershell
 .venv\Scripts\python.exe scripts\prepare_web_data.py --data-root "C:\path\to\opendata-basketball\data"
 ```
 
-Generated caches live in `prepared_data/` and are ignored by Git.
+The command above prepares the compact local cache. Generated caches live in `prepared_data/` and are ignored by Git.
 
 ## Deployment
 

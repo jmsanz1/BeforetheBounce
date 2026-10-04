@@ -6,6 +6,8 @@ The PySport Analytics Cup 2.0 evaluation gives equal weight to relevance, method
 
 The sporting decision is explicit: after a shot is released, which attackers should pursue the miss and which should protect transition? The output is a coordinated team plan rather than a descriptive chart.
 
+The concrete evaluation question is now: among observed defensive rebounds, how many offensive-rebound opportunities does the model estimate under a coordinated plan? Report both expected opportunities and the signed difference versus holding release positions. Keep this heuristic counterfactual report separate from the rebound-choice model's predictive validation; neither proves that the historical defensive rebounds would actually have converted.
+
 ## Methodology
 
 - Release-time-only features prevent outcome leakage.

@@ -46,6 +46,7 @@ from beforethebounce.designer import (  # noqa: E402
     simulated_offensive_rebound_probability,
 )
 from beforethebounce.simulation import rebound_simulation_payload  # noqa: E402
+from beforethebounce.opportunities import conversion_estimate, defensive_rebound_shots  # noqa: E402
 
 app = FastAPI(title="Before the Bounce", version="0.2.0")
 app.add_middleware(
@@ -217,6 +218,7 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
             ),
         }
     )
+    payload["conversion"] = conversion_estimate(choice_set, surface, available_time_s, recommendations, defenders)
     return payload
 
 
@@ -548,7 +550,7 @@ def validation() -> dict:
 @app.get("/api/catalog")
 def catalog() -> dict:
     try:
-        frame = shot_catalog(_choices())
+        frame = shot_catalog(defensive_rebound_shots(_choices()))
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     names = json.loads((PROJECT_ROOT / "backend" / "matches.json").read_text(encoding="utf-8"))

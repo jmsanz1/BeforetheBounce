@@ -401,7 +401,13 @@ def assign_attacker_zones(
     max_reach_m = float(np.clip(max_reach_m, 0.5, 7.2))
     matchup_indices = _match_defenders(attackers, defenders)
     contact_cost = _route_contact_costs(attackers, defenders, zones, matchup_indices)
-    effective_reach = np.maximum(0.5, max_reach_m - contact_cost)
+    # A shooter can crash too, but only starts one second after release.
+    shooter_time = max(0.0, float(available_time_s) - 1.0)
+    shooter_reach = min(7.2, 0.5 * acceleration_m_s2 * min(shooter_time, acceleration_time_s)**2
+                        + max_speed_m_s * max(0.0, shooter_time - acceleration_time_s))
+    player_reach = np.where(attackers["shooter"].astype(bool), shooter_reach, max_reach_m)
+    reach_floor = np.where(attackers["shooter"].astype(bool), 0.0, 0.5)
+    effective_reach = np.maximum(reach_floor[:, None], player_reach[:, None] - contact_cost)
     reach_fraction = np.minimum(1.0, effective_reach / np.maximum(raw_distance, 1e-9))
     attacker_x = attackers["x_m"].to_numpy()[:, None]
     attacker_y = attackers["y_m"].to_numpy()[:, None]
@@ -434,13 +440,7 @@ def assign_attacker_zones(
         - 0.42 * defender_distance
         - 0.18 * nearest_defender_gap
     )
-    # On perimeter attempts the shooter has just completed the release and is
-    # not considered a crasher. Very short finishes are the only exception.
-    eligible_players = [
-        index
-        for index, player in attackers.iterrows()
-        if not bool(player["shooter"]) or float(player["shot_distance_m"]) <= 2.0
-    ]
+    eligible_players = list(attackers.index)
     if selected_player_ids is not None:
         eligible_players = [i for i, p in attackers.iterrows() if int(p["player_id"]) in selected_player_ids]
     else:
@@ -545,7 +545,8 @@ def assign_attacker_zones(
                 "y_mid": float((player["y_m"] + target_y_value) / 2),
                 "distance_m": distance,
                 "distance_label": f"{distance:.1f} m",
-                "max_reach_m": max_reach_m,
+                "max_reach_m": float(player_reach[index]) if active else max_reach_m,
+                "movement_delay_s": 1.0 if active and bool(player["shooter"]) else 0.0,
                 "contact_cost_m": contact_cost_value,
                 "effective_reach_m": effective_reach_value,
                 "zone_coverage": coverage,
@@ -555,7 +556,8 @@ def assign_attacker_zones(
                 "transition_threat": str(transition_targets[index]["threat"]) if index in transition_targets else None,
                 "transition_margin_m": float(transition_targets[index]["margin"]) if index in transition_targets else np.nan,
                 "reason": (
-                    f"Covers {float(coverage) * 100:.0f}% of the strongest landing area with {float(contact_cost_value):.1f} m defensive friction."
+                    ("Starts 1 s after release. " if bool(player["shooter"]) else "")
+                    + f"Covers {float(coverage) * 100:.0f}% of the strongest landing area with {float(contact_cost_value):.1f} m defensive friction."
                     if active
                     else (
                         f"Gets goal-side of {transition_targets[index]['threat']} with a {float(transition_targets[index]['margin']):.1f} m safety margin."

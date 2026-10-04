@@ -64,7 +64,8 @@ def test_strategy_profiles_enforce_coaching_risk_budgets(
     assert int(result.active.sum()) == rebounders
     assert int((result.role == "Cubre contraataque").sum()) == retreaters
     assert int((result.role == "Mantiene balance").sum()) == holders
-    assert not result.loc[result.shooter.astype(bool), "active"].any()
+    shooter = result.loc[result.shooter.astype(bool)].iloc[0]
+    assert shooter.movement_delay_s == (1.0 if shooter.active else 0.0)
 
 
 def test_balanced_profile_recalculates_transition_cover_from_current_positions(state_and_surface):
@@ -86,3 +87,44 @@ def test_invalid_selections_are_rejected(state_and_surface, selected, retreat):
     state,surface=state_and_surface
     with pytest.raises(ValueError):
         assign_attacker_zones(state,surface,1.7,selected_player_ids=selected,retreat_player_ids=retreat)
+
+
+@pytest.mark.parametrize("duration", [0.5, 1.0, 1.7, 4.0])
+def test_shooter_reach_uses_one_second_release_delay(state_and_surface, duration):
+    state, surface = state_and_surface
+    result = assign_attacker_zones(state, surface, duration, selected_player_ids=(0, 2))
+    shooter = result.loc[result.player_id == 0].iloc[0]
+    assert shooter.movement_delay_s == 1.0
+    assert shooter.distance_m <= shooter.max_reach_m + 1e-9
+    if duration <= 1:
+        assert shooter.distance_m == 0
+        assert shooter.max_reach_m == 0
+    else:
+        assert shooter.max_reach_m <= result.loc[result.player_id == 2, "max_reach_m"].iloc[0]
+
+
+def test_perimeter_shooter_is_eligible_for_automatic_selection(state_and_surface):
+    state, surface = state_and_surface
+    state.loc[state.player_id == 0, ["x_m", "y_m"]] = [-12, -4]
+    state.loc[state.player_id.isin([1, 2, 3, 4]), "x_m"] = 10
+    surface = surface.copy()
+    surface["mass"] = 0.0
+    surface.loc[(surface.x_m == -12) & (surface.y_m == -4), "mass"] = 1.0
+    plan = assign_attacker_zones(state, surface, 1.7, crashers=1)
+    assert plan.loc[plan.active, "player_id"].tolist() == [0]
+
+
+def test_delay_reaches_animation_payload_and_outcomes_do_not_drive_estimates(state_and_surface):
+    from beforethebounce.landing import project_defender_positions
+    from beforethebounce.simulation import rebound_simulation_payload
+    from beforethebounce.opportunities import conversion_estimate
+
+    state, surface = state_and_surface
+    plan = assign_attacker_zones(state, surface, 1.7, selected_player_ids=(0,))
+    defenders = project_defender_positions(state, plan, surface)
+    payload = rebound_simulation_payload(pd.DataFrame(), surface, plan, defenders, 1.7)
+    assert next(player for player in payload["attackers"] if player["id"] == 0)["movementDelayS"] == 1.0
+    assert all(player["movementDelayS"] == 0 for player in payload["attackers"] if player["id"] != 0)
+    expected = conversion_estimate(state, surface, 1.7, plan, defenders)
+    changed_outcome = state.assign(actual_offensive_rebound=1, rebound_x_m=999, rebound_y_m=999)
+    assert conversion_estimate(changed_outcome, surface, 1.7, plan, defenders) == expected

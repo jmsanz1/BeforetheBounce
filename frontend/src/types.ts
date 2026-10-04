@@ -19,6 +19,7 @@ export type AttackerAction = "rebound" | "hold" | "retreat";
 export type StrategyProfile = "aggressive" | "balanced" | "defensive";
 
 export interface Attacker {
+  movementDelayS?: number;
   action: AttackerAction;
   id: number;
   name: string;
@@ -134,6 +135,7 @@ export interface DesignerSummary {
 }
 
 export interface AnalysisPayload {
+  conversion?: { baseline: number; recommended: number; gain: number };
   surface: [number, number, number, number, boolean][];
   attackers: Attacker[];
   defenders: Defender[];

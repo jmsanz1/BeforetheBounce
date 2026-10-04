@@ -1,4 +1,11 @@
 export const PRE_MS = 3200;
+// Physical seconds after release, independent of slowed explanatory playback.
+export function delayedMovement(raw: number, duration: number, delay = 0, finish = 0.9) {
+  const elapsed = raw * duration;
+  if (elapsed <= delay) return 0;
+  const t = Math.max(0, Math.min(1, (elapsed - delay) / Math.max(0.001, duration * finish - delay)));
+  return t * t * (3 - 2 * t);
+}
 export const HEAT_MS = 2000;
 export const FADE_MS = 800;
 export const ROUTE_MS = 1400;
@@ -33,7 +40,8 @@ export function playbackTimeline(count: number, mode: "actual" | "simulation", r
 // observed or counterfactual movement against the same recorded miss.
 export function realPlayTimeline(count: number, reboundTime: number) {
   const heat = PRE_MS;
-  const fade = heat + 1200;
+  // Add one wall-clock second at the displayed 1x playback rate.
+  const fade = heat + 1200 + 1000 * PLAYBACK_BASE_RATE;
   const routes = fade + 500;
   const ready = routes + Math.max(1, count) * REAL_ROUTE_STEP_MS + 450;
   return {

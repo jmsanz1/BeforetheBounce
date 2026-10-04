@@ -161,7 +161,7 @@ export default function App() {
         <section className="control-deck">
           <div className="control-group segmented"><span>Shot sample</span><div><button className={scope === "triples" ? "active" : ""} onClick={() => setScope("triples")}>Three-pointers</button><button className={scope === "all" ? "active" : ""} onClick={() => setScope("all")}>All shots</button></div></div>
           <label className="control-group"><span>Game</span><select value={gameId ?? ""} onChange={(event) => { const id = Number(event.target.value); setGameId(id); setShotId(scoped.find((shot) => shot.gameId === id)?.shotId ?? ""); }}>{games.map((game) => <option key={game} value={game}>{gameNames.get(game)}</option>)}</select></label>
-          <label className="control-group shot-select"><span>Missed shot</span><select value={shotId} onChange={(event) => setShotId(event.target.value)}>{gameShots.map((shot) => <option key={shot.shotId} value={shot.shotId}>{shot.label}</option>)}</select></label>
+          <label className="control-group shot-select"><span>Defensive rebound opportunity</span><select value={shotId} onChange={(event) => setShotId(event.target.value)}>{gameShots.map((shot) => <option key={shot.shotId} value={shot.shotId}>{shot.label}</option>)}</select></label>
         </section>
         {error && <div className="error-banner"><strong>Could not load the analysis.</strong><span>{error}</span></div>}
         {loading || (!analysis && refreshing) ? <Skeleton /> : analysis && displayed && (
@@ -240,7 +240,7 @@ export default function App() {
               </aside>
             </div>
             <section className={`metric-strip ${busy ? "is-refreshing" : ""}`}>
-              <Metric label="Similar shots" value={String(displayed.metrics.effectiveSamples)} />
+              <Metric label="Expected offensive rebound" value={`${Math.round(100 * (displayed.designer?.probabilities.offensiveRebound ?? displayed.conversion?.recommended ?? 0))}%`} />
               <Metric label="Time to rebound" value={`${displayed.metrics.availableTimeS.toFixed(2)} s`} accent="#66d1ff" />
               <Metric label="Attack the glass" value={`${displayed.metrics.crashers} / 5`} accent="#ff7a4b" />
               <Metric label="Transition balance" value={`${displayed.metrics.balance} / 5`} accent="#77d59a" />

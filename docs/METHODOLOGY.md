@@ -22,7 +22,7 @@ An empirical kernel surface is conditioned on shot location, shot type, region, 
 
 ## Coordinated assignment
 
-The assignment layer sends selected attackers to distinct reachable landing zones. Its objective balances landing probability mass, travel time, overlap, spacing, and defensive friction. The shooter is excluded from automatic rebounder selection but can receive a manual role.
+The assignment layer sends selected attackers to distinct reachable landing zones. Its objective balances landing probability mass, travel time, overlap, spacing, and defensive friction. The shooter is eligible for both automatic and manual selection. When assigned to rebound, the shooter starts exactly 1 second after release: the acceleration/speed envelope uses max(0, estimated rebound time minus 1 second), with no minimum reach floor. A rebound occurring before that delay permits no shooter travel. Other players retain their existing movement envelope. The delay also applies to recommended playback and simulations, never to observed tracking.
 
 The coaching profiles fix the risk budget before optimisation:
 
@@ -60,6 +60,14 @@ The Real play workspace uses two aligned court stages: observed movement on the 
 The comparison therefore asks how the recommended positioning would interact with the same recorded miss. It does not sample a new landing or add random outcome noise. At the recorded landing point, Recommended selects the player with the highest deterministic contest score used by the simulation layer: distance to the landing, attacker friction and role, and the defensive contest advantage. That player closes to the ball and is labelled `Projected rebound`; the left court continues to show the recorded rebounder. This player-only projection does not represent uncertainty or team-rebound alternatives. It is an explanatory model output, not an observed or causal counterfactual fact. The landing heatmap remains a release-time estimate in both playbacks.
 
 ## Validation
+
+### Defensive-rebound opportunities
+
+The application focuses selection on misses whose observed rebound was defensive. Unknown outcomes are excluded; already successful offensive rebounds are not evaluation opportunities. This filter is applied to evaluation/selection only, not to the landing reference or choice-model training, which retain both outcomes.
+
+Run `python scripts/rebound_opportunities.py --profile balanced --summary` for the complete cohort. The script excludes each evaluated game from the landing/time reference and fixes the selected coaching budget before evaluating the plan. It integrates the contest probability over the estimated landing surface without supplying actual rebound coordinates or the winner to the planner. It reports sum(P(OREB recommended)) and sum(P(OREB holding at release)), and their signed difference, including negative changes. The holding baseline uses the same defender-response/contest model, not observed future tracking. The UI's standard per-shot estimates still exclude the selected shot rather than its whole game.
+
+These are expected opportunities under a heuristic model for comparable missed shots, not a count of guaranteed conversions of the recorded landings, and not a causal effect. The baseline is explicitly holding release positions, not the actual tactical policy. Conditioning evaluation on observed defensive outcomes limits generalisation; the calibrated choice-model scores below do not validate this separate geometric counterfactual model. Report any partial run (`--limit`) as incomplete.
 
 Leave-one-game-out evaluation holds out each complete game, fits on the remainder, and compares against uniform choice and training-fold prevalence baselines. The checked-in report covers 655 shots and 10 games.
 
