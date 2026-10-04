@@ -6,7 +6,7 @@ This repository is a reproducible interactive entry for the PySport Analytics Cu
 
 ## What the application does
 
-- Presents actual and recommended movement on two aligned full courts, with independent still/playback views and one synchronized comparison control.
+- Presents actual and recommended movement on two aligned full courts, with independent still/playback presentation and one continuously synchronized comparison timeline.
 - Replays the real possession from 3.2 seconds before release through the observed rebound, with the release-time heatmap and observed routes revealed before the outcome.
 - Estimates a shot-conditioned landing surface without using future rebound information.
 - Assigns distinct, reachable offensive-rebound zones while accounting for travel, spacing, defenders, and transition safety.
@@ -23,7 +23,7 @@ This repository is a reproducible interactive entry for the PySport Analytics Cu
 ## Interface
 
 1. Select three-pointers or all shots, a game, and a missed shot.
-2. Use **Real play** to compare the observed possession and recommended positioning side by side. Each court can be a still or playback; one Play control synchronizes both animations player by player. At release, both views focus on the active half court and isolate one assigned mover at a time while everyone else fades into the background. The comparison can also be opened full screen. The recommendation keeps the recorded shot and landing fixed while projecting attacker and defender movement.
+2. Use **Real play** to compare the observed possession and recommended positioning side by side. Each court can be Still or Playback, while one Play control and one hidden timeline keep both at the same instant when either presentation changes. At release, both views focus on the active half court and isolate one assigned mover at a time while everyone else fades into the background. A shared phase rail explains the sequence, and the comparison can be opened full screen. The recommendation keeps the recorded shot and landing fixed while projecting attacker and defender movement.
 3. Use **Simulations** to sample a random or chosen rebound landing and winner.
 4. Use **Play designer** to move players, select a coaching profile, and simulate the redesigned possession.
 5. Override any attacker's role with **Rebound**, **Hold**, or **Get back**. Roles are mutually exclusive and at most four players may rebound.

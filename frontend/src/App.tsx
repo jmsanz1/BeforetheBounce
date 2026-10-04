@@ -28,6 +28,7 @@ export default function App() {
   const [comparisonRunning, setComparisonRunning] = useState(false);
   const [comparisonSpeed, setComparisonSpeed] = useState(1);
   const [comparisonShotClock, setComparisonShotClock] = useState("");
+  const [comparisonPhase, setComparisonPhase] = useState<"build-up" | "landing" | "routes" | "outcome">("build-up");
   const realPlayRef = useRef<HTMLDivElement>(null);
   const [designerProfile, setDesignerProfile] = useState<StrategyProfile>("balanced");
   const [manual, setManual] = useState<{ shotId: string; roles: Record<number, AttackerAction> } | null>(null);
@@ -123,7 +124,6 @@ export default function App() {
   const selected = catalog.find((shot) => shot.shotId === shotId);
   const displayed = activeView === "designer" && designerData?.shot.id === shotId ? designerData : analysis;
   const busy = refreshing || designerRefreshing;
-  const comparisonIsStill = actualPresentation === "still" && recommendedPresentation === "still";
   const comparisonRouteIds = useMemo(() => analysis
     ? analysis.attackers.filter(player => player.active || player.action === "retreat").map(player => player.id)
     : [], [analysis]);
@@ -131,8 +131,6 @@ export default function App() {
     setComparisonCommand(previous => ({ id: previous.id + 1, action }));
   };
   const changeComparisonPresentation = (side: "actual" | "recommended", presentation: "still" | "playback") => {
-    if (comparisonRunning) issueComparisonCommand("pause");
-    setComparisonRunning(false);
     if (side === "actual") setActualPresentation(presentation);
     else setRecommendedPresentation(presentation);
   };
@@ -165,15 +163,15 @@ export default function App() {
                     <div className="real-play-court-heading"><h2>Recommended positioning</h2><div className="real-play-toggle" role="group" aria-label="Recommended positioning presentation"><button type="button" className={recommendedPresentation === "still" ? "active" : ""} aria-pressed={recommendedPresentation === "still"} onClick={() => changeComparisonPresentation("recommended", "still")}>Still</button><button type="button" className={recommendedPresentation === "playback" ? "active" : ""} aria-pressed={recommendedPresentation === "playback"} onClick={() => changeComparisonPresentation("recommended", "playback")}>Playback</button></div></div>
                   </header>
                   <div className="real-play-pair">
-                    <ReboundCanvas key={`real-actual-${actualPresentation}`} data={observed ?? analysis} mode="actual" presentation={actualPresentation} movement="actual" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onClockChange={setComparisonShotClock} onPlaybackStateChange={actualPresentation === "playback" ? setComparisonRunning : undefined} />
-                    <ReboundCanvas key={`real-recommended-${recommendedPresentation}`} data={analysis} mode="actual" presentation={recommendedPresentation} movement="recommended" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onPlaybackStateChange={actualPresentation !== "playback" && recommendedPresentation === "playback" ? setComparisonRunning : undefined} />
+                    <ReboundCanvas key="real-actual" data={observed ?? analysis} mode="actual" presentation={actualPresentation} movement="actual" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onClockChange={setComparisonShotClock} onPhaseChange={setComparisonPhase} onPlaybackStateChange={setComparisonRunning} />
+                    <ReboundCanvas key="real-recommended" data={analysis} mode="actual" presentation={recommendedPresentation} movement="recommended" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} />
                   </div>
                   <div className="real-play-shared-controls">
-                    <button className="primary-button" type="button" disabled={comparisonIsStill} onClick={() => issueComparisonCommand(comparisonRunning ? "pause" : "play")} aria-label={comparisonRunning ? "Pause both playbacks" : "Play both playbacks"}>{comparisonRunning ? "Ⅱ Pause both" : "▶ Play comparison"}</button>
-                    <button className="restart-button" type="button" disabled={comparisonIsStill} onClick={() => issueComparisonCommand("restart")} aria-label="Restart both playbacks">↻ Restart</button>
+                    <button className="primary-button" type="button" onClick={() => issueComparisonCommand(comparisonRunning ? "pause" : "play")} aria-label={comparisonRunning ? "Pause both playbacks" : "Play both playbacks"}>{comparisonRunning ? "Ⅱ Pause both" : "▶ Play comparison"}</button>
+                    <button className="restart-button" type="button" onClick={() => issueComparisonCommand("restart")} aria-label="Restart both playbacks">↻ Restart</button>
                     <span className="shot-clock-readout" aria-live="off">{comparisonShotClock || `Shot clock ${analysis.shot.shotClock.toFixed(1)} s`}</span>
-                    <span className="comparison-sync-note"><i className={comparisonRunning ? "status-live" : ""} />Player-for-player sync</span>
-                    <label className="speed-control">Speed<select value={comparisonSpeed} disabled={comparisonIsStill} onChange={(event) => setComparisonSpeed(Number(event.target.value))}><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={0.75}>0.75×</option><option value={1}>1×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option></select></label>
+                    <div className="comparison-phases" aria-label="Comparison phase">{([['build-up','Build-up'],['landing','Landing heatmap'],['routes','Player routes'],['outcome','Shot & rebound']] as const).map(([phase, label]) => <span key={phase} className={comparisonPhase === phase ? "active" : ""}>{label}</span>)}</div>
+                    <label className="speed-control">Speed<select value={comparisonSpeed} onChange={(event) => setComparisonSpeed(Number(event.target.value))}><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={0.75}>0.75×</option><option value={1}>1×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option></select></label>
                     <button className="icon-button comparison-fullscreen" type="button" onClick={() => realPlayRef.current?.requestFullscreen?.()} aria-label="Full screen comparison">⛶</button>
                   </div>
                 </div> : activeView === "simulations" ? <div className={`simulation-view ${refreshing ? "is-refreshing" : ""}`} role="tabpanel" aria-label="Simulations">

@@ -75,3 +75,13 @@ When a lesson becomes a permanent product boundary, promote it to `AGENTS.md` or
 - Prevention: A profile fixes counts, not player identities. After any relevant coordinate or role change, rerun rebound-zone assignment and transition-cover selection from the edited geometry.
 - Verification: Move an attacker and confirm that profile counts remain fixed while selected players or targets may change.
 - Encoded in: `src/beforethebounce/landing.py`, `tests/test_player_roles.py`
+
+### L-2026-10-04-01 — Presentation controls must not own playback time
+
+- Area: frontend, Real play comparison
+- Status: Active
+- Symptom: Changing one court from Still to Playback during a run restarted or desynchronised that court from the other side.
+- Cause: The presentation mode participated in the canvas engine lifecycle and component key, so changing it remounted or rebuilt the playback state.
+- Prevention: Keep stable canvas keys and a presentation ref. Still changes only rendering; the shared elapsed timeline must continue advancing behind it.
+- Verification: Start the comparison with one side on Still, change it to Playback during Player routes, and confirm that both courts show the same player and phase immediately.
+- Encoded in: `frontend/src/App.tsx`, `frontend/src/ReboundCanvas.tsx`
