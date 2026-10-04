@@ -220,7 +220,12 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       const team = data.shot.actualOffensiveRebound ? "Ataque" : "Defensa";
       return { landing, winner: { team, index: 0, name: data.shot.actualRebounder, score: 1 } };
     };
-    const scenario = mode === "actual" ? actualScenario : randomScenario;
+    const recommendedScenario = (): Scenario => {
+      const landing = data.actualLanding ?? at(data.ballTrack, data.actualReboundTime, data.shotStart);
+      const options = bases(landing);
+      return { landing, winner: options.reduce((best, player) => player.score > best.score ? player : best) };
+    };
+    const scenario = mode === "actual" ? recommended ? recommendedScenario : actualScenario : randomScenario;
 
     const expectedOreb = () => {
       let total = 0;
@@ -430,6 +435,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       if (mode === "actual") {
         const zoomProgress = releaseZoomAt(elapsed);
         currentZoomProgress = zoomProgress;
+        stageRef.current?.classList.toggle("is-half-court", zoomProgress > 0.9);
         const zoom = 1 + 0.05 * zoomProgress;
         const cameraCentreX = W / 2 + (halfCourtCentreX - W / 2) * zoomProgress;
         ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-cameraCentreX, -H / 2);
@@ -507,6 +513,11 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
               const attackerTravel = matched ? distance(matched.start, matched.end) : distance(item.start, item.end);
               return moveAtDistance(item.start, item.end, attackerTravel * movementProgress);
             });
+            if (raw > 0.82) {
+              const close = smooth((raw - 0.82) / 0.18);
+              if (simulation.winner.team === "Ataque" && attack[simulation.winner.index]) attack[simulation.winner.index] = mix(attack[simulation.winner.index], simulation.landing, close);
+              if (simulation.winner.team === "Defensa" && defence[simulation.winner.index]) defence[simulation.winner.index] = mix(defence[simulation.winner.index], simulation.landing, close);
+            }
           } else {
             attack = data.attackers.map((item) => at(item.track, time, item.start));
             defence = data.defenders.map((item) => at(item.track, time, item.start));
@@ -538,8 +549,12 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.lineTo(x + 8, y); ctx.moveTo(x, y - 8); ctx.lineTo(x, y + 8); ctx.stroke();
       }
       const winnerVisible = mode === "actual" && !still && phase === 2 && raw > 0.9;
-      const winnerAttacker = data.attackers.findIndex((item) => item.id === data.actualRebounderId);
-      const winnerDefender = data.defenders.findIndex((item) => item.id === data.actualRebounderId);
+      const winnerAttacker = recommended
+        ? simulation.winner.team === "Ataque" ? simulation.winner.index : -1
+        : data.attackers.findIndex((item) => item.id === data.actualRebounderId);
+      const winnerDefender = recommended
+        ? simulation.winner.team === "Defensa" ? simulation.winner.index : -1
+        : data.defenders.findIndex((item) => item.id === data.actualRebounderId);
       const routeFocusIndex = mode === "actual" && !still && phase === 1 ? routeIndexAt(elapsed) : -1;
       data.attackers.forEach((item, index) => {
         if (winnerVisible && index === winnerAttacker) return;
@@ -566,9 +581,9 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         if (winnerDefender >= 0) { const item = data.defenders[winnerDefender]; player(defence[winnerDefender], item.name, "#3985d1", true, 1, true); }
       }
       if (winnerVisible) {
-        const bannerWidth = 360; const bannerX = halfCourtCentreX - bannerWidth / 2;
+        const bannerWidth = recommended ? 430 : 360; const bannerX = halfCourtCentreX - bannerWidth / 2;
         rounded(bannerX, 535, bannerWidth, 58, 10, "rgba(5,7,10,.92)", "#ff7847");
-        text(`REBOUND · ${data.shot.actualRebounder.toUpperCase()}`, halfCourtCentreX, 572, 20, "#fff", 800, "center");
+        text(`${recommended ? "PROJECTED REBOUND" : "REBOUND"} · ${(recommended ? simulation.winner.name : data.shot.actualRebounder).toUpperCase()}`, halfCourtCentreX, 572, recommended ? 18 : 20, "#fff", 800, "center");
       }
       if (mode === "actual" && shotClockRef.current) shotClockRef.current.textContent = clock;
       if (mode === "actual") {

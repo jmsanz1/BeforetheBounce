@@ -1,13 +1,13 @@
 # Current project state
 
 Last updated: 2026-10-04
-Last verified: frontend build, 8 presentation tests, and browser QA of release zoom, route spotlight, dual rebound outcome, enlarged full screen, and full-screen exit
+Last verified: frontend build, 8 presentation tests, and browser QA of full-court framing, reduced half-court enlargement, route spotlight, distinct observed/projected rebounders, and full-screen exit
 
 ## Product now
 
 Before the Bounce is a working React/FastAPI decision-support application. A user selects one of the public games and a missed shot, compares actual and recommended movement on two aligned court stages, runs rebound simulations, or redesigns the release by dragging players.
 
-Real play keeps actual movement on the left and recommended positioning on the right. Each court has its own `Still / Playback` selector, but both views always share one Play/Pause control, restart, speed, shot clock, and hidden timeline. Switching a running Still view to Playback therefore reveals the same instant as the other court. The build-up begins on the full court; at release both views focus on the correct attacking half. Rebound/Get-back players are then shown in roster order with a 2.1-second model-time step. The same player is spotlighted simultaneously on both courts while every other player and defender fades into the base interface colour. One shared phase rail identifies Build-up, Landing heatmap, Player routes, and Shot & rebound; the active-player label remains below the court. Player name labels are constrained to the visible half court after zoom. Recommended Still routes use small, unnumbered endpoints. The final frame identifies the recorded rebounder on both courts as a shared outcome reference, not a counterfactual winner. Full screen enlarges both courts to use the available height, and the same button enters and exits that mode.
+Real play keeps actual movement on the left and recommended positioning on the right. Each court has its own `Still / Playback` selector, but both views always share one Play/Pause control, restart, speed, shot clock, and hidden timeline. Switching a running Still view to Playback therefore reveals the same instant as the other court. The build-up begins on the full court; at release both views focus on the correct attacking half. Rebound/Get-back players are then shown in roster order with a 2.1-second model-time step. The same player is spotlighted simultaneously on both courts while every other player and defender fades into the base interface colour. One shared phase rail identifies Build-up, Landing heatmap, Player routes, and Shot & rebound; the active-player label remains below the court. Player name labels are constrained to the visible half court after zoom. Recommended Still routes use small, unnumbered endpoints. The final frame contrasts the recorded rebounder on the left with the deterministic projected winner at the same landing point on the right. In full screen, the full-court build-up retains its normal scale and only the focused half courts receive a moderate enlargement; the same button enters and exits that mode.
 
 Play Designer supports three coordinated coaching profiles and manual role overrides. Every attacker and defender can be moved. Primary defenders follow moved attackers unless moved explicitly; the shooter's closeout uses separate rim-aware geometry. The redesigned coordinates rebuild the landing surface, assignments, offensive-rebound probability, and expected possession value.
 
@@ -15,7 +15,7 @@ Play Designer supports three coordinated coaching profiles and manual role overr
 
 - React/FastAPI is the only interface; Streamlit has been removed.
 - Observed tracking is immutable and visually separate from recommendations.
-- Actual and recommended Real play views share the recorded miss; no counterfactual winner is claimed.
+- Actual and recommended Real play views share the recorded miss. The left names the observed rebounder; the right explicitly labels the deterministic model winner as projected.
 - Real play courts share one synchronized timeline even while one or both are displayed as Still; per-court controls change presentation, not playback state.
 - Real play changes from full court to the active half court at release and isolates one assigned mover at a time in both views; Hold players are not given an empty route step.
 - Recommendations use only release-time information and are associative counterfactuals.
@@ -50,6 +50,7 @@ No implementation is intentionally left half-finished. Simulations remains avail
 - Ten public games are insufficient for credible player-specific rebounding talent.
 - Expected second-chance value is observational, not causal.
 - Transition cover is a geometry heuristic; transition points conceded are not modelled.
+- The Recommended final winner is a deterministic player projection at the recorded landing; it does not display outcome uncertainty or team-rebound alternatives.
 - The ball path is a top-down explanatory animation rather than a fitted 3D trajectory.
 - Broadcast tracking measures player centres, not feet.
 
