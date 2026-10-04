@@ -1,11 +1,13 @@
 # Current project state
 
-Last updated: 2026-10-02
-Last verified product commit: `5a4048c`
+Last updated: 2026-10-04
+Last verified: frontend build and 8 presentation tests
 
 ## Product now
 
-Before the Bounce is a working React/FastAPI decision-support application. A user selects one of the public games and a missed shot, watches the observed tracking, compares it with modelled positioning, runs rebound simulations, or redesigns the release by dragging players.
+Before the Bounce is a working React/FastAPI decision-support application. A user selects one of the public games and a missed shot, compares actual and recommended movement on one full-court stage, runs rebound simulations, or redesigns the release by dragging players.
+
+Real play has two independent selectors: `Still / Playback` and `Actual / Recommended`. The actual playback reveals the release-time landing surface and observed routes before showing tracked movement. The recommended playback keeps the real shot, timing, and landing but animates modelled attacker assignments and projected defender reactions. Static views use the same stage and disable playback controls.
 
 Play Designer supports three coordinated coaching profiles and manual role overrides. Every attacker and defender can be moved. Primary defenders follow moved attackers unless moved explicitly; the shooter's closeout uses separate rim-aware geometry. The redesigned coordinates rebuild the landing surface, assignments, offensive-rebound probability, and expected possession value.
 
@@ -13,6 +15,7 @@ Play Designer supports three coordinated coaching profiles and manual role overr
 
 - React/FastAPI is the only interface; Streamlit has been removed.
 - Observed tracking is immutable and visually separate from recommendations.
+- Actual and recommended Real play views share the recorded miss; no counterfactual winner is claimed.
 - Recommendations use only release-time information and are associative counterfactuals.
 - Designer make, landing, and second-chance estimates exclude the selected game; the standard landing estimate excludes the selected shot itself.
 - The small public sample remains the sole evidence base, so the product exposes limited support rather than claiming player-level talent.
@@ -30,14 +33,15 @@ Play Designer supports three coordinated coaching profiles and manual role overr
 
 ## In progress
 
-No implementation is intentionally left half-finished. Project memory now separates current state, history, durable decisions, and reusable lessons from previous corrections.
+No implementation is intentionally left half-finished. Simulations remains available even though Real play now reuses its strongest explanatory ideas; removing or consolidating that tab is a future product decision.
 
 ## Next priorities
 
-1. Perform a final desktop and narrow-screen usability pass across all three modes.
-2. Tighten the competition story around the sporting decision, transparent methodology, and actionable coaching profiles.
-3. Review whether the assignment explanation can be made more visual without adding information density.
-4. Freeze a reproducible competition release and capture final screenshots or a short demonstration.
+1. Perform a narrow-screen usability pass on the new Real play selectors and playback controls.
+2. Decide whether Simulations still adds enough distinct value to remain a separate tab.
+3. Tighten the competition story around the sporting decision, transparent methodology, and actionable coaching profiles.
+4. Review whether the assignment explanation can be made more visual without adding information density.
+5. Freeze a reproducible competition release and capture final screenshots or a short demonstration.
 
 ## Known limitations
 

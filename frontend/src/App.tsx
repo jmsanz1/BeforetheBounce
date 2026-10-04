@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadAnalysis, loadCatalog, loadDesigner, loadValidation } from "./api";
-import CourtOverview from "./CourtOverview";
 import PlayDesigner from "./PlayDesigner";
 import ReboundCanvas from "./ReboundCanvas";
 import type { AnalysisPayload, ShotCatalogItem, AttackerAction, Point, StrategyProfile, ValidationReport } from "./types";
@@ -23,6 +22,8 @@ export default function App() {
   const [gameId, setGameId] = useState<number | null>(null);
   const [shotId, setShotId] = useState("");
   const [activeView, setActiveView] = useState<"real" | "simulations" | "designer">("real");
+  const [realPresentation, setRealPresentation] = useState<"still" | "playback">("playback");
+  const [realMovement, setRealMovement] = useState<"actual" | "recommended">("actual");
   const [designerProfile, setDesignerProfile] = useState<StrategyProfile>("balanced");
   const [manual, setManual] = useState<{ shotId: string; roles: Record<number, AttackerAction> } | null>(null);
   const roles = manual?.shotId === shotId ? manual.roles : undefined;
@@ -140,10 +141,15 @@ export default function App() {
           <>
             <div className="analysis-layout">
               <section className={`analysis-content panel ${activeView === "designer" ? "is-designer" : ""} ${activeView === "real" ? "is-real" : ""}`}>
-                {activeView === "real" ? <div className="comparison-grid" role="tabpanel" aria-label="Real play and recommended positioning">
-                  <header className="real-comparison-heading"><h2>Real play</h2><h2>Recommended positioning</h2></header>
-                  <ReboundCanvas key="actual" data={observed ?? analysis} mode="actual" />
-                  <CourtOverview data={analysis} kind="recommended" pending={refreshing} />
+                {activeView === "real" ? <div className="real-play-workspace" role="tabpanel" aria-label="Real play and recommended positioning">
+                  <header className="real-play-heading">
+                    <h2>Real play <span>—</span> Recommended positioning</h2>
+                    <div className="real-play-options">
+                      <div className="real-play-toggle" role="group" aria-label="Presentation"><button type="button" className={realPresentation === "still" ? "active" : ""} aria-pressed={realPresentation === "still"} onClick={() => setRealPresentation("still")}>Still</button><button type="button" className={realPresentation === "playback" ? "active" : ""} aria-pressed={realPresentation === "playback"} onClick={() => setRealPresentation("playback")}>Playback</button></div>
+                      <div className="real-play-toggle" role="group" aria-label="Movement"><button type="button" className={realMovement === "actual" ? "active" : ""} aria-pressed={realMovement === "actual"} onClick={() => setRealMovement("actual")}>Actual</button><button type="button" className={realMovement === "recommended" ? "active" : ""} aria-pressed={realMovement === "recommended"} onClick={() => setRealMovement("recommended")}>Recommended</button></div>
+                    </div>
+                  </header>
+                  <ReboundCanvas key={`real-${realPresentation}-${realMovement}`} data={realMovement === "actual" ? observed ?? analysis : analysis} mode="actual" presentation={realPresentation} movement={realMovement} />
                 </div> : activeView === "simulations" ? <div className={`simulation-view ${refreshing ? "is-refreshing" : ""}`} role="tabpanel" aria-label="Simulations">
                   <ReboundCanvas key="simulation" data={analysis} mode="simulation" compact />
                   {refreshing && <div className="simulation-update-overlay" role="status">Updating the simulated strategy…</div>}

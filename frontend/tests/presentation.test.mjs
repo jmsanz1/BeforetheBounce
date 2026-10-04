@@ -32,7 +32,7 @@ test('do not adjust ordinary two-pointers or threes already clear of the line', 
   assert.deepEqual(shooterOffset({ shot: { region: 'middle three' }, shotStart: [-5, 0] }), [0, 0]);
 });
 import { observedRoute } from '../src/observed.ts';
-import { playbackTimeline, PRE_MS } from '../src/timeline.ts';
+import { playbackTimeline, realPlayTimeline, PRE_MS } from '../src/timeline.ts';
 
 test('real playback has no recommendation hold and follows the observed duration', () => {
   for (let count=1; count<=4; count++) {
@@ -41,6 +41,14 @@ test('real playback has no recommendation hold and follows the observed duration
     assert.equal(t.total, PRE_MS+2600);
     assert.ok(playbackTimeline(count, 'simulation', 2.6).ready > PRE_MS);
   }
+});
+
+test('guided real play explains the release model before preserving the observed rebound duration', () => {
+  const t = realPlayTimeline(5, 2.6);
+  assert.equal(t.heat, PRE_MS);
+  assert.ok(t.routes > t.fade);
+  assert.ok(t.ready > t.routes);
+  assert.equal(t.total - t.ready, 2600);
 });
 
 test('actual arrows interpolate the release and rebound boundaries without future frames', () => {

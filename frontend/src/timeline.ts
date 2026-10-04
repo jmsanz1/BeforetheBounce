@@ -26,5 +26,24 @@ export function playbackTimeline(count: number, mode: "actual" | "simulation", r
   return result;
 }
 
+// The real-play workspace explains the release-time model first, then plays
+// observed or counterfactual movement against the same recorded miss.
+export function realPlayTimeline(count: number, reboundTime: number) {
+  const heat = PRE_MS;
+  const fade = heat + 1200;
+  const routes = fade + 500;
+  const ready = routes + Math.max(1, count) * 420 + 450;
+  return {
+    heat,
+    fade,
+    routes,
+    move: ready,
+    reset: ready,
+    settle: ready,
+    ready,
+    total: ready + Math.max(16, reboundTime * 1000),
+  };
+}
+
 // The displayed 1× pace is the former 0.75× speed.
 export const PLAYBACK_BASE_RATE = 0.75;

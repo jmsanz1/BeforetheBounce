@@ -13,6 +13,7 @@ This file records durable choices that future work should not silently reverse. 
 | 2026-09-29 | Postpone player-specific rebounding talent. | Ten games with mostly different teams cannot separate talent from role and opportunity credibly. |
 | 2026-09-29 | Remove evidence strength from the main interaction. | It increased information density without improving the coaching decision; validation remains available elsewhere. |
 | 2026-09-29 | Use 0.75 m cells for free designer coordinates. | The sample supports local zones, not probability at an exact continuous point. |
+| 2026-10-04 | Compare actual and recommended movement against the same recorded miss. | Holding shot timing, ball track, and landing fixed makes the visual contrast interpretable without inventing a counterfactual rebound winner. |
 
 ## How to change a decision
 

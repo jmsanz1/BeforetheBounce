@@ -53,6 +53,12 @@ The second-chance term uses observed points after an offensive rebound. It commu
 
 Every simulation samples, or accepts a chosen, landing point from the modelled surface and then samples a rebound outcome. It uses the currently edited release coordinates and roles. The top-down ball path is explanatory and is constrained not to cross the physical backboard segment; it is not a fitted 3D trajectory.
 
+## Real-play comparison
+
+The Real play workspace uses one full-court stage with two independent choices: `Still` or `Playback`, and `Actual` or `Recommended`. Actual views use post-release tracking only as observed evidence. Recommended views keep the recorded shot timing, ball track, and rebound landing fixed while replacing attacker movement with release-time assignments and defender movement with the modelled matchup projection.
+
+The comparison therefore asks how the recommended positioning would interact with the same recorded miss. It does not sample a new outcome, declare a counterfactual winner, or treat projected defender movement as observed. The landing heatmap remains a release-time estimate in both playbacks.
+
 ## Validation
 
 Leave-one-game-out evaluation holds out each complete game, fits on the remainder, and compares against uniform choice and training-fold prevalence baselines. The checked-in report covers 655 shots and 10 games.
