@@ -277,7 +277,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       ctx.beginPath(); if (square) ctx.roundRect(x - markerRadius, y - markerRadius, markerRadius * 2, markerRadius * 2, 4); else ctx.arc(x, y, markerRadius, 0, 2 * Math.PI);
       ctx.fillStyle = colour; ctx.fill(); ctx.strokeStyle = "#eef1f4"; ctx.lineWidth = 1.4; ctx.stroke();
       ctx.shadowBlur = 0;
-      const label = surname(name); const labelSize = routeHighlight ? recommended && paired ? 26 : 24 : recommended && paired && !square ? 22 : 20; const labelHeight = routeHighlight ? 34 : 28;
+      const label = surname(name); const labelSize = paired ? routeHighlight ? 28 : 24 : routeHighlight ? 24 : 20; const labelHeight = paired ? routeHighlight ? 38 : 32 : routeHighlight ? 34 : 28;
       ctx.font = `650 ${labelSize}px Inter, sans-serif`; const width = Math.max(42, ctx.measureText(label).width + 12);
       const labelGap = 15;
       const labelMinX = currentZoomProgress > 0.75 && fullCourt && !attackLeft ? midCourtX + 12 : courtLeft + 8;
@@ -392,9 +392,9 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         const routeIndex = routeIndexAt(elapsed);
         if (!still && routeIndex >= 0) {
           const item = data.attackers[routeIndex];
-          const pillWidth = recommended ? 250 : 230;
+          const pillWidth = 270;
           rounded(halfCourtCentreX - pillWidth / 2, 543, pillWidth, 46, 9, "rgba(7,9,13,.96)", item.colour);
-          text(`${routeIndex + 1}  ${surname(item.name).toUpperCase()}`, halfCourtCentreX, 573, recommended ? 19 : 18, "#fff", 800, "center");
+          text(surname(item.name), halfCourtCentreX, 573, 25, "#fff", 700, "center");
         }
         if (still) return;
         ctx.fillStyle = "#29313d"; ctx.fillRect(chromeLeft, 623, chromeRight - chromeLeft, 3);
@@ -581,9 +581,13 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         if (winnerDefender >= 0) { const item = data.defenders[winnerDefender]; player(defence[winnerDefender], item.name, "#3985d1", true, 1, true); }
       }
       if (winnerVisible) {
-        const bannerWidth = recommended ? 430 : 360; const bannerX = halfCourtCentreX - bannerWidth / 2;
-        rounded(bannerX, 535, bannerWidth, 58, 10, "rgba(5,7,10,.92)", "#ff7847");
-        text(`${recommended ? "PROJECTED REBOUND" : "REBOUND"} · ${(recommended ? simulation.winner.name : data.shot.actualRebounder).toUpperCase()}`, halfCourtCentreX, 572, recommended ? 18 : 20, "#fff", 800, "center");
+        const bannerWidth = 400; const bannerX = halfCourtCentreX - bannerWidth / 2;
+        rounded(bannerX, 531, bannerWidth, 72, 10, "rgba(5,7,10,.92)", "#ff7847");
+        text(recommended ? "Projected rebound" : "Observed rebound", halfCourtCentreX, 554, 20, "#ffac89", 600, "center");
+        const winnerName = recommended ? simulation.winner.name : data.shot.actualRebounder;
+        ctx.font = "700 27px Inter, ui-sans-serif, system-ui, sans-serif";
+        const winnerSize = Math.min(27, 27 * (bannerWidth - 32) / Math.max(1, ctx.measureText(winnerName).width));
+        text(winnerName, halfCourtCentreX, 585, winnerSize, "#fff", 700, "center");
       }
       if (mode === "actual" && shotClockRef.current) shotClockRef.current.textContent = clock;
       if (mode === "actual") {

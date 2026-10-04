@@ -1,7 +1,7 @@
 # Current project state
 
 Last updated: 2026-10-04
-Last verified: frontend build, 8 presentation tests, and browser QA of full-court framing, reduced half-court enlargement, route spotlight, distinct observed/projected rebounders, and full-screen exit
+Last verified: frontend build, 8 presentation tests, and browser QA of comparison typography, role controls, route labels, outcome banners, and full-screen entry/exit at the desktop viewport
 
 ## Product now
 
@@ -12,6 +12,8 @@ Real play keeps actual movement on the left and recommended positioning on the r
 Play Designer supports three coordinated coaching profiles and manual role overrides. Every attacker and defender can be moved. Primary defenders follow moved attackers unless moved explicitly; the shooter's closeout uses separate rim-aware geometry. The redesigned coordinates rebuild the landing surface, assignments, offensive-rebound probability, and expected possession value.
 
 ## Stable product decisions
+
+- Comparison typography uses matching player-name sizes on both courts, readable 10–11 px desktop controls and phases, and larger full-screen controls. Outcome banners separate observed/projected context from the player's name. Court dimensions and release zoom are independent of these type sizes.
 
 - React/FastAPI is the only interface; Streamlit has been removed.
 - Observed tracking is immutable and visually separate from recommendations.

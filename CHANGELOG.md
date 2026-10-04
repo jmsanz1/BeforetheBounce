@@ -10,6 +10,8 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 ### Changed
 
+- Balanced Real play typography across headings, media selectors, playback controls, phases, and the shared player-role sidebar. Both courts use matching player-label sizes and two-line outcome banners, with larger controls in full screen and unchanged court dimensions.
+
 - Rebuilt Real play as two aligned full-court stages for actual and recommended movement. Each side independently supports `Still / Playback`, while one shared hidden timeline keeps both views at the same instant even when a Still view is changed to Playback mid-run. The recommendation holds the recorded miss fixed while projecting attacker assignments and defensive reactions.
 - Added a synchronized release zoom to the active half court, 2.1-second route steps for Rebound/Get-back players, a base-colour spotlight that dims every non-moving player, half-court-safe name labels, one shared four-phase rail, restrained unnumbered Still targets, and larger recommended movement cues. The final frame now contrasts the observed rebounder with the deterministic projected winner at the same landing point. Full screen preserves the original full-court scale, moderately enlarges only the focused half courts, and its button also exits that mode.
 - Real play renders the full court with uniform FIBA proportions and preserves each possession's original attacking direction in every view.

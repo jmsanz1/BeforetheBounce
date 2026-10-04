@@ -413,7 +413,7 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 .real-play-pair-heading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:50px;border-bottom:1px solid var(--line);background:#11161d}
 .real-play-court-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:0 9px 0 12px}.real-play-court-heading+ .real-play-court-heading{border-left:1px solid var(--line)}
 .real-play-court-heading h2{min-width:0;margin:0;overflow:visible;color:#f0f2f5;font:700 15px/1.25 Manrope;letter-spacing:-.025em;white-space:nowrap}
-.real-play-court-heading .real-play-toggle{height:28px;flex:none}.real-play-court-heading .real-play-toggle button{min-width:48px;padding-inline:6px;font-size:7.5px}
+.real-play-court-heading .real-play-toggle{height:30px;flex:none}.real-play-court-heading .real-play-toggle button{min-width:48px;padding-inline:8px;font-size:11px;font-weight:650}
 .real-play-pair{grid-row:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:100%;min-height:0}
 .real-play-pair>.paired-panel{display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:0;margin:0;border:0;border-radius:0;background:#090b0f;box-shadow:none;overflow:hidden}.real-play-pair>.paired-panel+ .paired-panel{border-left:1px solid var(--line)}
 .real-play-pair>.paired-panel>.section-heading{display:none}
@@ -436,3 +436,38 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 @media(max-width:1050px) and (min-width:901px){.real-play-court-heading h2{font-size:12px}.real-play-court-heading .real-play-toggle button{min-width:40px;padding-inline:4px}.real-play-pair>.paired-panel .shot-clock-readout{display:none}.comparison-phases span{font-size:6px}}
 @media(max-width:700px){.analysis-content.is-real .real-play-workspace{grid-template-rows:50px minmax(0,1fr) 50px}.real-play-court-heading{padding-inline:7px}.real-play-court-heading h2{font-size:11px}.real-play-court-heading .real-play-toggle button{min-width:40px;padding-inline:3px}.comparison-phases span{font-size:6px}.real-play-shared-controls .speed-control{margin-left:auto;font-size:0}}
 @media(max-width:560px){.analysis-content.is-real .real-play-workspace{grid-template-rows:auto auto 50px}.real-play-pair-heading{grid-template-columns:1fr;height:auto}.real-play-court-heading{height:46px}.real-play-court-heading+ .real-play-court-heading{border-top:1px solid var(--line);border-left:0}.real-play-pair{grid-template-columns:1fr;height:auto}.real-play-pair>.paired-panel{min-height:360px}.real-play-pair>.paired-panel+ .paired-panel{border-top:1px solid var(--line);border-left:0}.real-play-shared-controls .shot-clock-readout{display:none}.real-play-shared-controls .comparison-fullscreen{display:none}}
+
+/* Balanced comparison typography; media dimensions remain independent. */
+.analysis-layout>.role-strategy .view-switch button{font-size:11px;font-weight:650}
+.analysis-layout>.role-strategy .role-strategy-copy h2{font-size:16px;line-height:1.4}
+.analysis-layout>.role-strategy .role-player-name{font-size:12px}
+.analysis-layout>.role-strategy .role-player-identity>small{font-size:9px;line-height:1.3;color:#9aa5b2}
+.analysis-layout>.role-strategy .role-picker button{font-size:10px;font-weight:600;height:25px}
+.analysis-layout>.role-strategy .role-roster{overflow-y:auto}
+.real-play-workspace{container-type:inline-size}
+.real-play-court-heading h2{font-size:15px;line-height:1.4;white-space:normal}
+.real-play-shared-controls{gap:6px}
+.real-play-shared-controls .primary-button{min-width:114px;padding-inline:9px;font-size:11px;font-weight:700;letter-spacing:0;text-transform:none}
+.real-play-shared-controls .restart-button{padding-inline:8px;font-size:11px}
+.real-play-shared-controls .shot-clock-readout{padding-inline:7px;font-size:10px;font-variant-numeric:tabular-nums}
+.real-play-shared-controls .speed-control{gap:5px;font-size:10px;font-weight:600;text-transform:none}
+.real-play-shared-controls .speed-control select{font-size:11px}
+.comparison-phases span{font-size:10px;font-weight:600;line-height:1.25;white-space:normal;text-align:center;height:26px;padding:0 4px;color:#a0aab6}
+.comparison-phases{height:32px}
+.real-play-workspace:fullscreen .real-play-court-heading h2{font-size:19px}
+.real-play-workspace:fullscreen .real-play-toggle button{font-size:13px;min-width:65px}
+.real-play-workspace:fullscreen .comparison-phases span{font-size:12px}
+.real-play-workspace:fullscreen .primary-button,.real-play-workspace:fullscreen .restart-button{font-size:13px}
+.real-play-workspace:fullscreen .shot-clock-readout,.real-play-workspace:fullscreen .speed-control,.real-play-workspace:fullscreen .speed-control select{font-size:12px}
+@container(max-width:740px){
+ .real-play-court-heading h2{font-size:13px}
+ .real-play-court-heading .real-play-toggle button{font-size:10px;padding-inline:5px;min-width:40px}
+ .real-play-shared-controls .shot-clock-readout{display:none}
+ .real-play-shared-controls .speed-control{font-size:0}
+}
+@container(max-width:530px){
+ .real-play-shared-controls{flex-wrap:wrap;min-height:88px}
+ .comparison-phases{order:-1;flex-basis:100%}
+}
+@media(max-width:700px){.analysis-content.is-real .real-play-workspace{grid-template-rows:50px minmax(0,1fr) auto}}
+@media(max-width:560px){.analysis-content.is-real .real-play-workspace{grid-template-rows:auto auto auto}}
