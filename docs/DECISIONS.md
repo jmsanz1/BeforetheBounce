@@ -15,6 +15,7 @@ This file records durable choices that future work should not silently reverse. 
 | 2026-09-29 | Use 0.75 m cells for free designer coordinates. | The sample supports local zones, not probability at an exact continuous point. |
 | 2026-10-04 | Compare actual and recommended movement against the same recorded miss. | Holding shot timing, ball track, and landing fixed makes the visual contrast interpretable without inventing a counterfactual rebound winner. |
 | 2026-10-04 | Use one synchronized playback control for the two Real play courts. | A shared timeline lets coaches compare what each player did with the recommendation at the same instant; per-court controls only choose still or playback. |
+| 2026-10-04 | Focus both Real play views on the active half court at release. | The full court provides build-up context, while the synchronized half-court view makes each observed and recommended route readable without changing its coordinates. |
 
 ## How to change a decision
 

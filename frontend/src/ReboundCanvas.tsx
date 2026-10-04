@@ -100,6 +100,9 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const py = (y: number) => 325 - y * scaleY;
     const observedOrientation = data.orientation || 1;
     const present = (point: Point): Point => fullCourt ? [observedOrientation * point[0], observedOrientation * point[1]] : point;
+    const midCourtX = px(0);
+    const attackLeft = observedOrientation * HOOP_X < 0;
+    const halfCourtCentreX = attackLeft ? (courtLeft + midCourtX) / 2 : (midCourtX + courtRight) / 2;
     let viewWidth = W;
     let viewOffsetX = 0;
     let latest: { scenario: Scenario; elapsed: number } | null = null;
@@ -225,40 +228,49 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       ? `Shot clock ${Math.max(0, data.shot.shotClock - relativeTime).toFixed(1)} s`
       : "";
 
-    const arrow = (start: Point, end: Point, colour: string, alpha = 1, dashed = true) => {
+    const arrow = (start: Point, end: Point, colour: string, alpha = 1, dashed = true, emphasis = false) => {
       const shownStart = present(start); const shownEnd = present(end);
       const x1 = px(shownStart[0]); const y1 = py(shownStart[1]); const x2 = px(shownEnd[0]); const y2 = py(shownEnd[1]);
       const angle = Math.atan2(y2 - y1, x2 - x1);
-      ctx.globalAlpha = alpha; ctx.strokeStyle = colour; ctx.fillStyle = colour; ctx.lineWidth = dashed ? 3 : 2.2; ctx.setLineDash(dashed ? [9, 6] : [5, 5]);
+      ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = colour; ctx.fillStyle = colour; ctx.lineWidth = emphasis ? 7 : dashed ? 3.5 : 2.2; ctx.setLineDash(dashed ? [9, 6] : [5, 5]);
+      if (emphasis) { ctx.shadowColor = colour; ctx.shadowBlur = 16; }
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
-      ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - 12 * Math.cos(angle - 0.48), y2 - 12 * Math.sin(angle - 0.48)); ctx.lineTo(x2 - 12 * Math.cos(angle + 0.48), y2 - 12 * Math.sin(angle + 0.48)); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+      const arrowSize = emphasis ? 17 : 12;
+      ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - arrowSize * Math.cos(angle - 0.48), y2 - arrowSize * Math.sin(angle - 0.48)); ctx.lineTo(x2 - arrowSize * Math.cos(angle + 0.48), y2 - arrowSize * Math.sin(angle + 0.48)); ctx.closePath(); ctx.fill(); ctx.restore();
     };
     type LabelBox = { x: number; y: number; w: number; h: number };
     let labelBoxes: LabelBox[] = [];
     let markerBoxes: LabelBox[] = [];
     const overlap = (a: LabelBox, b: LabelBox) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-    const player = (position: Point, name: string, colour: string, square = false, alpha = 1, highlightLabel = false) => {
+    const player = (position: Point, name: string, colour: string, square = false, alpha = 1, highlightLabel = false, routeHighlight = false) => {
       const releasePosition = present(position);
       const shown = present(displayPosition(data, name, position));
-      const x = px(shown[0]); const y = py(shown[1]); ctx.globalAlpha = alpha;
+      const x = px(shown[0]); const y = py(shown[1]); ctx.save(); ctx.globalAlpha = alpha;
       if (distance(shown, releasePosition) > 0.01) {
         ctx.strokeStyle = "#a4aebc"; ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
         ctx.beginPath(); ctx.moveTo(px(releasePosition[0]), py(releasePosition[1])); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); ctx.arc(px(releasePosition[0]), py(releasePosition[1]), 2, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
       }
-      ctx.beginPath(); if (square) ctx.roundRect(x - 9, y - 9, 18, 18, 4); else ctx.arc(x, y, 8, 0, 2 * Math.PI);
+      const markerRadius = routeHighlight ? recommended && paired ? 15 : 13 : recommended && paired && !square ? 10 : 8;
+      if (routeHighlight) {
+        ctx.beginPath(); ctx.arc(x, y, 21, 0, 2 * Math.PI); ctx.fillStyle = `${colour}28`; ctx.fill();
+        ctx.shadowColor = colour; ctx.shadowBlur = 18;
+      }
+      ctx.beginPath(); if (square) ctx.roundRect(x - markerRadius, y - markerRadius, markerRadius * 2, markerRadius * 2, 4); else ctx.arc(x, y, markerRadius, 0, 2 * Math.PI);
       ctx.fillStyle = colour; ctx.fill(); ctx.strokeStyle = "#eef1f4"; ctx.lineWidth = 1.4; ctx.stroke();
-      const label = surname(name); const labelSize = 20; const labelHeight = 28;
+      ctx.shadowBlur = 0;
+      const label = surname(name); const labelSize = routeHighlight ? recommended && paired ? 26 : 24 : recommended && paired && !square ? 22 : 20; const labelHeight = routeHighlight ? 34 : 28;
       ctx.font = `650 ${labelSize}px Inter, sans-serif`; const width = Math.max(42, ctx.measureText(label).width + 12);
       const labelGap = 15;
       const candidates = [[x - width / 2, y - 40], [x - width / 2, y + labelGap], [x + labelGap, y - labelHeight / 2], [x - width - labelGap, y - labelHeight / 2], [x - width / 2, y - 62], [x - width / 2, y + 40]].map(([lx, ly]) => ({ x: Math.max(courtLeft + 8, Math.min(courtRight - width - 8, lx)), y: Math.max(40, Math.min(585 - labelHeight, ly)), w: width, h: labelHeight }));
       const score = (box: LabelBox) => [...labelBoxes, ...markerBoxes].reduce((sum, other) => sum + overlap(box, other), 0);
       const box = candidates.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best);
       labelBoxes.push({x:box.x - 2, y:box.y - 2, w:box.w + 4, h:box.h + 4});
-      ctx.strokeStyle = highlightLabel ? "#ff7847" : "#657283"; ctx.lineWidth = highlightLabel ? 1.8 : 0.8;
+      const labelAccent = routeHighlight ? colour : highlightLabel ? "#ff7847" : "#657283";
+      ctx.strokeStyle = labelAccent; ctx.lineWidth = highlightLabel || routeHighlight ? 2.2 : 0.8;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(box.x + box.w / 2, box.y + box.h / 2); ctx.stroke();
-      rounded(box.x, box.y, width, labelHeight, 5, "rgba(7,9,13,.94)", highlightLabel ? "#ff7847" : "#343b46");
-      text(label, box.x + width / 2, box.y + labelHeight * 0.73, labelSize, "#e9edf1", 650, "center"); ctx.globalAlpha = 1;
+      rounded(box.x, box.y, width, labelHeight, 5, "rgba(7,9,13,.96)", highlightLabel || routeHighlight ? labelAccent : "#343b46");
+      text(label, box.x + width / 2, box.y + labelHeight * 0.73, labelSize, "#e9edf1", routeHighlight ? 800 : 650, "center"); ctx.restore();
     };
     const drawHeat = (alpha: number) => {
       ctx.globalAlpha = alpha; ctx.drawImage(heatmap, 0, 0); ctx.globalAlpha = 1;
@@ -276,35 +288,46 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         ctx.globalAlpha = 1;
       });
     };
+    const routeIndexAt = (elapsed: number) => elapsed < times.routes || elapsed >= times.ready
+      ? -1
+      : Math.min(data.attackers.length - 1, Math.floor((elapsed - times.routes) / REAL_ROUTE_STEP_MS));
     const pairedRecommendedRoutes = (elapsed: number, opacity = 1, revealAll = false) => {
       data.attackers.forEach((item, index) => {
         if (!item.active && item.action !== "retreat") return;
-        const reveal = revealAll ? 1 : smooth((elapsed - times.routes - index * REAL_ROUTE_STEP_MS) / 520);
+        const focused = !revealAll && index === routeIndexAt(elapsed);
+        const reveal = revealAll ? 1 : smooth((elapsed - times.routes - index * REAL_ROUTE_STEP_MS) / 820);
         if (reveal <= 0) return;
-        arrow(item.start, mix(item.start, item.end, reveal), item.colour, opacity * reveal);
+        const routeOpacity = focused || revealAll ? opacity : opacity * 0.56;
+        arrow(item.start, mix(item.start, item.end, reveal), item.colour, routeOpacity * reveal, true, focused);
         if (!item.active) return;
-        ctx.globalAlpha = opacity * reveal;
+        ctx.save(); ctx.globalAlpha = routeOpacity * reveal;
         const target = present(item.end);
-        ctx.beginPath(); ctx.arc(px(target[0]), py(target[1]), 23, 0, Math.PI * 2);
-        ctx.fillStyle = `${item.colour}35`; ctx.fill(); ctx.strokeStyle = item.colour; ctx.lineWidth = 2; ctx.stroke();
-        text(String(index + 1), px(target[0]), py(target[1]) + 5, 14, "#fff", 800, "center");
-        ctx.globalAlpha = 1;
+        const targetRadius = focused ? 36 : 29;
+        if (focused) { ctx.shadowColor = item.colour; ctx.shadowBlur = 18; }
+        ctx.beginPath(); ctx.arc(px(target[0]), py(target[1]), targetRadius, 0, Math.PI * 2);
+        ctx.fillStyle = `${item.colour}40`; ctx.fill(); ctx.strokeStyle = item.colour; ctx.lineWidth = focused ? 4 : 2.5; ctx.stroke();
+        ctx.shadowBlur = 0;
+        text(String(index + 1), px(target[0]), py(target[1]) + 6, focused ? 18 : 16, "#fff", 800, "center");
+        ctx.restore();
       });
     };
     const observedRoutes = data.attackers.map((item) => observedRoute(item.track, data.actualReboundTime));
     const drawObservedRoutes = (elapsed: number, opacity = 1, revealAll = false) => {
       observedRoutes.forEach((route, index) => {
         if (route.length < 2) return;
-        const reveal = revealAll ? 1 : smooth((elapsed - times.routes - index * REAL_ROUTE_STEP_MS) / 520);
+        const focused = !revealAll && index === routeIndexAt(elapsed);
+        const reveal = revealAll ? 1 : smooth((elapsed - times.routes - index * REAL_ROUTE_STEP_MS) / 820);
         if (reveal <= 0) return;
         const shown = route.slice(0, Math.max(2, Math.ceil(route.length * reveal))).map(present);
-        ctx.globalAlpha = opacity * reveal;
-        ctx.strokeStyle = data.attackers[index].colour; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.lineCap = "round";
+        ctx.save(); ctx.globalAlpha = (focused || revealAll ? opacity : opacity * 0.56) * reveal;
+        ctx.strokeStyle = data.attackers[index].colour; ctx.lineWidth = focused ? 7 : 3.5; ctx.lineJoin = "round"; ctx.lineCap = "round";
+        if (focused) { ctx.shadowColor = data.attackers[index].colour; ctx.shadowBlur = 16; }
         ctx.beginPath(); shown.forEach((point, pointIndex) => pointIndex ? ctx.lineTo(px(point[0]), py(point[1])) : ctx.moveTo(px(point[0]), py(point[1]))); ctx.stroke();
-        ctx.globalAlpha = 1;
+        ctx.restore();
       });
     };
     const projectedDefenceRoutes = (opacity = 0.7) => data.defenders.forEach((item) => arrow(item.start, item.end, "#65aef2", opacity, false));
+    const releaseZoomAt = (elapsed: number) => still ? 1 : smooth((elapsed - (PRE_MS - 450)) / 900);
     const simulatedBall = (point: Point, progress: number): Point => {
       if (progress <= 0.58) {
         const t = progress / 0.58; const start = data.shotStart; const control: Point = [(start[0] + HOOP_X) / 2, start[1] / 2];
@@ -320,16 +343,28 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     };
     const chrome = (elapsed: number, label: string) => {
       if (mode === "actual") {
+        const zoomProgress = releaseZoomAt(elapsed);
+        const halfLeft = attackLeft ? courtLeft : midCourtX + 10;
+        const halfRight = attackLeft ? midCourtX - 10 : courtRight;
+        const chromeLeft = courtLeft + (halfLeft - courtLeft) * zoomProgress;
+        const chromeRight = courtRight + (halfRight - courtRight) * zoomProgress;
         const phaseLabel = still
           ? `${recommended ? "MODELLED COUNTERFACTUAL" : "OBSERVED MOVEMENT"} · STILL`
           : elapsed < PRE_MS ? "OBSERVED BUILD-UP"
             : elapsed < times.fade ? "LANDING HEATMAP · RELEASE-TIME MODEL"
               : elapsed < times.ready ? `${recommended ? "RECOMMENDED" : "OBSERVED"} PLAYER ROUTES`
                 : recommended ? "RECOMMENDED MOVEMENT · PROJECTED DEFENCE" : "OBSERVED MOVEMENT";
-        text(phaseLabel, courtLeft, 31, 13, recommended ? "#ffc879" : "#79bdff", 800);
+        text(phaseLabel, chromeLeft, 31, 13, recommended ? "#ffc879" : "#79bdff", 800);
+        const routeIndex = routeIndexAt(elapsed);
+        if (!still && routeIndex >= 0) {
+          const item = data.attackers[routeIndex];
+          const pillWidth = recommended ? 250 : 230;
+          rounded(halfCourtCentreX - pillWidth / 2, 48, pillWidth, 40, 9, "rgba(7,9,13,.94)", item.colour);
+          text(`${routeIndex + 1}  ${surname(item.name).toUpperCase()}`, halfCourtCentreX, 74, recommended ? 18 : 17, "#fff", 800, "center");
+        }
         if (still) return;
-        ctx.fillStyle = "#29313d"; ctx.fillRect(courtLeft, 623, courtRight - courtLeft, 3);
-        ctx.fillStyle = "#7ebeff"; ctx.fillRect(courtLeft, 623, (courtRight - courtLeft) * elapsed / times.total, 3);
+        ctx.fillStyle = "#29313d"; ctx.fillRect(chromeLeft, 623, chromeRight - chromeLeft, 3);
+        ctx.fillStyle = recommended ? "#ffad71" : "#7ebeff"; ctx.fillRect(chromeLeft, 623, (chromeRight - chromeLeft) * elapsed / times.total, 3);
         return;
       }
       const tactical = elapsed >= times.heat && elapsed < times.ready;
@@ -360,7 +395,18 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     };
     const draw = (simulation: Scenario, elapsed: number) => {
       latest = { scenario: simulation, elapsed };
-      ctx.clearRect(0, 0, W, H); ctx.drawImage(staticCourt, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.save();
+      if (mode === "actual") {
+        const zoomProgress = releaseZoomAt(elapsed);
+        const zoom = 1 + 0.1 * zoomProgress;
+        const cameraCentreX = W / 2 + (halfCourtCentreX - W / 2) * zoomProgress;
+        ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-cameraCentreX, -H / 2);
+        const clipLeft = attackLeft ? 0 : midCourtX * zoomProgress;
+        const clipRight = attackLeft ? W - (W - midCourtX) * zoomProgress : W;
+        ctx.beginPath(); ctx.rect(clipLeft, 0, clipRight - clipLeft, H); ctx.clip();
+      }
+      ctx.drawImage(staticCourt, 0, 0);
       let phase: number; let raw: number; let attack: Point[]; let defence: Point[]; let ball: Point; let clock: string;
       if (still) {
         phase = 1; raw = 0;
@@ -462,7 +508,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       const winnerVisible = mode === "actual" && !recommended && !still && phase === 2 && raw > 0.9;
       const winnerAttacker = data.attackers.findIndex((item) => item.id === data.actualRebounderId);
       const winnerDefender = data.defenders.findIndex((item) => item.id === data.actualRebounderId);
-      data.attackers.forEach((item, index) => { if (!winnerVisible || index !== winnerAttacker) player(attack[index], item.name, (mode === "actual" ? recommended ? item.active || item.action === "retreat" : item.name !== data.shot.shooter : item.active) ? item.colour : "#737d88"); });
+      const routeFocusIndex = mode === "actual" && phase === 1 ? routeIndexAt(elapsed) : -1;
+      data.attackers.forEach((item, index) => { if (!winnerVisible || index !== winnerAttacker) player(attack[index], item.name, (mode === "actual" ? recommended ? item.active || item.action === "retreat" : item.name !== data.shot.shooter : item.active) ? item.colour : "#737d88", false, 1, false, index === routeFocusIndex); });
       data.defenders.forEach((item, index) => { if (!winnerVisible || index !== winnerDefender) player(defence[index], item.name, "#3985d1", true, phase === 1 ? 0.48 : 1); });
       const shownBall = present(ball);
       ctx.beginPath(); ctx.arc(px(shownBall[0]), py(shownBall[1]), 7, 0, 2 * Math.PI); ctx.fillStyle = "#ff8a45"; ctx.fill(); ctx.strokeStyle = "#3a1d0d"; ctx.stroke();
@@ -473,15 +520,14 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         if (winnerDefender >= 0) { const item = data.defenders[winnerDefender]; player(defence[winnerDefender], item.name, "#3985d1", true, 1, true); }
       }
       if (winnerVisible) {
-        const bannerWidth = 540; const bannerX = (courtLeft + courtRight - bannerWidth) / 2;
+        const bannerWidth = 360; const bannerX = halfCourtCentreX - bannerWidth / 2;
         rounded(bannerX, 535, bannerWidth, 58, 10, "rgba(5,7,10,.92)", "#ff7847");
-        ctx.save(); ctx.translate(bannerX + bannerWidth / 2 - 375, 0);
-        text(`REBOUND · ${data.shot.actualRebounder.toUpperCase()}`, 375, 572, 22, "#fff", 800, "center");
+        text(`REBOUND · ${data.shot.actualRebounder.toUpperCase()}`, halfCourtCentreX, 572, 20, "#fff", 800, "center");
       }
-      if (winnerVisible) ctx.restore();
       if (mode === "actual" && shotClockRef.current) shotClockRef.current.textContent = clock;
       if (mode === "actual") onClockChange?.(clock);
       chrome(elapsed, clock);
+      ctx.restore();
     };
     engineRef.current = { draw, scenario, ready: times.ready, total: times.total };
     const initial = scenario(); scenarioRef.current = initial; elapsedRef.current = 0;

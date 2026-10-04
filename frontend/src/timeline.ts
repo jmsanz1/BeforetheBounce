@@ -6,7 +6,9 @@ export const MOVE_MS = 1800;
 export const RETURN_MS = 1400;
 export const SETTLE_MS = 800;
 export const OUTCOME_MS = 3800;
-export const REAL_ROUTE_STEP_MS = 420;
+// Real-play comparisons deliberately pause on each attacker so coaches can
+// inspect the observed route and the recommendation side by side.
+export const REAL_ROUTE_STEP_MS = 950;
 export function timeline(count: number) {
   const heat = PRE_MS;
   const fade = heat + HEAT_MS;

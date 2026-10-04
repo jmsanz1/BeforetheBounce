@@ -28,6 +28,7 @@ export default function App() {
   const [comparisonRunning, setComparisonRunning] = useState(false);
   const [comparisonSpeed, setComparisonSpeed] = useState(1);
   const [comparisonShotClock, setComparisonShotClock] = useState("");
+  const realPlayRef = useRef<HTMLDivElement>(null);
   const [designerProfile, setDesignerProfile] = useState<StrategyProfile>("balanced");
   const [manual, setManual] = useState<{ shotId: string; roles: Record<number, AttackerAction> } | null>(null);
   const roles = manual?.shotId === shotId ? manual.roles : undefined;
@@ -155,7 +156,7 @@ export default function App() {
           <>
             <div className="analysis-layout">
               <section className={`analysis-content panel ${activeView === "designer" ? "is-designer" : ""} ${activeView === "real" ? "is-real" : ""}`}>
-                {activeView === "real" ? <div className="real-play-workspace" role="tabpanel" aria-label="Real play and recommended positioning">
+                {activeView === "real" ? <div className="real-play-workspace" ref={realPlayRef} role="tabpanel" aria-label="Real play and recommended positioning">
                   <header className="real-play-pair-heading">
                     <div className="real-play-court-heading"><h2>Real play</h2><div className="real-play-toggle" role="group" aria-label="Real play presentation"><button type="button" className={actualPresentation === "still" ? "active" : ""} aria-pressed={actualPresentation === "still"} onClick={() => changeComparisonPresentation("actual", "still")}>Still</button><button type="button" className={actualPresentation === "playback" ? "active" : ""} aria-pressed={actualPresentation === "playback"} onClick={() => changeComparisonPresentation("actual", "playback")}>Playback</button></div></div>
                     <div className="real-play-court-heading"><h2>Recommended positioning</h2><div className="real-play-toggle" role="group" aria-label="Recommended positioning presentation"><button type="button" className={recommendedPresentation === "still" ? "active" : ""} aria-pressed={recommendedPresentation === "still"} onClick={() => changeComparisonPresentation("recommended", "still")}>Still</button><button type="button" className={recommendedPresentation === "playback" ? "active" : ""} aria-pressed={recommendedPresentation === "playback"} onClick={() => changeComparisonPresentation("recommended", "playback")}>Playback</button></div></div>
@@ -170,6 +171,7 @@ export default function App() {
                     <span className="shot-clock-readout" aria-live="off">{comparisonShotClock || `Shot clock ${analysis.shot.shotClock.toFixed(1)} s`}</span>
                     <span className="comparison-sync-note"><i className={comparisonRunning ? "status-live" : ""} />Player-for-player sync</span>
                     <label className="speed-control">Speed<select value={comparisonSpeed} disabled={comparisonIsStill} onChange={(event) => setComparisonSpeed(Number(event.target.value))}><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={0.75}>0.75×</option><option value={1}>1×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option></select></label>
+                    <button className="icon-button comparison-fullscreen" type="button" onClick={() => realPlayRef.current?.requestFullscreen?.()} aria-label="Full screen comparison">⛶</button>
                   </div>
                 </div> : activeView === "simulations" ? <div className={`simulation-view ${refreshing ? "is-refreshing" : ""}`} role="tabpanel" aria-label="Simulations">
                   <ReboundCanvas key="simulation" data={analysis} mode="simulation" compact />

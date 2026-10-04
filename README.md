@@ -23,7 +23,7 @@ This repository is a reproducible interactive entry for the PySport Analytics Cu
 ## Interface
 
 1. Select three-pointers or all shots, a game, and a missed shot.
-2. Use **Real play** to compare the observed possession and recommended positioning side by side. Each court can be a still or playback; one Play control synchronizes both animations player by player. The recommendation keeps the recorded shot and landing fixed while projecting attacker and defender movement.
+2. Use **Real play** to compare the observed possession and recommended positioning side by side. Each court can be a still or playback; one Play control synchronizes both animations player by player. At release, both views focus on the active half court and slow down to highlight one attacker at a time. The comparison can also be opened full screen. The recommendation keeps the recorded shot and landing fixed while projecting attacker and defender movement.
 3. Use **Simulations** to sample a random or chosen rebound landing and winner.
 4. Use **Play designer** to move players, select a coaching profile, and simulate the redesigned possession.
 5. Override any attacker's role with **Rebound**, **Hold**, or **Get back**. Roles are mutually exclusive and at most four players may rebound.
