@@ -5,9 +5,9 @@ Last verified: frontend build and 8 presentation tests
 
 ## Product now
 
-Before the Bounce is a working React/FastAPI decision-support application. A user selects one of the public games and a missed shot, compares actual and recommended movement on one full-court stage, runs rebound simulations, or redesigns the release by dragging players.
+Before the Bounce is a working React/FastAPI decision-support application. A user selects one of the public games and a missed shot, compares actual and recommended movement on two aligned full-court stages, runs rebound simulations, or redesigns the release by dragging players.
 
-Real play has two independent selectors: `Still / Playback` and `Actual / Recommended`. The actual playback reveals the release-time landing surface and observed routes before showing tracked movement. The recommended playback keeps the real shot, timing, and landing but animates modelled attacker assignments and projected defender reactions. Static views use the same stage and disable playback controls.
+Real play keeps actual movement on the left and recommended positioning on the right. Each court has its own `Still / Playback` selector, but both playbacks share one Play/Pause control, restart, speed, and shot clock. When both are active, the route for the same player is revealed simultaneously on each side before observed and modelled movement continue against the same recorded miss. A still court remains static while the other side can keep playing.
 
 Play Designer supports three coordinated coaching profiles and manual role overrides. Every attacker and defender can be moved. Primary defenders follow moved attackers unless moved explicitly; the shooter's closeout uses separate rim-aware geometry. The redesigned coordinates rebuild the landing surface, assignments, offensive-rebound probability, and expected possession value.
 
@@ -16,6 +16,7 @@ Play Designer supports three coordinated coaching profiles and manual role overr
 - React/FastAPI is the only interface; Streamlit has been removed.
 - Observed tracking is immutable and visually separate from recommendations.
 - Actual and recommended Real play views share the recorded miss; no counterfactual winner is claimed.
+- Active Real play courts share one synchronized playback timeline; per-court controls only choose still or playback.
 - Recommendations use only release-time information and are associative counterfactuals.
 - Designer make, landing, and second-chance estimates exclude the selected game; the standard landing estimate excludes the selected shot itself.
 - The small public sample remains the sole evidence base, so the product exposes limited support rather than claiming player-level talent.

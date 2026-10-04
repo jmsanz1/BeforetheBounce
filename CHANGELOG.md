@@ -10,10 +10,10 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 ### Changed
 
-- Rebuilt Real play as one stable full-court stage with `Still / Playback` and `Actual / Recommended` views. Both playbacks reveal the release-time landing heatmap and player routes; the recommended playback holds the recorded miss fixed while projecting attacker assignments and defensive reactions.
+- Rebuilt Real play as two aligned full-court stages for actual and recommended movement. Each side independently supports `Still / Playback`, while one shared control synchronizes active playbacks and reveals the same player's observed and recommended route in parallel. The recommendation holds the recorded miss fixed while projecting attacker assignments and defensive reactions.
 - Real play renders the full court with uniform FIBA proportions and preserves each possession's original attacking direction in every view.
 - Moved the analysis selector and Player roles into a persistent left sidebar, with the selected workspace on the right in every view.
-- Merged Real play and Recommended positioning into one centred visual stage, with the live shot clock beside the replay reset control.
+- Merged Real play and Recommended positioning into one centred comparison workspace, with the live shot clock beside the shared replay controls.
 - Separated public documentation, current working state, architecture, methodology, decisions, and competition framing.
 - Added a milestone handoff workflow for compacting project context.
 - Replaced elapsed playback timing with the shot clock remaining.

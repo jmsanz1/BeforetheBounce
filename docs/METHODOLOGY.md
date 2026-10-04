@@ -55,7 +55,7 @@ Every simulation samples, or accepts a chosen, landing point from the modelled s
 
 ## Real-play comparison
 
-The Real play workspace uses one full-court stage with two independent choices: `Still` or `Playback`, and `Actual` or `Recommended`. Actual views use post-release tracking only as observed evidence. Recommended views keep the recorded shot timing, ball track, and rebound landing fixed while replacing attacker movement with release-time assignments and defender movement with the modelled matchup projection.
+The Real play workspace uses two aligned full-court stages: observed movement on the left and recommended positioning on the right. Each stage independently supports `Still` or `Playback`, while one shared Play control, clock, speed, and restart keep active playbacks synchronized. Route explanations use the original attacker order so the same player's observed and recommended route appears at the same moment. Actual views use post-release tracking only as observed evidence. Recommended views keep the recorded shot timing, ball track, and rebound landing fixed while replacing attacker movement with release-time assignments and defender movement with the modelled matchup projection.
 
 The comparison therefore asks how the recommended positioning would interact with the same recorded miss. It does not sample a new outcome, declare a counterfactual winner, or treat projected defender movement as observed. The landing heatmap remains a release-time estimate in both playbacks.
 

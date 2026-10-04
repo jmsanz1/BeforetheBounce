@@ -6,6 +6,7 @@ export const MOVE_MS = 1800;
 export const RETURN_MS = 1400;
 export const SETTLE_MS = 800;
 export const OUTCOME_MS = 3800;
+export const REAL_ROUTE_STEP_MS = 420;
 export function timeline(count: number) {
   const heat = PRE_MS;
   const fade = heat + HEAT_MS;
@@ -32,7 +33,7 @@ export function realPlayTimeline(count: number, reboundTime: number) {
   const heat = PRE_MS;
   const fade = heat + 1200;
   const routes = fade + 500;
-  const ready = routes + Math.max(1, count) * 420 + 450;
+  const ready = routes + Math.max(1, count) * REAL_ROUTE_STEP_MS + 450;
   return {
     heat,
     fade,

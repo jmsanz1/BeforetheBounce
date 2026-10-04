@@ -391,7 +391,7 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 }
 
 /* One stable visual stage for observed and counterfactual real-play views. */
-.analysis-content.is-real .real-play-workspace{display:grid;grid-template-rows:50px minmax(0,1fr);height:100%;min-height:0;background:#090b0f}
+.analysis-content.is-real .real-play-workspace{display:grid;grid-template-rows:50px minmax(0,1fr) 50px;height:100%;min-height:0;background:#090b0f}
 .real-play-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0;height:50px;padding:0 10px 0 14px;border-bottom:1px solid var(--line);background:#11161d}
 .real-play-heading h2{min-width:0;margin:0;color:#f0f2f5;font:700 17px/1 Manrope;letter-spacing:-.025em;white-space:nowrap}.real-play-heading h2 span{margin:0 4px;color:#697482;font-weight:500}
 .real-play-options{display:flex;align-items:center;gap:7px;min-width:0}
@@ -408,3 +408,29 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 .real-play-workspace>.actual-panel button:disabled,.real-play-workspace>.actual-panel select:disabled{cursor:not-allowed}
 @media(max-width:1050px) and (min-width:901px){.real-play-toggle button{min-width:54px;padding-inline:6px}.real-play-heading h2{font-size:15px}}
 @media(max-width:700px){.analysis-content.is-real .real-play-workspace{grid-template-rows:auto minmax(390px,1fr)}.real-play-heading{align-items:flex-start;flex-direction:column;height:auto;padding:10px}.real-play-options{width:100%}.real-play-toggle{flex:1}.real-play-toggle button{flex:1}.real-play-workspace>.actual-panel .playback-bar{flex-wrap:wrap}}
+
+/* Side-by-side actual and recommended courts with independent media modes. */
+.real-play-pair-heading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:50px;border-bottom:1px solid var(--line);background:#11161d}
+.real-play-court-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:0 9px 0 12px}.real-play-court-heading+ .real-play-court-heading{border-left:1px solid var(--line)}
+.real-play-court-heading h2{min-width:0;margin:0;overflow:hidden;color:#f0f2f5;font:700 15px/1 Manrope;letter-spacing:-.025em;text-overflow:ellipsis;white-space:nowrap}
+.real-play-court-heading .real-play-toggle{height:28px;flex:none}.real-play-court-heading .real-play-toggle button{min-width:48px;padding-inline:6px;font-size:7.5px}
+.real-play-pair{grid-row:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:100%;min-height:0}
+.real-play-pair>.paired-panel{display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:0;margin:0;border:0;border-radius:0;background:#090b0f;box-shadow:none;overflow:hidden}.real-play-pair>.paired-panel+ .paired-panel{border-left:1px solid var(--line)}
+.real-play-pair>.paired-panel>.section-heading{display:none}
+.real-play-pair>.paired-panel .canvas-stage{display:flex;align-items:center;justify-content:center;width:100%;height:auto;min-height:0;aspect-ratio:auto;flex:1 1 0;overflow:hidden;background:#090b0f}
+.real-play-pair>.paired-panel .canvas-stage canvas{display:block;width:auto;height:100%;max-width:100%;max-height:none;aspect-ratio:1000/650;object-fit:contain;margin:auto}
+.real-play-pair>.paired-panel .playback-bar{min-height:50px;padding:6px;gap:5px;flex:0 0 auto;flex-wrap:nowrap}
+.real-play-pair>.paired-panel .primary-button{min-width:68px;padding-inline:9px;font-size:9px;white-space:nowrap}
+.real-play-pair>.paired-panel .restart-button{width:31px;min-width:31px;padding:0;font-size:0}.real-play-pair>.paired-panel .restart-button::after{content:"↻";font-size:14px}
+.real-play-pair>.paired-panel .shot-clock-readout{height:28px;padding-inline:6px;font-size:8px}
+.real-play-pair>.paired-panel .playback-status{display:none}
+.real-play-pair>.paired-panel .speed-control{margin-left:auto;font-size:0;gap:0}.real-play-pair>.paired-panel .speed-control select{height:28px;padding:4px 6px;font-size:9px}
+.real-play-pair>.paired-panel .icon-button{width:30px;height:30px;font-size:15px}
+.real-play-pair>.paired-panel.static-panel .primary-button,.real-play-pair>.paired-panel.static-panel .restart-button,.real-play-pair>.paired-panel.static-panel .speed-control{opacity:.38}
+.real-play-pair>.paired-panel .tracking-note{display:none}
+.real-play-shared-controls{grid-row:3;display:flex;align-items:center;gap:8px;min-width:0;min-height:50px;padding:6px 8px;border-top:1px solid var(--line);background:#0f1319}
+.real-play-shared-controls .primary-button{min-width:138px;height:32px;padding-inline:12px;font-size:8.5px;white-space:nowrap}.real-play-shared-controls .restart-button{height:32px;padding-inline:10px;font-size:8.5px;white-space:nowrap}.real-play-shared-controls button:disabled,.real-play-shared-controls select:disabled{opacity:.38;cursor:not-allowed}
+.real-play-shared-controls .shot-clock-readout{height:30px;font-size:8px}.comparison-sync-note{display:flex;align-items:center;gap:7px;min-width:0;overflow:hidden;color:#8995a3;font:700 8px Manrope;white-space:nowrap;text-overflow:ellipsis}.comparison-sync-note i{width:7px;height:7px;flex:none;border-radius:50%;background:#59616d}.comparison-sync-note i.status-live{background:#ff7445;box-shadow:0 0 0 5px rgba(255,116,69,.1);animation:pulse 1.2s infinite}.real-play-shared-controls .speed-control{margin-left:auto}.real-play-shared-controls .speed-control select{height:30px;padding:4px 6px;font-size:9px}
+@media(max-width:1050px) and (min-width:901px){.real-play-court-heading h2{font-size:13px}.real-play-court-heading .real-play-toggle button{min-width:42px;padding-inline:4px}.real-play-pair>.paired-panel .shot-clock-readout{display:none}}
+@media(max-width:700px){.analysis-content.is-real .real-play-workspace{grid-template-rows:50px minmax(0,1fr) 50px}.real-play-court-heading{padding-inline:7px}.real-play-court-heading h2{font-size:12px}.real-play-court-heading .real-play-toggle button{min-width:40px;padding-inline:3px}.comparison-sync-note{display:none}.real-play-shared-controls .speed-control{margin-left:auto;font-size:0}}
+@media(max-width:560px){.analysis-content.is-real .real-play-workspace{grid-template-rows:auto auto 50px}.real-play-pair-heading{grid-template-columns:1fr;height:auto}.real-play-court-heading{height:46px}.real-play-court-heading+ .real-play-court-heading{border-top:1px solid var(--line);border-left:0}.real-play-pair{grid-template-columns:1fr;height:auto}.real-play-pair>.paired-panel{min-height:360px}.real-play-pair>.paired-panel+ .paired-panel{border-top:1px solid var(--line);border-left:0}.real-play-shared-controls .shot-clock-readout{display:none}}
