@@ -315,9 +315,9 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       const shown = present(displayPosition(data, item.name, item.start));
       const x = px(shown[0]); const y = py(shown[1]);
       const gradient = ctx.createRadialGradient(x, y, 28, x, y, recommended ? 190 : 175);
-      gradient.addColorStop(0, "rgba(0,0,0,0)");
-      gradient.addColorStop(0.32, "rgba(0,0,0,.08)");
-      gradient.addColorStop(1, "rgba(0,0,0,.82)");
+      gradient.addColorStop(0, "rgba(9,11,15,0)");
+      gradient.addColorStop(0.32, "rgba(9,11,15,.08)");
+      gradient.addColorStop(1, "rgba(9,11,15,.82)");
       ctx.save(); ctx.fillStyle = gradient;
       ctx.fillRect(attackLeft ? 0 : midCourtX, 0, attackLeft ? midCourtX : W - midCourtX, H);
       ctx.restore();
@@ -537,7 +537,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         ctx.beginPath(); ctx.arc(x, y, 22, 0, 2 * Math.PI); ctx.fillStyle = "rgba(255,120,71,.12)"; ctx.fill(); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.lineTo(x + 8, y); ctx.moveTo(x, y - 8); ctx.lineTo(x, y + 8); ctx.stroke();
       }
-      const winnerVisible = mode === "actual" && !recommended && !still && phase === 2 && raw > 0.9;
+      const winnerVisible = mode === "actual" && !still && phase === 2 && raw > 0.9;
       const winnerAttacker = data.attackers.findIndex((item) => item.id === data.actualRebounderId);
       const winnerDefender = data.defenders.findIndex((item) => item.id === data.actualRebounderId);
       const routeFocusIndex = mode === "actual" && !still && phase === 1 ? routeIndexAt(elapsed) : -1;
@@ -556,7 +556,13 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       if (still || phase === 2 && raw > 0.75) { const shownLanding = present(simulation.landing); ctx.beginPath(); ctx.arc(px(shownLanding[0]), py(shownLanding[1]), 18, 0, 2 * Math.PI); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 3; ctx.stroke(); }
       if (mode === "simulation" && phase === 2 && raw > 0.92) { const winner = simulation.winner; rounded(125, 65, 500, 40, 8, winner.team === "Ataque" ? "#b94f32" : "#246aa7"); text(`${winner.team === "Ataque" ? "OFFENSIVE" : "DEFENSIVE"} REBOUND · ${winner.name}`, 375, 91, 13, "#fff", 800, "center"); }
       if (winnerVisible) {
-        if (winnerAttacker >= 0) { const item = data.attackers[winnerAttacker]; player(attack[winnerAttacker], item.name, item.name !== data.shot.shooter ? item.colour : "#737d88", false, 1, true); }
+        if (winnerAttacker >= 0) {
+          const item = data.attackers[winnerAttacker];
+          const winnerColour = recommended
+            ? item.active || item.action === "retreat" ? item.colour : "#737d88"
+            : item.name !== data.shot.shooter ? item.colour : "#737d88";
+          player(attack[winnerAttacker], item.name, winnerColour, false, 1, true);
+        }
         if (winnerDefender >= 0) { const item = data.defenders[winnerDefender]; player(defence[winnerDefender], item.name, "#3985d1", true, 1, true); }
       }
       if (winnerVisible) {

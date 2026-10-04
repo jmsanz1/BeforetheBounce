@@ -29,6 +29,7 @@ export default function App() {
   const [comparisonSpeed, setComparisonSpeed] = useState(1);
   const [comparisonShotClock, setComparisonShotClock] = useState("");
   const [comparisonPhase, setComparisonPhase] = useState<"build-up" | "landing" | "routes" | "outcome">("build-up");
+  const [comparisonFullscreen, setComparisonFullscreen] = useState(false);
   const realPlayRef = useRef<HTMLDivElement>(null);
   const [designerProfile, setDesignerProfile] = useState<StrategyProfile>("balanced");
   const [manual, setManual] = useState<{ shotId: string; roles: Record<number, AttackerAction> } | null>(null);
@@ -68,6 +69,12 @@ export default function App() {
     const controller = new AbortController();
     loadValidation(controller.signal).then(setValidation).catch(() => undefined);
     return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const updateFullscreen = () => setComparisonFullscreen(document.fullscreenElement === realPlayRef.current);
+    document.addEventListener("fullscreenchange", updateFullscreen);
+    return () => document.removeEventListener("fullscreenchange", updateFullscreen);
   }, []);
 
   const scoped = useMemo(() => scope === "triples" ? catalog.filter((shot) => shot.three) : catalog, [catalog, scope]);
@@ -134,6 +141,10 @@ export default function App() {
     if (side === "actual") setActualPresentation(presentation);
     else setRecommendedPresentation(presentation);
   };
+  const toggleComparisonFullscreen = () => {
+    if (document.fullscreenElement === realPlayRef.current) void document.exitFullscreen();
+    else void realPlayRef.current?.requestFullscreen?.();
+  };
 
   return (
     <div className="app-shell">
@@ -172,7 +183,7 @@ export default function App() {
                     <span className="shot-clock-readout" aria-live="off">{comparisonShotClock || `Shot clock ${analysis.shot.shotClock.toFixed(1)} s`}</span>
                     <div className="comparison-phases" aria-label="Comparison phase">{([['build-up','Build-up'],['landing','Landing heatmap'],['routes','Player routes'],['outcome','Shot & rebound']] as const).map(([phase, label]) => <span key={phase} className={comparisonPhase === phase ? "active" : ""}>{label}</span>)}</div>
                     <label className="speed-control">Speed<select value={comparisonSpeed} onChange={(event) => setComparisonSpeed(Number(event.target.value))}><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={0.75}>0.75×</option><option value={1}>1×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option></select></label>
-                    <button className="icon-button comparison-fullscreen" type="button" onClick={() => realPlayRef.current?.requestFullscreen?.()} aria-label="Full screen comparison">⛶</button>
+                    <button className="icon-button comparison-fullscreen" type="button" onClick={toggleComparisonFullscreen} aria-label={comparisonFullscreen ? "Exit full screen comparison" : "Full screen comparison"} title={comparisonFullscreen ? "Exit full screen" : "Full screen"}>⛶</button>
                   </div>
                 </div> : activeView === "simulations" ? <div className={`simulation-view ${refreshing ? "is-refreshing" : ""}`} role="tabpanel" aria-label="Simulations">
                   <ReboundCanvas key="simulation" data={analysis} mode="simulation" compact />
