@@ -349,12 +349,15 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         const chromeLeft = courtLeft + (halfLeft - courtLeft) * zoomProgress;
         const chromeRight = courtRight + (halfRight - courtRight) * zoomProgress;
         const phaseLabel = still
-          ? `${recommended ? "MODELLED COUNTERFACTUAL" : "OBSERVED MOVEMENT"} · STILL`
+          ? `${recommended ? "RECOMMENDED POSITIONING" : "OBSERVED MOVEMENT"} · STILL`
           : elapsed < PRE_MS ? "OBSERVED BUILD-UP"
-            : elapsed < times.fade ? "LANDING HEATMAP · RELEASE-TIME MODEL"
+            : elapsed < times.fade ? "LANDING HEATMAP · AT RELEASE"
               : elapsed < times.ready ? `${recommended ? "RECOMMENDED" : "OBSERVED"} PLAYER ROUTES`
-                : recommended ? "RECOMMENDED MOVEMENT · PROJECTED DEFENCE" : "OBSERVED MOVEMENT";
-        text(phaseLabel, chromeLeft, 31, 13, recommended ? "#ffc879" : "#79bdff", 800);
+                : recommended ? "RECOMMENDED MOVEMENT" : "OBSERVED MOVEMENT";
+        const phaseColour = recommended ? "#ffc879" : "#79bdff";
+        ctx.save(); ctx.shadowColor = phaseColour; ctx.shadowBlur = 8;
+        text(phaseLabel, chromeLeft, 35, 20, phaseColour, 800);
+        ctx.restore();
         const routeIndex = routeIndexAt(elapsed);
         if (!still && routeIndex >= 0) {
           const item = data.attackers[routeIndex];
@@ -399,7 +402,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       ctx.save();
       if (mode === "actual") {
         const zoomProgress = releaseZoomAt(elapsed);
-        const zoom = 1 + 0.1 * zoomProgress;
+        const zoom = 1 + 0.05 * zoomProgress;
         const cameraCentreX = W / 2 + (halfCourtCentreX - W / 2) * zoomProgress;
         ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-cameraCentreX, -H / 2);
         const clipLeft = attackLeft ? 0 : midCourtX * zoomProgress;
