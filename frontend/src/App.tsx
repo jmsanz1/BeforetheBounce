@@ -175,13 +175,13 @@ export default function App() {
                   </header>
                   <div className="real-play-pair">
                     <ReboundCanvas key="real-actual" data={observed ?? analysis} mode="actual" presentation={actualPresentation} movement="actual" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onClockChange={setComparisonShotClock} onPhaseChange={setComparisonPhase} onPlaybackStateChange={setComparisonRunning} />
+                    <ol className="comparison-phases" aria-label="Comparison phase">{([['build-up','Build-up'],['landing','Landing heatmap'],['routes','Player routes'],['outcome','Shot & rebound']] as const).map(([phase, label], index) => <li key={phase} className={comparisonPhase === phase ? "active" : ""} aria-current={comparisonPhase === phase ? "step" : undefined}><b aria-hidden="true">{index + 1}</b><span>{label}</span></li>)}</ol>
                     <ReboundCanvas key="real-recommended" data={analysis} mode="actual" presentation={recommendedPresentation} movement="recommended" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} />
                   </div>
                   <div className="real-play-shared-controls">
                     <button className="primary-button" type="button" onClick={() => issueComparisonCommand(comparisonRunning ? "pause" : "play")} aria-label={comparisonRunning ? "Pause both playbacks" : "Play both playbacks"}>{comparisonRunning ? "Ⅱ Pause both" : "▶ Play comparison"}</button>
                     <button className="restart-button" type="button" onClick={() => issueComparisonCommand("restart")} aria-label="Restart both playbacks">↻ Restart</button>
                     <span className="shot-clock-readout" aria-live="off">{comparisonShotClock || `Shot clock ${analysis.shot.shotClock.toFixed(1)} s`}</span>
-                    <div className="comparison-phases" aria-label="Comparison phase">{([['build-up','Build-up'],['landing','Landing heatmap'],['routes','Player routes'],['outcome','Shot & rebound']] as const).map(([phase, label]) => <span key={phase} className={comparisonPhase === phase ? "active" : ""}>{label}</span>)}</div>
                     <label className="speed-control">Speed<select value={comparisonSpeed} onChange={(event) => setComparisonSpeed(Number(event.target.value))}><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={0.75}>0.75×</option><option value={1}>1×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option></select></label>
                     <button className="icon-button comparison-fullscreen" type="button" onClick={toggleComparisonFullscreen} aria-label={comparisonFullscreen ? "Exit full screen comparison" : "Full screen comparison"} title={comparisonFullscreen ? "Exit full screen" : "Full screen"}>⛶</button>
                   </div>

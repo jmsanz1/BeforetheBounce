@@ -277,7 +277,10 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       ctx.beginPath(); if (square) ctx.roundRect(x - markerRadius, y - markerRadius, markerRadius * 2, markerRadius * 2, 4); else ctx.arc(x, y, markerRadius, 0, 2 * Math.PI);
       ctx.fillStyle = colour; ctx.fill(); ctx.strokeStyle = "#eef1f4"; ctx.lineWidth = 1.4; ctx.stroke();
       ctx.shadowBlur = 0;
-      const label = surname(name); const labelSize = paired ? routeHighlight ? 28 : 24 : routeHighlight ? 24 : 20; const labelHeight = paired ? routeHighlight ? 38 : 32 : routeHighlight ? 34 : 28;
+      const fullscreenLabels = paired && !!document.fullscreenElement?.contains(canvas);
+      const label = surname(name);
+      const labelSize = fullscreenLabels ? routeHighlight ? 23 : 20 : paired ? routeHighlight ? 28 : 24 : routeHighlight ? 24 : 20;
+      const labelHeight = fullscreenLabels ? routeHighlight ? 32 : 28 : paired ? routeHighlight ? 38 : 32 : routeHighlight ? 34 : 28;
       ctx.font = `650 ${labelSize}px Inter, sans-serif`; const width = Math.max(42, ctx.measureText(label).width + 12);
       const labelGap = 15;
       const labelMinX = currentZoomProgress > 0.75 && fullCourt && !attackLeft ? midCourtX + 12 : courtLeft + 8;

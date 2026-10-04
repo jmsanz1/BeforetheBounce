@@ -10,6 +10,8 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 ### Changed
 
+- Moved the shared four-phase guide between the Real play courts as a vertical sequence with the current step highlighted. Reduced full-screen player labels and half-court enlargement.
+
 - Balanced Real play typography across headings, media selectors, playback controls, phases, and the shared player-role sidebar. Both courts use matching player-label sizes and two-line outcome banners, with larger controls in full screen and unchanged court dimensions.
 
 - Rebuilt Real play as two aligned full-court stages for actual and recommended movement. Each side independently supports `Still / Playback`, while one shared hidden timeline keeps both views at the same instant even when a Still view is changed to Playback mid-run. The recommendation holds the recorded miss fixed while projecting attacker assignments and defensive reactions.

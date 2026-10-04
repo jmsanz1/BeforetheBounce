@@ -13,7 +13,7 @@ Play Designer supports three coordinated coaching profiles and manual role overr
 
 ## Stable product decisions
 
-- Comparison typography uses matching player-name sizes on both courts, readable 10–11 px desktop controls and phases, and larger full-screen controls. Outcome banners separate observed/projected context from the player's name. Court dimensions and release zoom are independent of these type sizes.
+- Comparison typography uses matching player-name sizes on both courts, readable 10–11 px desktop controls, and a vertical four-step phase list between the courts. Full screen uses smaller player labels and moderate half-court enlargement (86% of stage height); controls remain readable. Outcome banners separate observed/projected context from the player's name.
 
 - React/FastAPI is the only interface; Streamlit has been removed.
 - Observed tracking is immutable and visually separate from recommendations.
