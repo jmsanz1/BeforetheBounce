@@ -1,13 +1,13 @@
 # Current project state
 
 Last updated: 2026-10-04
-Last verified: frontend build, 8 presentation tests, and browser QA of release zoom, synchronized route emphasis, and full screen
+Last verified: frontend build, 8 presentation tests, and browser QA of release zoom, isolated synchronized route focus, labels, and full screen
 
 ## Product now
 
 Before the Bounce is a working React/FastAPI decision-support application. A user selects one of the public games and a missed shot, compares actual and recommended movement on two aligned court stages, runs rebound simulations, or redesigns the release by dragging players.
 
-Real play keeps actual movement on the left and recommended positioning on the right. Each court has its own `Still / Playback` selector, but both playbacks share one Play/Pause control, restart, speed, and shot clock. The build-up begins on the full court; at release both views focus on the correct attacking half. The route for the same player is then revealed simultaneously on each side with a slower 0.95-second model-time step, a larger active name and marker, and a stronger route. Recommended markers and targets receive slightly more visual weight. A still court remains static while the other side can keep playing, and the whole comparison supports full screen.
+Real play keeps actual movement on the left and recommended positioning on the right. Each court has its own `Still / Playback` selector, but both playbacks share one Play/Pause control, restart, speed, and shot clock. The build-up begins on the full court; at release both views focus on the correct attacking half. Rebound/Get-back players are then shown in roster order with a 1.7-second model-time step. The same player is spotlighted simultaneously on both courts while every other player and defender fades into the background. Phase labels sit above the court and the active-player label below it, avoiding overlap with the floor. Recommended markers and targets receive slightly more visual weight. A still court remains static while the other side can keep playing, and the whole comparison supports full screen.
 
 Play Designer supports three coordinated coaching profiles and manual role overrides. Every attacker and defender can be moved. Primary defenders follow moved attackers unless moved explicitly; the shooter's closeout uses separate rim-aware geometry. The redesigned coordinates rebuild the landing surface, assignments, offensive-rebound probability, and expected possession value.
 
@@ -17,7 +17,7 @@ Play Designer supports three coordinated coaching profiles and manual role overr
 - Observed tracking is immutable and visually separate from recommendations.
 - Actual and recommended Real play views share the recorded miss; no counterfactual winner is claimed.
 - Active Real play courts share one synchronized playback timeline; per-court controls only choose still or playback.
-- Real play changes from full court to the active half court at release and highlights one attacker at a time in both views.
+- Real play changes from full court to the active half court at release and isolates one assigned mover at a time in both views; Hold players are not given an empty route step.
 - Recommendations use only release-time information and are associative counterfactuals.
 - Designer make, landing, and second-chance estimates exclude the selected game; the standard landing estimate excludes the selected shot itself.
 - The small public sample remains the sole evidence base, so the product exposes limited support rather than claiming player-level talent.

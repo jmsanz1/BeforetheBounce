@@ -16,6 +16,7 @@ This file records durable choices that future work should not silently reverse. 
 | 2026-10-04 | Compare actual and recommended movement against the same recorded miss. | Holding shot timing, ball track, and landing fixed makes the visual contrast interpretable without inventing a counterfactual rebound winner. |
 | 2026-10-04 | Use one synchronized playback control for the two Real play courts. | A shared timeline lets coaches compare what each player did with the recommendation at the same instant; per-court controls only choose still or playback. |
 | 2026-10-04 | Focus both Real play views on the active half court at release. | The full court provides build-up context, while the synchronized half-court view makes each observed and recommended route readable without changing its coordinates. |
+| 2026-10-04 | Isolate one assigned mover per route-explanation step. | A coach must scan both courts, so the active player stays lit for 1.7 model seconds while non-moving players fade and Hold roles skip the sequence. |
 
 ## How to change a decision
 

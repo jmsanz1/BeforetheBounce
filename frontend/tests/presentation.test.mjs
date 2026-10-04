@@ -47,7 +47,7 @@ test('guided real play explains the release model before preserving the observed
   const t = realPlayTimeline(5, 2.6);
   assert.equal(t.heat, PRE_MS);
   assert.ok(t.routes > t.fade);
-  assert.ok(REAL_ROUTE_STEP_MS >= 900);
+  assert.ok(REAL_ROUTE_STEP_MS >= 1600);
   assert.ok(t.ready > t.routes);
   assert.equal(t.ready - t.routes, 5 * REAL_ROUTE_STEP_MS + 450);
   assert.equal(t.total - t.ready, 2600);

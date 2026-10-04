@@ -124,6 +124,9 @@ export default function App() {
   const displayed = activeView === "designer" && designerData?.shot.id === shotId ? designerData : analysis;
   const busy = refreshing || designerRefreshing;
   const comparisonIsStill = actualPresentation === "still" && recommendedPresentation === "still";
+  const comparisonRouteIds = useMemo(() => analysis
+    ? analysis.attackers.filter(player => player.active || player.action === "retreat").map(player => player.id)
+    : [], [analysis]);
   const issueComparisonCommand = (action: "play" | "pause" | "restart") => {
     setComparisonCommand(previous => ({ id: previous.id + 1, action }));
   };
@@ -162,8 +165,8 @@ export default function App() {
                     <div className="real-play-court-heading"><h2>Recommended positioning</h2><div className="real-play-toggle" role="group" aria-label="Recommended positioning presentation"><button type="button" className={recommendedPresentation === "still" ? "active" : ""} aria-pressed={recommendedPresentation === "still"} onClick={() => changeComparisonPresentation("recommended", "still")}>Still</button><button type="button" className={recommendedPresentation === "playback" ? "active" : ""} aria-pressed={recommendedPresentation === "playback"} onClick={() => changeComparisonPresentation("recommended", "playback")}>Playback</button></div></div>
                   </header>
                   <div className="real-play-pair">
-                    <ReboundCanvas key={`real-actual-${actualPresentation}`} data={observed ?? analysis} mode="actual" presentation={actualPresentation} movement="actual" paired hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onClockChange={setComparisonShotClock} onPlaybackStateChange={actualPresentation === "playback" ? setComparisonRunning : undefined} />
-                    <ReboundCanvas key={`real-recommended-${recommendedPresentation}`} data={analysis} mode="actual" presentation={recommendedPresentation} movement="recommended" paired hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onPlaybackStateChange={actualPresentation !== "playback" && recommendedPresentation === "playback" ? setComparisonRunning : undefined} />
+                    <ReboundCanvas key={`real-actual-${actualPresentation}`} data={observed ?? analysis} mode="actual" presentation={actualPresentation} movement="actual" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onClockChange={setComparisonShotClock} onPlaybackStateChange={actualPresentation === "playback" ? setComparisonRunning : undefined} />
+                    <ReboundCanvas key={`real-recommended-${recommendedPresentation}`} data={analysis} mode="actual" presentation={recommendedPresentation} movement="recommended" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onPlaybackStateChange={actualPresentation !== "playback" && recommendedPresentation === "playback" ? setComparisonRunning : undefined} />
                   </div>
                   <div className="real-play-shared-controls">
                     <button className="primary-button" type="button" disabled={comparisonIsStill} onClick={() => issueComparisonCommand(comparisonRunning ? "pause" : "play")} aria-label={comparisonRunning ? "Pause both playbacks" : "Play both playbacks"}>{comparisonRunning ? "Ⅱ Pause both" : "▶ Play comparison"}</button>

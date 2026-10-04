@@ -11,7 +11,7 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 ### Changed
 
 - Rebuilt Real play as two aligned full-court stages for actual and recommended movement. Each side independently supports `Still / Playback`, while one shared control synchronizes active playbacks and reveals the same player's observed and recommended route in parallel. The recommendation holds the recorded miss fixed while projecting attacker assignments and defensive reactions.
-- Added a synchronized release zoom to the active half court, slower per-player route explanations, stronger active-player emphasis, larger recommended movement cues, and a full-screen comparison control.
+- Added a synchronized release zoom to the active half court, 1.7-second route steps for Rebound/Get-back players, a spotlight that dims every non-moving player, non-overlapping phase/player bands, larger recommended movement cues, and a full-screen comparison control.
 - Real play renders the full court with uniform FIBA proportions and preserves each possession's original attacking direction in every view.
 - Moved the analysis selector and Player roles into a persistent left sidebar, with the selected workspace on the right in every view.
 - Merged Real play and Recommended positioning into one centred comparison workspace, with the live shot clock beside the shared replay controls.
