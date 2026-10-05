@@ -80,10 +80,10 @@ When a lesson becomes a permanent product boundary, promote it to `AGENTS.md` or
 
 - Area: frontend, Real play comparison
 - Status: Active
-- Symptom: Changing one court from Still to Playback during a run restarted or desynchronised that court from the other side.
-- Cause: The presentation mode participated in the canvas engine lifecycle and component key, so changing it remounted or rebuilt the playback state.
-- Prevention: Keep stable canvas keys and a presentation ref. Still changes only rendering; the shared elapsed timeline must continue advancing behind it.
-- Verification: Start the comparison with one side on Still, change it to Playback during Player routes, and confirm that both courts show the same player and phase immediately.
+- Symptom: Independent Still/Playback controls allowed the two sides of one comparison to communicate different moments or modes.
+- Cause: Presentation was modelled as a per-court choice even though actual and recommended movement share one comparison timeline.
+- Prevention: Keep stable canvas keys, one shared presentation mode, and one shared command stream. Phase navigation must seek both engines to deterministic frames derived from the same timeline.
+- Verification: In Still and in paused Playback, select every central phase and confirm both courts show the same stage. While playback runs, confirm all four phase buttons are disabled.
 - Encoded in: `frontend/src/App.tsx`, `frontend/src/ReboundCanvas.tsx`
 
 ### L-2026-10-05-01 — Release orientation must not use later transition positions

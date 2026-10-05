@@ -57,4 +57,18 @@ export function realPlayTimeline(count: number, reboundTime: number) {
 }
 
 // The displayed 1× pace is the former 0.75× speed.
+export type ComparisonPhase = "build-up" | "landing" | "routes" | "outcome";
+
+// Both courts derive these representative frames from the same timeline so
+// phase navigation cannot drift between observed and recommended movement.
+export function realPlayPhaseFrames(count: number, reboundTime: number): Record<ComparisonPhase, number> {
+  const times = realPlayTimeline(count, reboundTime);
+  return {
+    "build-up": PRE_MS * 0.6,
+    landing: times.heat + Math.min(900, (times.fade - times.heat) * 0.55),
+    routes: times.routes + Math.min(REAL_ROUTE_STEP_MS * 0.55, (times.ready - times.routes) * 0.5),
+    outcome: times.ready + Math.max(1, (times.total - times.ready) * 0.94),
+  };
+}
+
 export const PLAYBACK_BASE_RATE = 0.75;

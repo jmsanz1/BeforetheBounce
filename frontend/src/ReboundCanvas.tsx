@@ -2,15 +2,15 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouse
 import type { AnalysisPayload, Point, TrackPoint } from "./types";
 import { HOOP_X, BASELINE, HALF_WIDTH, displayPosition, shooterOffset } from "./court";
 import { observedRoute } from "./observed";
-import { PRE_MS, FADE_MS, ROUTE_MS, MOVE_MS, RETURN_MS, REAL_ROUTE_STEP_MS, playbackTimeline, realPlayTimeline, PLAYBACK_BASE_RATE, delayedMovement } from "./timeline";
+import { PRE_MS, FADE_MS, ROUTE_MS, MOVE_MS, RETURN_MS, REAL_ROUTE_STEP_MS, playbackTimeline, realPlayTimeline, realPlayPhaseFrames, PLAYBACK_BASE_RATE, delayedMovement, type ComparisonPhase } from "./timeline";
 
 type Mode = "actual" | "simulation";
 type Presentation = "still" | "playback";
 type Movement = "actual" | "recommended";
-type PlaybackCommand = { id: number; action: "play" | "pause" | "restart" };
+export type PlaybackCommand = { id: number; action: "play" | "pause" | "restart" | "seek"; phase?: ComparisonPhase };
 type Winner = { team: "Ataque" | "Defensa"; index: number; name: string; score: number };
 type Scenario = { landing: Point; winner: Winner };
-type Engine = { draw: (scenario: Scenario, elapsed: number) => void; scenario: () => Scenario; ready: number; total: number };
+type Engine = { draw: (scenario: Scenario, elapsed: number) => void; scenario: () => Scenario; ready: number; total: number; frames: Record<ComparisonPhase, number> };
 
 const W = 1000;
 const H = 650;
@@ -370,7 +370,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       });
     };
     const projectedDefenceRoutes = (opacity = 0.7) => data.defenders.forEach((item) => arrow(item.start, item.end, "#65aef2", opacity, false));
-    const releaseZoomAt = (elapsed: number) => isStill() ? 1 : smooth((elapsed - (PRE_MS - 450)) / 900);
+    const releaseZoomAt = (elapsed: number) => smooth((elapsed - (PRE_MS - 450)) / 900);
     const simulatedBall = (point: Point, progress: number): Point => {
       if (progress <= 0.58) {
         const t = progress / 0.58; const start = data.shotStart; const control: Point = [(start[0] + HOOP_X) / 2, start[1] / 2];
@@ -449,20 +449,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       }
       ctx.drawImage(staticCourt, 0, 0);
       let phase: number; let raw: number; let attack: Point[]; let defence: Point[]; let ball: Point; let clock: string;
-      if (still) {
-        phase = 1; raw = 0;
-        attack = data.attackers.map((item) => item.start); defence = data.defenders.map((item) => item.start); ball = data.shotStart;
-        drawHeat(recommended ? 0.62 : 0.28);
-        if (recommended) {
-          if (paired) pairedRecommendedRoutes(times.ready + 1000, 1, true);
-          else {
-            routes(times.ready + 1000, 1);
-            data.attackers.filter(item => item.action === "retreat").forEach(item => arrow(item.start, item.end, item.colour, 0.75));
-          }
-          projectedDefenceRoutes();
-        } else drawObservedRoutes(times.ready + 1000, 1, true);
-        clock = shotClockLabel(0);
-      } else if (elapsed < PRE_MS) {
+      if (elapsed < PRE_MS) {
         phase = 0; raw = clamp(elapsed / PRE_MS); const time = -3.2 + 3.2 * raw;
         attack = data.attackers.map((item) => at(item.track, time, item.start)); defence = data.defenders.map((item) => at(item.track, time, item.start)); ball = at(data.ballTrack, time, data.shotStart); clock = mode === "actual" ? shotClockLabel(time) : `${(-time).toFixed(1)} s`;
       } else if (elapsed < times.ready) {
@@ -552,14 +539,14 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         ctx.beginPath(); ctx.arc(x, y, 22, 0, 2 * Math.PI); ctx.fillStyle = "rgba(255,120,71,.12)"; ctx.fill(); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.lineTo(x + 8, y); ctx.moveTo(x, y - 8); ctx.lineTo(x, y + 8); ctx.stroke();
       }
-      const winnerVisible = mode === "actual" && !still && phase === 2 && raw > 0.9;
+      const winnerVisible = mode === "actual" && phase === 2 && raw > 0.9;
       const winnerAttacker = recommended
         ? simulation.winner.team === "Ataque" ? simulation.winner.index : -1
         : data.attackers.findIndex((item) => item.id === data.actualRebounderId);
       const winnerDefender = recommended
         ? simulation.winner.team === "Defensa" ? simulation.winner.index : -1
         : data.defenders.findIndex((item) => item.id === data.actualRebounderId);
-      const routeFocusIndex = mode === "actual" && !still && phase === 1 ? routeIndexAt(elapsed) : -1;
+      const routeFocusIndex = mode === "actual" && phase === 1 ? routeIndexAt(elapsed) : -1;
       data.attackers.forEach((item, index) => {
         if (winnerVisible && index === winnerAttacker) return;
         const focusAlpha = routeFocusIndex >= 0 && index !== routeFocusIndex ? 0.13 : 1;
@@ -572,7 +559,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       });
       const shownBall = present(ball);
       ctx.beginPath(); ctx.arc(px(shownBall[0]), py(shownBall[1]), 7, 0, 2 * Math.PI); ctx.fillStyle = "#ff8a45"; ctx.fill(); ctx.strokeStyle = "#3a1d0d"; ctx.stroke();
-      if (still || phase === 2 && raw > 0.75) { const shownLanding = present(simulation.landing); ctx.beginPath(); ctx.arc(px(shownLanding[0]), py(shownLanding[1]), 18, 0, 2 * Math.PI); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 3; ctx.stroke(); }
+      if (elapsed >= times.heat && (phase === 1 || raw > 0.75)) { const shownLanding = present(simulation.landing); ctx.beginPath(); ctx.arc(px(shownLanding[0]), py(shownLanding[1]), 18, 0, 2 * Math.PI); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 3; ctx.stroke(); }
       if (mode === "simulation" && phase === 2 && raw > 0.92) { const winner = simulation.winner; rounded(125, 65, 500, 40, 8, winner.team === "Ataque" ? "#b94f32" : "#246aa7"); text(`${winner.team === "Ataque" ? "OFFENSIVE" : "DEFENSIVE"} REBOUND · ${winner.name}`, 375, 91, 13, "#fff", 800, "center"); }
       if (winnerVisible) {
         if (winnerAttacker >= 0) {
@@ -605,7 +592,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       chrome(elapsed, clock);
       ctx.restore();
     };
-    engineRef.current = { draw, scenario, ready: times.ready, total: times.total };
+    engineRef.current = { draw, scenario, ready: times.ready, total: times.total, frames: realPlayPhaseFrames(routeCount, data.actualReboundTime) };
     const initial = scenario(); scenarioRef.current = initial; elapsedRef.current = 0;
     resize(); draw(initial, 0);
     const observer = new ResizeObserver(resize); observer.observe(canvas);
@@ -619,12 +606,12 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
   const play = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    if (mode === "actual" && presentationRef.current === "still" && !paired) return;
-    if (mode === "simulation" && landingModeRef.current === "pick" && !selectedLandingRef.current) { setStatus("Choose a landing point on the court"); return; }
     if (running) {
       runRef.current += 1; if (frameRef.current) cancelAnimationFrame(frameRef.current);
       setRunning(false); setStatus("Paused — continue when ready"); return;
     }
+    if (mode === "actual" && presentationRef.current === "still") return;
+    if (mode === "simulation" && landingModeRef.current === "pick" && !selectedLandingRef.current) { setStatus("Choose a landing point on the court"); return; }
     if (elapsedRef.current >= engine.total) { elapsedRef.current = 0; scenarioRef.current = engine.scenario(); }
     const simulation = scenarioRef.current ?? engine.scenario(); scenarioRef.current = simulation;
     const run = ++runRef.current; let previous = performance.now(); let lastStep = ""; let lastSimulationStep = -2;
@@ -673,6 +660,16 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     if (playbackCommand.action === "restart") restart();
     else if (playbackCommand.action === "play" && !running) play();
     else if (playbackCommand.action === "pause" && running) play();
+    else if (playbackCommand.action === "seek" && playbackCommand.phase) {
+      runRef.current += 1; if (frameRef.current) cancelAnimationFrame(frameRef.current);
+      const engine = engineRef.current; const simulation = scenarioRef.current ?? engine?.scenario();
+      if (engine && simulation) {
+        scenarioRef.current = simulation;
+        elapsedRef.current = engine.frames[playbackCommand.phase];
+        engine.draw(simulation, elapsedRef.current);
+      }
+      setRunning(false); setStatus(`Showing ${playbackCommand.phase.replace("-", " ")}`);
+    }
   }, [playbackCommand, play, running]);
 
   const chooseLanding = (event: ReactMouseEvent<HTMLCanvasElement>) => {

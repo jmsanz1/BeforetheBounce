@@ -42,7 +42,7 @@ test('do not adjust ordinary two-pointers or threes already clear of the line', 
   assert.deepEqual(shooterOffset({ shot: { region: 'middle three' }, shotStart: [-5, 0] }), [0, 0]);
 });
 import { observedRoute } from '../src/observed.ts';
-import { playbackTimeline, realPlayTimeline, PRE_MS, REAL_ROUTE_STEP_MS } from '../src/timeline.ts';
+import { playbackTimeline, realPlayTimeline, realPlayPhaseFrames, PRE_MS, REAL_ROUTE_STEP_MS } from '../src/timeline.ts';
 
 test('real playback has no recommendation hold and follows the observed duration', () => {
   for (let count=1; count<=4; count++) {
@@ -62,6 +62,15 @@ test('guided real play explains the release model before preserving the observed
   assert.ok(t.ready > t.routes);
   assert.equal(t.ready - t.routes, 5 * REAL_ROUTE_STEP_MS + 450);
   assert.equal(t.total - t.ready, 2600);
+});
+
+test('shared phase navigation targets one ordered frame per comparison stage', () => {
+  const guided = realPlayTimeline(5, 2.6);
+  const frames = realPlayPhaseFrames(5, 2.6);
+  assert.ok(frames['build-up'] < PRE_MS);
+  assert.ok(frames.landing >= guided.heat && frames.landing < guided.fade);
+  assert.ok(frames.routes >= guided.routes && frames.routes < guided.ready);
+  assert.ok(frames.outcome >= guided.ready && frames.outcome < guided.total);
 });
 
 test('actual arrows interpolate the release and rebound boundaries without future frames', () => {

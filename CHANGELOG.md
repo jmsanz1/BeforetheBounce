@@ -10,6 +10,7 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 ### Changed
 
+- Replaced per-court presentation selectors with one shared `Still / Playback` control in the replay bar. The four central phases now act as synchronized frame selectors whenever playback is paused or Still is active.
 - Replaced Real play's fixed four-player recommendation with an adaptive comparison of zero through five rebounders. It selects the smallest plan within one percentage point of the maximum expected OREB probability; manual roles can also send all five.
 - Replaced the shooter's fixed one-second delay with half of a shot-distance flight estimate fitted from 485 local trajectories. The interface distinguishes observed ball-to-rim time from the estimate used by redesigned plays, and Play Designer's aggressive profile is now `5+0`.
 
@@ -23,7 +24,7 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 - Balanced Real play typography across headings, media selectors, playback controls, phases, and the shared player-role sidebar. Both courts use matching player-label sizes and two-line outcome banners, with larger controls in full screen and unchanged court dimensions.
 
-- Rebuilt Real play as two aligned full-court stages for actual and recommended movement. Each side independently supports `Still / Playback`, while one shared hidden timeline keeps both views at the same instant even when a Still view is changed to Playback mid-run. The recommendation holds the recorded miss fixed while projecting attacker assignments and defensive reactions.
+- Rebuilt Real play as two aligned full-court stages for actual and recommended movement on one synchronized timeline. The recommendation holds the recorded miss fixed while projecting attacker assignments and defensive reactions.
 - Added a synchronized release zoom to the active half court, 2.1-second route steps for Rebound/Get-back players, a base-colour spotlight that dims every non-moving player, half-court-safe name labels, one shared four-phase rail, restrained unnumbered Still targets, and larger recommended movement cues. The final frame now contrasts the observed rebounder with the deterministic projected winner at the same landing point. Full screen preserves the original full-court scale, moderately enlarges only the focused half courts, and its button also exits that mode.
 - Real play renders the full court with uniform FIBA proportions and preserves each possession's original attacking direction in every view.
 - Moved the analysis selector and Player roles into a persistent left sidebar, with the selected workspace on the right in every view.
