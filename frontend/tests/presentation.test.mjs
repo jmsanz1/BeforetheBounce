@@ -64,13 +64,17 @@ test('guided real play explains the release model before preserving the observed
   assert.equal(t.total - t.ready, 2600);
 });
 
-test('shared phase navigation targets one ordered frame per comparison stage', () => {
-  const guided = realPlayTimeline(5, 2.6);
-  const frames = realPlayPhaseFrames(5, 2.6);
-  assert.ok(frames['build-up'] < PRE_MS);
-  assert.ok(frames.landing >= guided.heat && frames.landing < guided.fade);
-  assert.ok(frames.routes >= guided.routes && frames.routes < guided.ready);
-  assert.ok(frames.outcome >= guided.ready && frames.outcome < guided.total);
+test('phase snapshots show the opening setup and the completed routes and rebound', () => {
+  for (let count = 0; count <= 5; count++) {
+    const guided = realPlayTimeline(count, 2.6);
+    const frames = realPlayPhaseFrames(count, 2.6);
+    assert.equal(frames['build-up'], 0);
+    assert.equal(frames.landing, guided.heat);
+    // All routes have completed, but the shot outcome has not started.
+    assert.ok(frames.routes >= guided.routes + count * REAL_ROUTE_STEP_MS);
+    assert.ok(frames.routes < guided.ready);
+    assert.equal(frames.outcome, guided.total);
+  }
 });
 
 test('actual arrows interpolate the release and rebound boundaries without future frames', () => {

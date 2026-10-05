@@ -58,6 +58,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
   const speedRef = useRef(1);
   const elapsedRef = useRef(0);
   const presentationRef = useRef(presentation);
+  const phaseFrameRef = useRef<ComparisonPhase | null>(null);
   const scenarioRef = useRef<Scenario | null>(null);
   const selectedLandingRef = useRef<Point | null>(null);
   const landingModeRef = useRef<"random" | "pick">("random");
@@ -312,6 +313,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       });
     };
     const routeIndexAt = (elapsed: number) => {
+      if (phaseFrameRef.current === "routes") return -1;
       if (routeCount <= 0 || elapsed < times.routes || elapsed >= times.ready) return -1;
       const sequence = Math.min(routeCount - 1, Math.floor((elapsed - times.routes) / REAL_ROUTE_STEP_MS));
       return paired ? pairedRouteIndices[sequence] ?? -1 : sequence;
@@ -370,7 +372,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       });
     };
     const projectedDefenceRoutes = (opacity = 0.7) => data.defenders.forEach((item) => arrow(item.start, item.end, "#65aef2", opacity, false));
-    const releaseZoomAt = (elapsed: number) => smooth((elapsed - (PRE_MS - 450)) / 900);
+    const releaseZoomAt = (elapsed: number) => phaseFrameRef.current === "landing" ? 1 : smooth((elapsed - (PRE_MS - 450)) / 900);
     const simulatedBall = (point: Point, progress: number): Point => {
       if (progress <= 0.58) {
         const t = progress / 0.58; const start = data.shotStart; const control: Point = [(start[0] + HOOP_X) / 2, start[1] / 2];
@@ -457,17 +459,17 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         defence = data.defenders.map((item) => item.start); ball = data.shotStart;
         if (mode === "actual") {
           attack = data.attackers.map((item) => item.start);
-          const heatAlpha = elapsed < times.fade ? smooth((elapsed - times.heat) / 650) : 0.52;
+          const heatAlpha = phaseFrameRef.current === "landing" ? 1 : elapsed < times.fade ? smooth((elapsed - times.heat) / 650) : 0.52;
           drawHeat(heatAlpha);
           if (paired && elapsed >= times.routes) drawRouteSpotlight(elapsed);
           if (recommended) {
-            if (paired) pairedRecommendedRoutes(elapsed, 1);
+            if (paired) pairedRecommendedRoutes(elapsed, 1, phaseFrameRef.current === "routes");
             else routes(elapsed, 1);
             if (elapsed >= times.routes) {
               if (!paired) data.attackers.filter(item => item.action === "retreat").forEach(item => arrow(item.start, item.end, item.colour, 0.75));
               projectedDefenceRoutes(paired ? 0.12 : 0.62);
             }
-          } else drawObservedRoutes(elapsed, 1);
+          } else drawObservedRoutes(elapsed, 1, phaseFrameRef.current === "routes");
           clock = shotClockLabel(0);
         } else {
           const movement = elapsed < times.move ? 0 : elapsed < times.reset
@@ -592,9 +594,12 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       chrome(elapsed, clock);
       ctx.restore();
     };
-    engineRef.current = { draw, scenario, ready: times.ready, total: times.total, frames: realPlayPhaseFrames(routeCount, data.actualReboundTime) };
-    const initial = scenario(); scenarioRef.current = initial; elapsedRef.current = 0;
-    resize(); draw(initial, 0);
+    const frames = realPlayPhaseFrames(routeCount, data.actualReboundTime);
+    engineRef.current = { draw, scenario, ready: times.ready, total: times.total, frames };
+    const initial = scenario(); scenarioRef.current = initial;
+    phaseFrameRef.current = isStill() ? "routes" : null;
+    elapsedRef.current = isStill() ? frames.routes : 0;
+    resize(); draw(initial, elapsedRef.current);
     const observer = new ResizeObserver(resize); observer.observe(canvas);
     setSimulationStep(-1);
     const initialStill = isStill();
@@ -612,6 +617,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     }
     if (mode === "actual" && presentationRef.current === "still") return;
     if (mode === "simulation" && landingModeRef.current === "pick" && !selectedLandingRef.current) { setStatus("Choose a landing point on the court"); return; }
+    phaseFrameRef.current = null;
     if (elapsedRef.current >= engine.total) { elapsedRef.current = 0; scenarioRef.current = engine.scenario(); }
     const simulation = scenarioRef.current ?? engine.scenario(); scenarioRef.current = simulation;
     const run = ++runRef.current; let previous = performance.now(); let lastStep = ""; let lastSimulationStep = -2;
@@ -648,6 +654,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
   const restart = () => {
     if (mode === "actual" && presentationRef.current === "still" && !paired) return;
     runRef.current += 1; if (frameRef.current) cancelAnimationFrame(frameRef.current);
+    phaseFrameRef.current = null;
     elapsedRef.current = 0; const engine = engineRef.current;
     if (engine) { scenarioRef.current = engine.scenario(); engine.draw(scenarioRef.current, 0); }
     setSimulationStep(-1);
@@ -665,6 +672,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       const engine = engineRef.current; const simulation = scenarioRef.current ?? engine?.scenario();
       if (engine && simulation) {
         scenarioRef.current = simulation;
+        phaseFrameRef.current = playbackCommand.phase;
         elapsedRef.current = engine.frames[playbackCommand.phase];
         engine.draw(simulation, elapsedRef.current);
       }

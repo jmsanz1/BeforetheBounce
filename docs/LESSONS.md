@@ -82,8 +82,8 @@ When a lesson becomes a permanent product boundary, promote it to `AGENTS.md` or
 - Status: Active
 - Symptom: Independent Still/Playback controls allowed the two sides of one comparison to communicate different moments or modes.
 - Cause: Presentation was modelled as a per-court choice even though actual and recommended movement share one comparison timeline.
-- Prevention: Keep stable canvas keys, one shared presentation mode, and one shared command stream. Phase navigation must seek both engines to deterministic frames derived from the same timeline.
-- Verification: In Still and in paused Playback, select every central phase and confirm both courts show the same stage. While playback runs, confirm all four phase buttons are disabled.
+- Prevention: Keep stable canvas keys, one shared presentation mode, and one shared command stream. Phase navigation must seek both engines to deterministic frames derived from the same timeline. Still defaults to all completed routes; Playback defaults to the beginning.
+- Verification: In Still and in paused Playback, select every central phase and confirm both courts show the same stage. Check start frames for Build-up/Landing heatmap, end frames for Player routes/Shot & rebound, and the default frame after changing media modes. While playback runs, confirm all four phase buttons are disabled.
 - Encoded in: `frontend/src/App.tsx`, `frontend/src/ReboundCanvas.tsx`
 
 ### L-2026-10-05-01 — Release orientation must not use later transition positions
