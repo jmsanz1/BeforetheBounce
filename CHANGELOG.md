@@ -10,6 +10,9 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 ### Changed
 
+- Replaced Real play's fixed four-player recommendation with an adaptive comparison of zero through five rebounders. It selects the smallest plan within one percentage point of the maximum expected OREB probability; manual roles can also send all five.
+- Replaced the shooter's fixed one-second delay with half of a shot-distance flight estimate fitted from 485 local trajectories. The interface distinguishes observed ball-to-rim time from the estimate used by redesigned plays, and Play Designer's aggressive profile is now `5+0`.
+
 - Fixed replay orientation using release-time tracking rather than the end of the tracking window. Focusing on half court now preserves the observed attacking end even when the later transition crosses midcourt; no layout or zoom sizes changed.
 
 - Focused the selectable analysis on observed defensive rebounds while retaining both outcomes in model reference data. Added expected offensive-rebound probability and a reproducible held-out-game opportunity report with an explicit holding-position baseline.

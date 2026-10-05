@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from beforethebounce.opportunities import defensive_rebound_shots, summarize_opportunities
+from beforethebounce.opportunities import defensive_rebound_shots, recommend_model_plan, summarize_opportunities
 
 
 def test_cohort_excludes_offensive_and_unknown_outcomes_without_mutating_reference():
@@ -18,3 +18,23 @@ def test_summary_counts_expectations_not_winners_and_keeps_negative_gains():
     assert result["expected_oreb_recommended"] == pytest.approx(.8)
     assert result["expected_increment"] == pytest.approx(.2)
     assert summarize_opportunities([])["recommended_rate"] is None
+
+
+def test_model_plan_uses_fewest_count_within_one_point_of_maximum(monkeypatch):
+    choice = pd.DataFrame({"offense": [1] * 5, "player_id": range(5)})
+    probabilities = {0: .10, 1: .25, 2: .39, 3: .445, 4: .451, 5: .454}
+
+    def assignment(_choice, _surface, _time, crashers=0, selected_player_ids=None, retreat_player_ids=()):
+        selected = set(selected_player_ids if selected_player_ids is not None else range(crashers))
+        return pd.DataFrame({"player_id": range(5), "active": [i in selected for i in range(5)]})
+
+    monkeypatch.setattr("beforethebounce.opportunities.assign_attacker_zones", assignment)
+    monkeypatch.setattr("beforethebounce.opportunities.project_defender_positions", lambda *args: pd.DataFrame())
+    monkeypatch.setattr(
+        "beforethebounce.opportunities.simulated_offensive_rebound_probability",
+        lambda _surface, recommendation, _defenders: probabilities[int(recommendation.active.sum())],
+    )
+    recommendation, _, detail = recommend_model_plan(choice, pd.DataFrame(), 1.7)
+    assert int(recommendation.active.sum()) == 3
+    assert detail["selectedRebounders"] == 3
+    assert detail["maximumExpectedOffensiveRebound"] == pytest.approx(.454)

@@ -2,7 +2,7 @@
 import pandas as pd
 import pytest
 
-from beforethebounce.simulation import _tracking_transform
+from beforethebounce.simulation import _tracking_transform, observed_rim_arrival_s
 
 
 @pytest.mark.parametrize("orientation", [-1.0, 1.0])
@@ -28,3 +28,13 @@ def test_orientation_uses_release_even_when_everyone_later_crosses_half_court(
 
 def test_missing_tracking_keeps_default_orientation():
     assert _tracking_transform(pd.DataFrame(), pd.DataFrame(), pd.DataFrame()) == 1.0
+
+
+def test_observed_rim_arrival_uses_initial_three_dimensional_approach():
+    tracking = pd.DataFrame([
+        dict(frame=100, shot_frame=100, ball_x_m=-7.0, ball_y_m=0.0, ball_z_m=2.1),
+        dict(frame=115, shot_frame=100, ball_x_m=-10.0, ball_y_m=0.2, ball_z_m=4.2),
+        dict(frame=131, shot_frame=100, ball_x_m=-12.7, ball_y_m=0.1, ball_z_m=3.1),
+        dict(frame=150, shot_frame=100, ball_x_m=-12.6, ball_y_m=0.2, ball_z_m=1.0),
+    ])
+    assert observed_rim_arrival_s(tracking, 1.0) == pytest.approx(1.24)

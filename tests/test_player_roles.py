@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from beforethebounce.landing import assign_attacker_zones, recommend_strategy_profile
+from beforethebounce.landing import assign_attacker_zones, estimated_rim_arrival_s, recommend_strategy_profile
 
 @pytest.fixture
 def state_and_surface():
@@ -53,7 +53,7 @@ def test_no_crashers_is_a_valid_balance_strategy(state_and_surface):
 
 @pytest.mark.parametrize(
     ("profile", "rebounders", "retreaters", "holders"),
-    [("aggressive", 4, 1, 0), ("balanced", 2, 2, 1), ("defensive", 1, 4, 0)],
+    [("aggressive", 5, 0, 0), ("balanced", 2, 2, 1), ("defensive", 1, 4, 0)],
 )
 def test_strategy_profiles_enforce_coaching_risk_budgets(
     state_and_surface, profile, rebounders, retreaters, holders
@@ -65,7 +65,9 @@ def test_strategy_profiles_enforce_coaching_risk_budgets(
     assert int((result.role == "Cubre contraataque").sum()) == retreaters
     assert int((result.role == "Mantiene balance").sum()) == holders
     shooter = result.loc[result.shooter.astype(bool)].iloc[0]
-    assert shooter.movement_delay_s == (1.0 if shooter.active else 0.0)
+    assert shooter.movement_delay_s == pytest.approx(
+        estimated_rim_arrival_s(7.0) / 2 if shooter.active else 0.0
+    )
 
 
 def test_balanced_profile_recalculates_transition_cover_from_current_positions(state_and_surface):
@@ -82,21 +84,22 @@ def test_balanced_profile_recalculates_transition_cover_from_current_positions(s
         (second_player.x_target, second_player.y_target)
     )
 
-@pytest.mark.parametrize('selected,retreat', [((0,0),()),((8,),()),((0,1,2,3,4),()),((0,),(0,)),((1,),(8,))])
+@pytest.mark.parametrize('selected,retreat', [((0,0),()),((8,),()),((0,),(0,)),((1,),(8,))])
 def test_invalid_selections_are_rejected(state_and_surface, selected, retreat):
     state,surface=state_and_surface
     with pytest.raises(ValueError):
         assign_attacker_zones(state,surface,1.7,selected_player_ids=selected,retreat_player_ids=retreat)
 
 
-@pytest.mark.parametrize("duration", [0.5, 1.0, 1.7, 4.0])
-def test_shooter_reach_uses_one_second_release_delay(state_and_surface, duration):
+@pytest.mark.parametrize("duration", [0.5, 0.7, 1.7, 4.0])
+def test_shooter_reach_uses_half_flight_release_delay(state_and_surface, duration):
     state, surface = state_and_surface
     result = assign_attacker_zones(state, surface, duration, selected_player_ids=(0, 2))
     shooter = result.loc[result.player_id == 0].iloc[0]
-    assert shooter.movement_delay_s == 1.0
+    expected_delay = estimated_rim_arrival_s(7.0) / 2
+    assert shooter.movement_delay_s == pytest.approx(expected_delay)
     assert shooter.distance_m <= shooter.max_reach_m + 1e-9
-    if duration <= 1:
+    if duration <= expected_delay:
         assert shooter.distance_m == 0
         assert shooter.max_reach_m == 0
     else:
@@ -114,6 +117,13 @@ def test_perimeter_shooter_is_eligible_for_automatic_selection(state_and_surface
     assert plan.loc[plan.active, "player_id"].tolist() == [0]
 
 
+def test_all_five_attackers_can_be_sent_to_rebound(state_and_surface):
+    state, surface = state_and_surface
+    result = assign_attacker_zones(state, surface, 1.7, selected_player_ids=(0, 1, 2, 3, 4))
+    assert result.active.all()
+    assert (result.role == "Carga el rebote").all()
+
+
 def test_delay_reaches_animation_payload_and_outcomes_do_not_drive_estimates(state_and_surface):
     from beforethebounce.landing import project_defender_positions
     from beforethebounce.simulation import rebound_simulation_payload
@@ -123,7 +133,7 @@ def test_delay_reaches_animation_payload_and_outcomes_do_not_drive_estimates(sta
     plan = assign_attacker_zones(state, surface, 1.7, selected_player_ids=(0,))
     defenders = project_defender_positions(state, plan, surface)
     payload = rebound_simulation_payload(pd.DataFrame(), surface, plan, defenders, 1.7)
-    assert next(player for player in payload["attackers"] if player["id"] == 0)["movementDelayS"] == 1.0
+    assert next(player for player in payload["attackers"] if player["id"] == 0)["movementDelayS"] == pytest.approx(estimated_rim_arrival_s(7.0) / 2)
     assert all(player["movementDelayS"] == 0 for player in payload["attackers"] if player["id"] != 0)
     expected = conversion_estimate(state, surface, 1.7, plan, defenders)
     changed_outcome = state.assign(actual_offensive_rebound=1, rebound_x_m=999, rebound_y_m=999)

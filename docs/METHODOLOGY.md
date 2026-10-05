@@ -22,13 +22,17 @@ An empirical kernel surface is conditioned on shot location, shot type, region, 
 
 ## Coordinated assignment
 
-The assignment layer sends selected attackers to distinct reachable landing zones. Its objective balances landing probability mass, travel time, overlap, spacing, and defensive friction. The shooter is eligible for both automatic and manual selection. When assigned to rebound, the shooter starts exactly 1 second after release: the acceleration/speed envelope uses max(0, estimated rebound time minus 1 second), with no minimum reach floor. A rebound occurring before that delay permits no shooter travel. Other players retain their existing movement envelope. The delay also applies to recommended playback and simulations, never to observed tracking.
+The assignment layer sends selected attackers to distinct reachable landing zones. Its objective balances landing probability mass, travel time, overlap, spacing, and defensive friction. All five attackers, including the shooter and passer, are eligible for automatic and manual selection.
+
+Real play evaluates coordinated plans with zero through five rebounders. For each count, everyone not rebounding is assigned transition cover. The displayed recommendation is the smallest count whose integrated team offensive-rebound probability is within one percentage point of the best candidate. This is a transparent materiality rule: it avoids sacrificing another transition player for a negligible model gain. It is not a learned transition-value optimum because transition points conceded are not available in the dataset.
+
+When assigned to rebound, the shooter starts halfway through estimated ball flight. Flight time is a clipped linear release-time estimate, `0.7977 + 0.0828 × shot distance (m)`, fitted on 485 local tracking trajectories with a median observed flight of 1.32 seconds. The selected play's future trajectory is not used by the recommendation. The acceleration/speed envelope uses the remaining time until the expected rebound, with no minimum reach floor for the shooter. Recommended playback uses the same delay; observed playback remains untouched. The interface may show observed ball-to-rim time as descriptive evidence, separately from the release-time estimate used by the plan.
 
 The coaching profiles fix the risk budget before optimisation:
 
 | Profile | Rebound | Get back | Hold |
 |---|---:|---:|---:|
-| Aggressive | 4 | 1 | 0 |
+| Aggressive | 5 | 0 | 0 |
 | Balanced | 2 | 2 | 1 |
 | Defensive | 1 | 4 | 0 |
 

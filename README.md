@@ -10,12 +10,13 @@ This repository is a reproducible interactive entry for the PySport Analytics Cu
 - Replays the real possession from 3.2 seconds before release through the observed rebound, with the release-time heatmap and observed routes revealed before the outcome.
 - Estimates a shot-conditioned landing surface without using future rebound information.
 - Assigns distinct, reachable offensive-rebound zones while accounting for travel, spacing, defenders, and transition safety.
+- Compares plans with zero through five rebounders in Real play, then recommends the fewest players whose expected rebound probability is within one percentage point of the maximum.
 - Compares expected possession value with and without the modelled offensive-rebound continuation.
 - Gives offensive-rebound probability the same prominence as expected points.
 - Simulates a random rebound or lets the user choose where the ball will land.
 - Provides a Play Designer in which every player can be dragged and matched defenders respond automatically.
 - Recalculates the plan under three coaching profiles:
-  - **Aggressive:** four rebounders and one safety.
+  - **Aggressive:** all five attackers rebound.
   - **Balanced:** two rebounders, two players getting back, and one holding.
   - **Defensive:** one rebounder and four players getting back.
 - Keeps the observed replay separate from every recommendation and simulation.
@@ -26,7 +27,7 @@ This repository is a reproducible interactive entry for the PySport Analytics Cu
 2. Use **Real play** to compare the observed possession and recommended positioning side by side. Each court can be Still or Playback, while one Play control and one hidden timeline keep both at the same instant when either presentation changes. At release, both views focus on the active half court and isolate one assigned mover at a time while everyone else fades into the background. A shared phase rail explains the sequence, and the comparison can be opened full screen. The recommendation keeps the recorded shot and landing fixed while projecting attacker and defender movement, then identifies the modelled winner of that counterfactual race separately from the real rebounder.
 3. Use **Simulations** to sample a random or chosen rebound landing and winner.
 4. Use **Play designer** to move players, select a coaching profile, and simulate the redesigned possession.
-5. Override any attacker's role with **Rebound**, **Hold**, or **Get back**. Roles are mutually exclusive and at most four players may rebound.
+5. Override any attacker's role with **Rebound**, **Hold**, or **Get back**. Roles are mutually exclusive and any of the five attackers may rebound.
 
 ## Method in brief
 
@@ -94,7 +95,7 @@ For frontend development, run `npm --prefix frontend run dev` in another termina
 ```text
 GET /api/catalog
 GET /api/validation
-GET /api/analysis/{shot_id}?crashers=0..4
+GET /api/analysis/{shot_id}?crashers=0..5
 GET /api/analysis/{shot_id}?rebounders=id,id&retreat=id
 GET /api/designer/{shot_id}?x=-10.2&y=3.4&profile=balanced
 GET /api/designer/{shot_id}?x=-10.2&y=3.4&positions=id:x:y;id:x:y
@@ -113,7 +114,7 @@ npm --prefix frontend run build
 
 Use `scripts/validate.py --json` for the machine-readable validation report.
 
-The app now selects observed **defensive rebounds** as offensive-rebound opportunities. The shooter can crash after a 1-second release delay. To estimate opportunities across the full defensive-rebound sample, run `python scripts/rebound_opportunities.py --profile balanced --summary` (also accepts `aggressive` and `defensive`). This reports expected rebounds under the plan and under a holding-at-release baseline, not proven conversions. Each evaluated game is excluded from the landing reference; all outcomes remain in training/reference data. Use `--limit 2` only for an explicitly incomplete smoke test. See [methodology](docs/METHODOLOGY.md).
+The app now selects observed **defensive rebounds** as offensive-rebound opportunities. The shooter may crash after half the estimated ball flight; that estimate uses only shot distance and a fit from 485 valid local tracking trajectories. To estimate opportunities across the full defensive-rebound sample, run `python scripts/rebound_opportunities.py --profile balanced --summary` (also accepts `aggressive` and `defensive`). This reports expected rebounds under the plan and under a holding-at-release baseline, not proven conversions. Each evaluated game is excluded from the landing reference; all outcomes remain in training/reference data. Use `--limit 2` only for an explicitly incomplete smoke test. See [methodology](docs/METHODOLOGY.md).
 
 ```powershell
 .venv\Scripts\python.exe scripts\prepare_web_data.py --data-root "C:\path\to\opendata-basketball\data"

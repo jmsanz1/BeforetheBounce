@@ -26,7 +26,7 @@ FastAPI ────────────────────────
 - `GET /api/analysis/{shot_id}`: observed release scenario, recommendation, tracking, and simulation payload.
 - `GET /api/designer/{shot_id}`: counterfactual coordinates, defender responses, recommendation, and value estimates.
 
-Analysis accepts either an automatic `crashers=0..4` count or explicit `rebounders` and `retreat` IDs. Designer also accepts `positions=id:x:y;...` and the profiles `aggressive`, `balanced`, or `defensive`. Explicit roles override the selected profile.
+Analysis accepts either the default adaptive Real-play recommendation, an explicit `crashers=0..5` count, or explicit `rebounders` and `retreat` IDs. Designer also accepts `positions=id:x:y;...` and the profiles `aggressive`, `balanced`, or `defensive`. Explicit roles override the selected profile.
 
 The analysis payload carries an `orientation` multiplier for observed tracking. Real play uses it for full-court playback, so a possession remains at its recorded basket. Recommended positioning keeps the model's normalized coordinates for every calculation, then mirrors them only for presentation and crops the SVG to the recorded left or right half-court.
 

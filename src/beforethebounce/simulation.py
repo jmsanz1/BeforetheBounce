@@ -7,6 +7,9 @@ import json
 import numpy as np
 import pandas as pd
 
+HOOP_X_M = -41.75 * 0.3048
+RIM_HEIGHT_M = 10.0 * 0.3048
+
 
 def _tracking_transform(
     tracking: pd.DataFrame,
@@ -37,6 +40,30 @@ def _tracking_transform(
     direct = float(np.linalg.norm(observed - target, axis=1).mean())
     rotated = float(np.linalg.norm(-observed - target, axis=1).mean())
     return -1.0 if rotated < direct else 1.0
+
+
+def observed_rim_arrival_s(tracking: pd.DataFrame, orientation: float) -> float | None:
+    """Return the observed closest approach to the rim during initial flight."""
+    required = {"frame", "shot_frame", "ball_x_m", "ball_y_m", "ball_z_m"}
+    if tracking.empty or not required <= set(tracking.columns):
+        return None
+    shot_frame = int(tracking["shot_frame"].iloc[0])
+    ball = tracking.drop_duplicates("frame").copy()
+    ball = ball[
+        ball["frame"].between(shot_frame, shot_frame + 45)
+        & ball[["ball_x_m", "ball_y_m", "ball_z_m"]].notna().all(axis=1)
+    ]
+    if ball.empty:
+        return None
+    distance = np.sqrt(
+        (orientation * ball["ball_x_m"] - HOOP_X_M) ** 2
+        + (orientation * ball["ball_y_m"]) ** 2
+        + (ball["ball_z_m"] - RIM_HEIGHT_M) ** 2
+    )
+    closest = distance.idxmin()
+    if float(distance.loc[closest]) > 1.25:
+        return None
+    return round((int(ball.loc[closest, "frame"]) - shot_frame) / 25.0, 3)
 
 
 def rebound_simulation_html(
@@ -70,6 +97,7 @@ def rebound_simulation_payload(
     shooter = recommendations.loc[recommendations["shooter"]].iloc[0]
     shot_frame = int(tracking["shot_frame"].iloc[0]) if not tracking.empty else 0
     orientation = _tracking_transform(tracking, recommendations, defender_positions)
+    rim_arrival = observed_rim_arrival_s(tracking, orientation)
 
     def player_track(player_id: int) -> list[list[float]]:
         if tracking.empty:
@@ -125,6 +153,7 @@ def rebound_simulation_payload(
         "ballTrack": ball_track,
         "shotStart": [float(shooter["x_current"]), float(shooter["y_current"])],
         "flightTime": float(available_time_s),
+        "observedRimTimeS": rim_arrival,
         "orientation": orientation,
     }
 

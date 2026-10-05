@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { timeline, SETTLE_MS, OUTCOME_MS, ROUTE_MS } from '../src/timeline.ts';
 import { delayedMovement } from '../src/timeline.ts';
 
-test('shooter starts after one physical second, regardless of presentation pace', () => {
+test('shooter starts after the configured physical delay, regardless of presentation pace', () => {
   assert.equal(delayedMovement(.49, 2, 1), 0);
   assert.equal(delayedMovement(.5, 2, 1), 0);
   assert.ok(delayedMovement(.6, 2, 1) > 0);

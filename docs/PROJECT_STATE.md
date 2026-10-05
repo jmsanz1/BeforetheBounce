@@ -1,7 +1,7 @@
 # Current project state
 
-Last updated: 2026-10-04
-Last verified: frontend build, 9 presentation tests, 38 Python tests (full suite plus added payload/leakage regression); normal-view browser QA and live API check of the 436 defensive-only choices. Fullscreen visual recheck was blocked by browser permission (not granted).
+Last updated: 2026-10-05
+Last verified: 45 Python tests, frontend build, 9 presentation tests, and browser QA of the adaptive 2/5 Real-play recommendation, observed 1.24 s ball-to-rim metric, manual 5/5 selection, and Play Designer's aggressive 5/5 profile. A sample of Real-play recommendations produced 0, 2, and 4 rebounders rather than a fixed count.
 
 ## Product now
 
@@ -10,6 +10,8 @@ Before the Bounce is a working React/FastAPI decision-support application. A use
 Real play keeps actual movement on the left and recommended positioning on the right. Each court has its own `Still / Playback` selector, but both views always share one Play/Pause control, restart, speed, shot clock, and hidden timeline. Switching a running Still view to Playback therefore reveals the same instant as the other court. The build-up begins on the full court; at release both views focus on the correct attacking half. Rebound/Get-back players are then shown in roster order with a 2.1-second model-time step. The same player is spotlighted simultaneously on both courts while every other player and defender fades into the base interface colour. One shared phase rail identifies Build-up, Landing heatmap, Player routes, and Shot & rebound; the active-player label remains below the court. Player name labels are constrained to the visible half court after zoom. Recommended Still routes use small, unnumbered endpoints. The final frame contrasts the recorded rebounder on the left with the deterministic projected winner at the same landing point on the right. In full screen, the full-court build-up retains its normal scale and the focused half courts are cropped/centred without additional enlargement; the same button enters and exits that mode.
 
 Play Designer supports three coordinated coaching profiles and manual role overrides. Every attacker and defender can be moved. Primary defenders follow moved attackers unless moved explicitly; the shooter's closeout uses separate rim-aware geometry. The redesigned coordinates rebuild the landing surface, assignments, offensive-rebound probability, and expected possession value.
+
+Real play no longer assumes a fixed rebounder count. It compares zero through five coordinated plans and displays the smallest plan within one percentage point of the maximum expected OREB probability. On the selected Patty Mills example this produces 2/5 at 31.8%, with three players covering transition; all five remain manually selectable. Play Designer keeps explicit coaching budgets, with aggressive now 5/5.
 
 ## Stable product decisions
 
@@ -24,8 +26,9 @@ Play Designer supports three coordinated coaching profiles and manual role overr
 - Designer make, landing, and second-chance estimates exclude the selected game; the standard landing estimate excludes the selected shot itself.
 - The small public sample remains the sole evidence base, so the product exposes limited support rather than claiming player-level talent.
 - No height or other external player data is used.
-- Automatic plans use at most four rebounders, including the shooter. A rebounding shooter starts 1 second after release; reachable distance is reduced accordingly.
-- Coaching profiles are aggressive `4+1`, balanced `2+2+1`, and defensive `1+4`.
+- All five attackers, including shooter and passer, may rebound. Real play selects a near-maximal count rather than filling a quota.
+- A rebounding shooter begins halfway through a distance-based flight estimate fitted from 485 valid local trajectories; observed ball-to-rim time is shown separately and never used as a recommendation input.
+- Coaching profiles are aggressive `5+0`, balanced `2+2+1`, and defensive `1+4`.
 
 ## Defensive-rebound opportunity analysis
 
@@ -35,7 +38,7 @@ The real-play Landing heatmap pause lasts one extra wall-clock second at 1x. No 
 
 ## Current evidence
 
-- Complete balanced opportunity run: 98.39 expected offensive rebounds versus 56.22 holding release positions across 436 observed defensive rebounds (+42.17 within-model). See `docs/OPPORTUNITY_REPORT.md` for interpretation and reproduction; these are not proven historical conversions.
+- Complete balanced opportunity run: 98.50 expected offensive rebounds versus 56.22 holding release positions across 436 observed defensive rebounds (+42.27 within-model). See `docs/OPPORTUNITY_REPORT.md` for interpretation and reproduction; these are not proven historical conversions.
 
 - 655 eligible misses across 10 held-out games.
 - Choice log loss: 2.242 versus 2.485 uniform.
@@ -60,6 +63,7 @@ No implementation is intentionally left half-finished. Simulations remains avail
 - Ten public games are insufficient for credible player-specific rebounding talent.
 - Expected second-chance value is observational, not causal.
 - Transition cover is a geometry heuristic; transition points conceded are not modelled.
+- The one-percentage-point near-max rule is an explicit materiality threshold, not a learned economic value for transition defence.
 - The Recommended final winner is a deterministic player projection at the recorded landing; it does not display outcome uncertainty or team-rebound alternatives.
 - The ball path is a top-down explanatory animation rather than a fitted 3D trajectory.
 - Broadcast tracking measures player centres, not feet.

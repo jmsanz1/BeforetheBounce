@@ -135,6 +135,14 @@ export interface DesignerSummary {
 }
 
 export interface AnalysisPayload {
+  observedRimTimeS?: number | null;
+  modelRecommendation?: {
+    selectedRebounders: number;
+    expectedOffensiveRebound: number;
+    maximumExpectedOffensiveRebound: number;
+    nearMaxGap: number;
+    candidates: { rebounders: number; expectedOffensiveRebound: number }[];
+  } | null;
   conversion?: { baseline: number; recommended: number; gain: number };
   surface: [number, number, number, number, boolean][];
   attackers: Attacker[];
@@ -162,6 +170,7 @@ export interface AnalysisPayload {
   metrics: {
     effectiveSamples: number;
     availableTimeS: number;
+    estimatedRimArrivalS: number;
     crashers: number;
     balance: number;
     likelyMass: number;

@@ -31,6 +31,7 @@ from beforethebounce.landing import (  # noqa: E402
     assign_attacker_zones,
     estimate_landing_surface,
     estimate_landing_surface_at,
+    estimated_rim_arrival_s,
     project_defender_positions,
     recommend_strategy_profile,
 )
@@ -46,7 +47,7 @@ from beforethebounce.designer import (  # noqa: E402
     simulated_offensive_rebound_probability,
 )
 from beforethebounce.simulation import rebound_simulation_payload  # noqa: E402
-from beforethebounce.opportunities import conversion_estimate, defensive_rebound_shots  # noqa: E402
+from beforethebounce.opportunities import conversion_estimate, defensive_rebound_shots, recommend_model_plan  # noqa: E402
 
 app = FastAPI(title="Before the Bounce", version="0.2.0")
 app.add_middleware(
@@ -138,15 +139,17 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
     tracking = _game_tracking(game_id)
     shot_tracking = tracking[tracking["shot_frame"] == shot_frame].copy()
     surface, effective_samples, available_time_s = estimate_landing_surface(choices, shot_id)
-    recommendations = assign_attacker_zones(
-        choice_set,
-        surface,
-        available_time_s,
-        crashers=crashers,
-        selected_player_ids=rebounders,
-        retreat_player_ids=retreat,
-    )
-    defenders = project_defender_positions(choice_set, recommendations, surface)
+    model_recommendation = None
+    if rebounders is None and not retreat:
+        recommendations, defenders, model_recommendation = recommend_model_plan(
+            choice_set, surface, available_time_s
+        )
+    else:
+        recommendations = assign_attacker_zones(
+            choice_set, surface, available_time_s, crashers=crashers,
+            selected_player_ids=rebounders, retreat_player_ids=retreat,
+        )
+        defenders = project_defender_positions(choice_set, recommendations, surface)
     shooter = choice_set.loc[choice_set["shooter"] == 1].iloc[0]
     payload = rebound_simulation_payload(
         shot_tracking,
@@ -194,6 +197,7 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
             "metrics": {
                 "effectiveSamples": effective_samples,
                 "availableTimeS": available_time_s,
+                "estimatedRimArrivalS": estimated_rim_arrival_s(float(shooter["shot_distance_m"])),
                 "crashers": int(recommendations["active"].sum()),
                 "balance": int((~recommendations["active"]).sum()),
                 "likelyMass": float(surface.loc[surface["likely"], "mass"].sum()),
@@ -219,6 +223,7 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
         }
     )
     payload["conversion"] = conversion_estimate(choice_set, surface, available_time_s, recommendations, defenders)
+    payload["modelRecommendation"] = model_recommendation
     return payload
 
 
@@ -455,6 +460,7 @@ def _designer_analysis(
             "metrics": {
                 "effectiveSamples": int(edited["landing_effective"]),
                 "availableTimeS": float(edited["available_time_s"]),
+                "estimatedRimArrivalS": estimated_rim_arrival_s(float(edited["shot_class"]["distance_m"])),
                 "crashers": int(edited["recommendations"]["active"].sum()),
                 "balance": int((~edited["recommendations"]["active"]).sum()),
                 "likelyMass": float(edited["surface"].loc[edited["surface"]["likely"], "mass"].sum()),
@@ -574,7 +580,7 @@ def catalog() -> dict:
 
 
 @app.get("/api/analysis/{shot_id}")
-def analysis(shot_id: str, crashers: int = Query(default=4, ge=0, le=4), rebounders: str | None = Query(default=None), retreat: str = Query(default="")) -> dict:
+def analysis(shot_id: str, crashers: int = Query(default=4, ge=0, le=5), rebounders: str | None = Query(default=None), retreat: str = Query(default="")) -> dict:
     try:
         selected = tuple(sorted(int(value) for value in rebounders.split(",") if value.strip())) if rebounders is not None else None
         back = tuple(sorted(int(value) for value in retreat.split(",") if value.strip()))
@@ -590,7 +596,7 @@ def designer(
     shot_id: str,
     x: float = Query(ge=-14.325, le=0.0),
     y: float = Query(ge=-7.62, le=7.62),
-    crashers: int = Query(default=4, ge=0, le=4),
+    crashers: int = Query(default=4, ge=0, le=5),
     rebounders: str | None = Query(default=None),
     retreat: str = Query(default=""),
     positions: str = Query(default=""),

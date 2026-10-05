@@ -11,7 +11,7 @@ const surname = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;
 const pct = (value: number) => `${Math.round(value * 100)}%`;
 const COURT_MARGIN = 0.15;
 const STRATEGIES: { id: StrategyProfile; label: string; detail: string }[] = [
-  { id: "aggressive", label: "Aggressive", detail: "4 crash · 1 safety" },
+  { id: "aggressive", label: "Aggressive", detail: "5 crash · no safety" },
   { id: "balanced", label: "Balanced", detail: "2 crash · 2 back" },
   { id: "defensive", label: "Defensive", detail: "1 crash · 4 back" },
 ];

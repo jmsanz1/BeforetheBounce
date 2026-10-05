@@ -150,7 +150,7 @@ export default function CourtOverview({ data, kind, pending = false }: { data: A
         </g>}
         {actual && data.actualLanding && (() => { const landing = present(data.actualLanding); return <g><circle cx={sx(landing[0])} cy={sy(landing[1])} r={18} fill="none" stroke="#b56b24" strokeWidth={2} strokeDasharray="4 3"/><title>Observed rebound location</title></g>; })()}
       </svg>
-      <div className="sheet-note">{actual ? "Solid arrows = observed paths. Squares = defenders at release." : "Max. 4 rebounders · Get back: towards half court within available time."}</div>
+      <div className="sheet-note">{actual ? "Solid arrows = observed paths. Squares = defenders at release." : "Up to 5 rebounders · Get back: towards half court within available time."}</div>
     </figure>
   );
 }

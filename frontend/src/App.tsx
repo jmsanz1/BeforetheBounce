@@ -122,9 +122,7 @@ export default function App() {
         ? previous.roles
         : Object.fromEntries(roleSource.attackers.map(player => [player.id, player.action]));
       const next = { ...current, [id]: action };
-      return Object.values(next).filter(value => value === "rebound").length > 4
-        ? previous
-        : { shotId, roles: next };
+      return { shotId, roles: next };
     });
   };
   const gameNames = new Map(catalog.map(shot => [shot.gameId, `${shot.homeTeam} – ${shot.awayTeam}`]));
@@ -221,7 +219,6 @@ export default function App() {
                 <div className="role-roster">
                   {displayed.attackers.map((player, index) => {
                     const action = roles?.[player.id] ?? player.action;
-                    const reboundCount = displayed.attackers.filter(item => (roles?.[item.id] ?? item.action) === "rebound").length;
                     const assignment = displayed.assignments.find(row => row.player === player.name);
                     const cue = action === "rebound"
                       ? `${Math.round((assignment?.zone_coverage ?? 0) * 100)}% landing coverage`
@@ -231,7 +228,7 @@ export default function App() {
                     return <div key={player.id} className="role-player">
                       <div className="role-player-identity"><span className="role-player-name"><b style={{ background: player.colour }}>{index + 1}</b>{surname(player.name)}</span><small>{cue}</small></div>
                       <div className="role-picker" role="group" aria-label={`Role for ${player.name}`}>
-                        {(["rebound", "hold", "retreat"] as AttackerAction[]).map(option => <button key={option} type="button" className={action === option ? "active" : ""} disabled={option === "rebound" && reboundCount >= 4 && action !== "rebound"} onClick={() => changeRole(player.id, option)}>{option === "rebound" ? "Rebound" : option === "hold" ? "Hold" : "Get back"}</button>)}
+                        {(["rebound", "hold", "retreat"] as AttackerAction[]).map(option => <button key={option} type="button" className={action === option ? "active" : ""} onClick={() => changeRole(player.id, option)}>{option === "rebound" ? "Rebound" : option === "hold" ? "Hold" : "Get back"}</button>)}
                       </div>
                     </div>;
                   })}
@@ -241,7 +238,7 @@ export default function App() {
             </div>
             <section className={`metric-strip ${busy ? "is-refreshing" : ""}`}>
               <Metric label="Expected offensive rebound" value={`${Math.round(100 * (displayed.designer?.probabilities.offensiveRebound ?? displayed.conversion?.recommended ?? 0))}%`} />
-              <Metric label="Time to rebound" value={`${displayed.metrics.availableTimeS.toFixed(2)} s`} accent="#66d1ff" />
+              <Metric label={activeView === "designer" ? "Estimated ball to rim" : "Observed ball to rim"} value={`${(activeView === "designer" ? displayed.metrics.estimatedRimArrivalS : displayed.observedRimTimeS ?? displayed.metrics.estimatedRimArrivalS).toFixed(2)} s`} accent="#66d1ff" />
               <Metric label="Attack the glass" value={`${displayed.metrics.crashers} / 5`} accent="#ff7a4b" />
               <Metric label="Transition balance" value={`${displayed.metrics.balance} / 5`} accent="#77d59a" />
               <Metric label="Actual rebound" value={displayed.shot.actualOffensiveRebound ? "OFF" : "DEF"} accent={displayed.shot.actualOffensiveRebound ? "#ff7a4b" : "#65aef2"} />

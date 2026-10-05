@@ -9,6 +9,17 @@ import pandas as pd
 
 PLAYER_COLOURS = ["#D1495B", "#00798C", "#6A4C93", "#2A9D8F", "#E76F51"]
 HOOP_X_M = -41.75 * 0.3048
+FLIGHT_TIME_INTERCEPT_S = 0.7977
+FLIGHT_TIME_PER_METRE_S = 0.0828
+
+
+def estimated_rim_arrival_s(shot_distance_m: float) -> float:
+    """Release-time flight estimate fitted from 485 valid local ball tracks."""
+    return float(np.clip(
+        FLIGHT_TIME_INTERCEPT_S + FLIGHT_TIME_PER_METRE_S * float(shot_distance_m),
+        0.80,
+        1.55,
+    ))
 
 
 def estimate_landing_surface(
@@ -362,8 +373,8 @@ def assign_attacker_zones(
         if len(set(selected_player_ids)) != len(selected_player_ids) or not set(selected_player_ids) <= attacker_ids:
             raise ValueError("Selecciona atacantes distintos de la jugada actual.")
         crashers = len(selected_player_ids)
-    if crashers not in (0, 1, 2, 3, 4):
-        raise ValueError("Selecciona entre cero y cuatro jugadores para el rebote.")
+    if crashers not in (0, 1, 2, 3, 4, 5):
+        raise ValueError("Selecciona entre cero y cinco jugadores para el rebote.")
     if len(set(retreat_player_ids)) != len(retreat_player_ids) or not set(retreat_player_ids) <= attacker_ids:
         raise ValueError("Los jugadores de balance deben pertenecer al ataque.")
     if set(selected_player_ids or ()) & set(retreat_player_ids):
@@ -378,7 +389,9 @@ def assign_attacker_zones(
     zones = (
         surface.sort_values("mass", ascending=False).head(1).reset_index(drop=True)
         if crashers == 1
-        else _zone_centres(surface, count=14, min_separation_m=0.90)
+        # Eight distinct peaks keep the joint search interactive even when all
+        # five attackers are eligible (8P5 versus the former 14P5 search).
+        else _zone_centres(surface, count=8, min_separation_m=0.90)
     )
     raw_distance = np.hypot(
         attackers["x_m"].to_numpy()[:, None] - zones["x_m"].to_numpy()[None, :],
@@ -401,8 +414,12 @@ def assign_attacker_zones(
     max_reach_m = float(np.clip(max_reach_m, 0.5, 7.2))
     matchup_indices = _match_defenders(attackers, defenders)
     contact_cost = _route_contact_costs(attackers, defenders, zones, matchup_indices)
-    # A shooter can crash too, but only starts one second after release.
-    shooter_time = max(0.0, float(available_time_s) - 1.0)
+    # The shooter may move halfway through the estimated ball flight. This uses
+    # only shot distance, never the selected play's future ball trajectory.
+    shooter_delay_s = 0.5 * estimated_rim_arrival_s(float(
+        attackers.loc[attackers["shooter"].astype(bool), "shot_distance_m"].iloc[0]
+    ))
+    shooter_time = max(0.0, float(available_time_s) - shooter_delay_s)
     shooter_reach = min(7.2, 0.5 * acceleration_m_s2 * min(shooter_time, acceleration_time_s)**2
                         + max_speed_m_s * max(0.0, shooter_time - acceleration_time_s))
     player_reach = np.where(attackers["shooter"].astype(bool), shooter_reach, max_reach_m)
@@ -465,7 +482,7 @@ def assign_attacker_zones(
     ideal_coverage = float(np.dot(np.exp(-0.5 * ideal_squared / 1.35**2), landing_mass))
     pair_coverage = raw_pair_coverage / max(ideal_coverage, 1e-12)
     costs -= 1.25 * pair_coverage
-    required_separation = {0: 0.0, 1: 0.0, 2: 1.45, 3: 1.65, 4: 1.85}[crashers]
+    required_separation = {0: 0.0, 1: 0.0, 2: 1.45, 3: 1.65, 4: 1.85, 5: 2.0}[crashers]
 
     def assignment_cost(option: tuple[tuple[int, ...], tuple[int, ...]]) -> float:
         player_order, zone_order = option
@@ -546,7 +563,7 @@ def assign_attacker_zones(
                 "distance_m": distance,
                 "distance_label": f"{distance:.1f} m",
                 "max_reach_m": float(player_reach[index]) if active else max_reach_m,
-                "movement_delay_s": 1.0 if active and bool(player["shooter"]) else 0.0,
+                "movement_delay_s": shooter_delay_s if active and bool(player["shooter"]) else 0.0,
                 "contact_cost_m": contact_cost_value,
                 "effective_reach_m": effective_reach_value,
                 "zone_coverage": coverage,
@@ -556,7 +573,7 @@ def assign_attacker_zones(
                 "transition_threat": str(transition_targets[index]["threat"]) if index in transition_targets else None,
                 "transition_margin_m": float(transition_targets[index]["margin"]) if index in transition_targets else np.nan,
                 "reason": (
-                    ("Starts 1 s after release. " if bool(player["shooter"]) else "")
+                    (f"Starts {shooter_delay_s:.1f} s after release, halfway through the estimated flight. " if bool(player["shooter"]) else "")
                     + f"Covers {float(coverage) * 100:.0f}% of the strongest landing area with {float(contact_cost_value):.1f} m defensive friction."
                     if active
                     else (
@@ -586,7 +603,7 @@ def recommend_strategy_profile(
     how efficiently they can get goal-side of the most dangerous outlets.
     """
     plans = {
-        "aggressive": (4, 1),
+        "aggressive": (5, 0),
         "balanced": (2, 2),
         "defensive": (1, 4),
     }
