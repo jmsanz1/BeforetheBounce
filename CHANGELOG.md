@@ -10,6 +10,8 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 ### Changed
 
+- Fixed replay orientation using release-time tracking rather than the end of the tracking window. Focusing on half court now preserves the observed attacking end even when the later transition crosses midcourt; no layout or zoom sizes changed.
+
 - Focused the selectable analysis on observed defensive rebounds while retaining both outcomes in model reference data. Added expected offensive-rebound probability and a reproducible held-out-game opportunity report with an explicit holding-position baseline.
 - Made the shooter eligible for automatic rebound plans with a one-second post-release delay, reduced reachable distance, and matching recommended/simulation playback timing. Observed tracking is unchanged.
 - Removed extra fullscreen half-court enlargement and extended the Real play heatmap pause by one second at 1x; the UI is now frozen pending a new design request.

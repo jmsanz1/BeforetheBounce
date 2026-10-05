@@ -85,3 +85,13 @@ When a lesson becomes a permanent product boundary, promote it to `AGENTS.md` or
 - Prevention: Keep stable canvas keys and a presentation ref. Still changes only rendering; the shared elapsed timeline must continue advancing behind it.
 - Verification: Start the comparison with one side on Still, change it to Playback during Player routes, and confirm that both courts show the same player and phase immediately.
 - Encoded in: `frontend/src/App.tsx`, `frontend/src/ReboundCanvas.tsx`
+
+### L-2026-10-05-01 — Release orientation must not use later transition positions
+
+- Area: Real play, tracking orientation
+- Status: Encoded
+- Symptom: At release, focusing on half court could swap the play to the opposite basket.
+- Cause: The raw-to-normalized coordinate transform compared release positions with the last tracking frame, which may show a later counterattack.
+- Prevention: Derive one transform from the tracking samples nearest release and keep it constant through build-up, half-court focus, and outcome. Camera focus only translates/crops; it must not choose a new coordinate orientation.
+- Verification: Regression tests cover both attacking directions with later tracking crossing midcourt and with the exact release frame absent.
+- Encoded in: `src/beforethebounce/simulation.py`, `tests/test_tracking_orientation.py`

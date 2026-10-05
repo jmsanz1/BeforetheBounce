@@ -13,7 +13,7 @@ def _tracking_transform(
     recommendations: pd.DataFrame,
     defender_positions: pd.DataFrame,
 ) -> float:
-    """Return 1 or -1 so raw tracking matches normalized release locations."""
+    """Match raw and normalized coordinates at release, never at rebound/end."""
     if tracking.empty:
         return 1.0
     release = pd.concat(
@@ -23,12 +23,17 @@ def _tracking_transform(
         ],
         ignore_index=True,
     ).set_index("player_id")
-    latest = tracking.sort_values("frame").groupby("player_id").tail(1).set_index("player_id")
-    common = release.index.intersection(latest.index)
+    # Full replay windows include the subsequent transition. The final frame
+    # may belong to the opposite half, and must never choose the release camera.
+    # Prefer the closest sampled frame to release; ties use the earlier frame.
+    candidates = tracking.dropna(subset=["x_m", "y_m"]).copy()
+    candidates["release_gap"] = (candidates["frame"] - candidates["shot_frame"]).abs()
+    at_release = candidates.sort_values(["release_gap", "frame"]).groupby("player_id").head(1).set_index("player_id")
+    common = release.index.intersection(at_release.index)
     if not len(common):
         return 1.0
     target = release.loc[common, ["x_current", "y_current"]].to_numpy(dtype=float)
-    observed = latest.loc[common, ["x_m", "y_m"]].to_numpy(dtype=float)
+    observed = at_release.loc[common, ["x_m", "y_m"]].to_numpy(dtype=float)
     direct = float(np.linalg.norm(observed - target, axis=1).mean())
     rotated = float(np.linalg.norm(-observed - target, axis=1).mean())
     return -1.0 if rotated < direct else 1.0
