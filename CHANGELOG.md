@@ -10,7 +10,7 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 ### Changed
 
-- Refined comparison snapshots: Still defaults to all completed player routes and Playback resets to the beginning. Build-up and Landing heatmap phase selections show their opening frames; Player routes and Shot & rebound show their final frames. Removed the visible Speed label and moved the shot clock beside the Real play title.
+- Refined comparison snapshots: Still defaults to all completed player routes and Playback resets to the beginning. All four phase buttons show their opening frames; the final all-routes snapshot is reserved for the default on entering Still. Removed the visible Speed label and moved the shot clock beside the Real play title.
 
 - Replaced per-court presentation selectors with one shared `Still / Playback` control in the replay bar. The four central phases now act as synchronized frame selectors whenever playback is paused or Still is active.
 - Replaced Real play's fixed four-player recommendation with an adaptive comparison of zero through five rebounders. It selects the smallest plan within one percentage point of the maximum expected OREB probability; manual roles can also send all five.

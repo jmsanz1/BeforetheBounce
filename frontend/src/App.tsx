@@ -136,7 +136,7 @@ export default function App() {
     setComparisonCommand(previous => ({ id: previous.id + 1, action, phase }));
   };
   const changeComparisonPresentation = (presentation: "still" | "playback") => {
-    if (presentation === "still") issueComparisonCommand("seek", "routes");
+    if (presentation === "still") issueComparisonCommand("overview");
     else issueComparisonCommand("restart");
     setComparisonPresentation(presentation);
   };

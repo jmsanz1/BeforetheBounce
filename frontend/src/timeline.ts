@@ -65,8 +65,8 @@ export function realPlayPhaseFrames(count: number, reboundTime: number): Record<
   return {
     "build-up": 0,
     landing: times.heat,
-    routes: times.ready - 1,
-    outcome: times.total,
+    routes: times.routes,
+    outcome: times.ready,
   };
 }
 

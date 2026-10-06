@@ -64,16 +64,14 @@ test('guided real play explains the release model before preserving the observed
   assert.equal(t.total - t.ready, 2600);
 });
 
-test('phase snapshots show the opening setup and the completed routes and rebound', () => {
+test('every phase button seeks to its opening frame', () => {
   for (let count = 0; count <= 5; count++) {
     const guided = realPlayTimeline(count, 2.6);
     const frames = realPlayPhaseFrames(count, 2.6);
     assert.equal(frames['build-up'], 0);
     assert.equal(frames.landing, guided.heat);
-    // All routes have completed, but the shot outcome has not started.
-    assert.ok(frames.routes >= guided.routes + count * REAL_ROUTE_STEP_MS);
-    assert.ok(frames.routes < guided.ready);
-    assert.equal(frames.outcome, guided.total);
+    assert.equal(frames.routes, guided.routes);
+    assert.equal(frames.outcome, guided.ready);
   }
 });
 
