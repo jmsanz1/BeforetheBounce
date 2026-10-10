@@ -11,14 +11,14 @@ requires-python = ">=3.11"
 license = {file = "LICENSE.md"}
 authors = [{name = "Jorge"}]
 dependencies = [
-  "fastapi>=0.115",
-  "numpy>=2.0",
-  "pandas>=2.2",
-  "uvicorn[standard]>=0.34",
+  "fastapi>=0.115,<1",
+  "numpy>=2.0,<3",
+  "pandas>=2.2,<3",
+  "uvicorn[standard]>=0.34,<1",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0,<9"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

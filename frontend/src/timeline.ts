@@ -15,7 +15,10 @@ export const SETTLE_MS = 800;
 export const OUTCOME_MS = 3800;
 // Real-play comparisons deliberately pause on each attacker so coaches can
 // inspect the observed route and the recommendation side by side.
-export const REAL_ROUTE_STEP_MS = 2100;
+// Keep each route at its original movement speed, with a slightly longer
+// hand-off before the next player starts.
+export const REAL_ROUTE_STEP_MS = 2300;
+export const COVERAGE_MS = 3300;
 export function timeline(count: number) {
   const heat = PRE_MS;
   const fade = heat + HEAT_MS;
@@ -24,7 +27,7 @@ export function timeline(count: number) {
   const reset = move + MOVE_MS;
   const settle = reset + RETURN_MS;
   const ready = settle + SETTLE_MS;
-  return { heat, fade, routes, move, reset, settle, ready, total: ready + OUTCOME_MS };
+  return { heat, fade, routes, move, reset, settle, coverage: ready, ready, total: ready + OUTCOME_MS };
 }
 
 export function playbackTimeline(count: number, mode: "actual" | "simulation", reboundTime: number) {
@@ -43,11 +46,13 @@ export function realPlayTimeline(count: number, reboundTime: number) {
   // Add one wall-clock second at the displayed 1x playback rate.
   const fade = heat + 1200 + 1000 * PLAYBACK_BASE_RATE;
   const routes = fade + 500;
-  const ready = routes + Math.max(1, count) * REAL_ROUTE_STEP_MS + 450;
+  const coverage = routes + Math.max(1, count) * REAL_ROUTE_STEP_MS + 450;
+  const ready = coverage + COVERAGE_MS;
   return {
     heat,
     fade,
     routes,
+    coverage,
     move: ready,
     reset: ready,
     settle: ready,
@@ -56,7 +61,7 @@ export function realPlayTimeline(count: number, reboundTime: number) {
   };
 }
 
-export type ComparisonPhase = "build-up" | "landing" | "routes" | "outcome";
+export type ComparisonPhase = "build-up" | "landing" | "routes" | "coverage" | "outcome";
 
 // Both courts derive these representative frames from the same timeline so
 // phase navigation cannot drift between observed and recommended movement.
@@ -66,6 +71,7 @@ export function realPlayPhaseFrames(count: number, reboundTime: number): Record<
     "build-up": 0,
     landing: times.heat,
     routes: times.routes,
+    coverage: times.coverage,
     outcome: times.ready,
   };
 }

@@ -132,7 +132,7 @@ def test_manual_player_positions_rebuild_release_geometry() -> None:
 
 def test_manual_positions_reject_shooter_and_out_of_bounds_edits() -> None:
     choice = _choice_set()
-    with pytest.raises(ValueError, match="tirador"):
+    with pytest.raises(ValueError, match="shooter position"):
         apply_manual_positions(choice, ((1, -8.0, 0.0),), locked_player_ids=(1,))
     with pytest.raises(ValueError, match="media pista"):
         apply_manual_positions(choice, ((2, 0.5, 0.0),), locked_player_ids=(1,))

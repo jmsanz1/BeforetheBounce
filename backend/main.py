@@ -28,6 +28,7 @@ from beforethebounce.data import (  # noqa: E402
     shot_catalog,
 )
 from beforethebounce.landing import (  # noqa: E402
+    ROLE_TRANSITION,
     assign_attacker_zones,
     estimate_landing_surface,
     estimate_landing_surface_at,
@@ -86,7 +87,7 @@ def _game_tracking(game_id: int) -> pd.DataFrame:
     choices = _choices()
     frames = tuple(sorted(choices.loc[choices["game_id"] == game_id, "frame"].astype(int).unique()))
     if not frames:
-        raise ValueError(f"No hay tiros disponibles para el partido {game_id}.")
+        raise ValueError(f"No shots are available for game {game_id}.")
     return load_pre_shot_tracking_windows(
         _data_root(),
         game_id,
@@ -159,7 +160,7 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
         available_time_s,
     )
     for player, row in zip(payload["attackers"], recommendations.itertuples(index=False)):
-        player["action"] = "rebound" if row.active else "retreat" if row.role == "Cubre contraataque" else "hold"
+        player["action"] = "rebound" if row.active else "retreat" if row.role == ROLE_TRANSITION else "hold"
     actual_landing = None
     if pd.notna(shooter["rebound_x_m"]) and pd.notna(shooter["rebound_y_m"]):
         actual_landing = [
@@ -207,11 +208,13 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
                 [
                     "player",
                     "role",
+                    "active",
                     "defender",
                     "shooter",
                     "distance_m",
                     "max_reach_m",
                     "contact_cost_m",
+                    "paint_cost_m",
                     "effective_reach_m",
                     "nearest_defender_m",
                     "zone_coverage",
@@ -418,7 +421,7 @@ def _designer_analysis(
         float(edited["available_time_s"]),
     )
     for player, row in zip(payload["attackers"], edited["recommendations"].itertuples(index=False)):
-        player["action"] = "rebound" if row.active else "retreat" if row.role == "Cubre contraataque" else "hold"
+        player["action"] = "rebound" if row.active else "retreat" if row.role == ROLE_TRANSITION else "hold"
     payload.pop("orientation", None)
 
     nearby_landing = int(edited["cell"]["nearby_shots"])
@@ -468,8 +471,8 @@ def _designer_analysis(
             "assignments": _records(
                 edited["recommendations"],
                 [
-                    "player", "role", "defender", "shooter", "distance_m",
-                    "max_reach_m", "contact_cost_m", "effective_reach_m",
+                    "player", "role", "active", "defender", "shooter", "distance_m",
+                    "max_reach_m", "contact_cost_m", "paint_cost_m", "effective_reach_m",
                     "nearest_defender_m", "zone_coverage", "transition_threat",
                     "transition_margin_m", "reason",
                 ],
@@ -586,7 +589,7 @@ def analysis(shot_id: str, crashers: int = Query(default=4, ge=0, le=5), rebound
         back = tuple(sorted(int(value) for value in retreat.split(",") if value.strip()))
         return _analysis(str(shot_id), crashers, selected, back)
     except KeyError as exc:
-        raise HTTPException(status_code=404, detail="Tiro no encontrado.") from exc
+        raise HTTPException(status_code=404, detail="Shot not found.") from exc
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -617,7 +620,7 @@ def designer(
             tuple(manual_positions), profile,
         )
     except ShotNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Tiro no encontrado.") from exc
+        raise HTTPException(status_code=404, detail="Shot not found.") from exc
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

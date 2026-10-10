@@ -1,7 +1,14 @@
 import numpy as np
 import pandas as pd
 import pytest
-from beforethebounce.landing import assign_attacker_zones, estimated_rim_arrival_s, recommend_strategy_profile
+from beforethebounce.landing import (
+    ROLE_BALANCE,
+    ROLE_REBOUND,
+    ROLE_TRANSITION,
+    assign_attacker_zones,
+    estimated_rim_arrival_s,
+    recommend_strategy_profile,
+)
 
 @pytest.fixture
 def state_and_surface():
@@ -23,7 +30,7 @@ def test_transition_cover_is_forward_and_reachable_while_hold_stays_put(state_an
     retreat = result[result.player_id.isin([0,1])]
     assert (retreat.x_target > retreat.x_current).all()
     assert (retreat.distance_m <= retreat.max_reach_m+1e-9).all()
-    assert (retreat.role == 'Cubre contraataque').all()
+    assert (retreat.role == ROLE_TRANSITION).all()
     assert retreat.transition_threat.notna().all()
     assert retreat.transition_threat.nunique() == 2
     assert retreat.reason.str.contains("goal-side").all()
@@ -62,8 +69,8 @@ def test_strategy_profiles_enforce_coaching_risk_budgets(
     result = recommend_strategy_profile(state, surface, 1.7, profile)
 
     assert int(result.active.sum()) == rebounders
-    assert int((result.role == "Cubre contraataque").sum()) == retreaters
-    assert int((result.role == "Mantiene balance").sum()) == holders
+    assert int((result.role == ROLE_TRANSITION).sum()) == retreaters
+    assert int((result.role == ROLE_BALANCE).sum()) == holders
     shooter = result.loc[result.shooter.astype(bool)].iloc[0]
     assert shooter.movement_delay_s == pytest.approx(
         estimated_rim_arrival_s(7.0) / 2 if shooter.active else 0.0
@@ -121,7 +128,7 @@ def test_all_five_attackers_can_be_sent_to_rebound(state_and_surface):
     state, surface = state_and_surface
     result = assign_attacker_zones(state, surface, 1.7, selected_player_ids=(0, 1, 2, 3, 4))
     assert result.active.all()
-    assert (result.role == "Carga el rebote").all()
+    assert (result.role == ROLE_REBOUND).all()
 
 
 def test_delay_reaches_animation_payload_and_outcomes_do_not_drive_estimates(state_and_surface):
@@ -138,3 +145,88 @@ def test_delay_reaches_animation_payload_and_outcomes_do_not_drive_estimates(sta
     expected = conversion_estimate(state, surface, 1.7, plan, defenders)
     changed_outcome = state.assign(actual_offensive_rebound=1, rebound_x_m=999, rebound_y_m=999)
     assert conversion_estimate(changed_outcome, surface, 1.7, plan, defenders) == expected
+
+
+def test_defenders_follow_rebound_and_retreat_targets_with_a_shared_travel_cap(state_and_surface):
+    from beforethebounce.landing import project_defender_positions
+
+    state, surface = state_and_surface
+    plan = assign_attacker_zones(state, surface, 1.7, selected_player_ids=(2,), retreat_player_ids=(0, 1))
+    projected = project_defender_positions(state, plan, surface)
+    assert projected.matchup.nunique() == 5
+    for defender in projected.itertuples():
+        attacker = plan.loc[plan.player == defender.matchup].iloc[0]
+        assert defender.distance_m <= attacker.distance_m + 1e-9
+        if attacker.distance_m < 1e-9:
+            assert (defender.x_target, defender.y_target) == (defender.x_current, defender.y_current)
+        else:
+            assert defender.distance_m > 0
+        assert -14.325 <= defender.x_target <= 14.325
+        assert -7.62 <= defender.y_target <= 7.62
+
+    # A changed destination must change its defender, even for Get back.
+    changed = plan.copy()
+    changed.loc[changed.player_id == 1, "y_target"] += 2
+    following = project_defender_positions(state, changed, surface)
+    first = projected.loc[projected.matchup == "Player 01"].iloc[0]
+    second = following.loc[following.matchup == "Player 01"].iloc[0]
+    assert (first.x_target, first.y_target) != pytest.approx((second.x_target, second.y_target))
+
+
+def test_defender_projection_ignores_future_landing_and_winner(state_and_surface):
+    from beforethebounce.landing import project_defender_positions
+
+    state, surface = state_and_surface
+    plan = assign_attacker_zones(state, surface, 1.7, selected_player_ids=(0, 1, 2, 3, 4))
+    before = project_defender_positions(state, plan, surface)
+    after = project_defender_positions(state.assign(rebound_x_m=99, rebound_y_m=99, won=1), plan, surface)
+    pd.testing.assert_frame_equal(before, after)
+
+
+def test_recommended_defender_takes_the_inside_position(state_and_surface):
+    from beforethebounce.landing import HOOP_X_M, project_defender_positions
+
+    state, surface = state_and_surface
+    plan = assign_attacker_zones(state, surface, 1.7, selected_player_ids=(1, 2, 3))
+    projected = project_defender_positions(state, plan, surface)
+    hoop = np.array([HOOP_X_M, 0.0])
+    checked = 0
+    for defender in projected.itertuples():
+        attacker = plan.loc[plan.player == defender.matchup].iloc[0]
+        if attacker.distance_m < 1e-9:
+            continue
+        start = np.array([defender.x_current, defender.y_current])
+        target = np.array([attacker.x_target, attacker.y_target])
+        # A defender who starts hoop-side of their attacker must stay hoop-side
+        # of the new target: the attacker never walks through them to the rim.
+        if np.linalg.norm(start - hoop) > np.linalg.norm(
+            [attacker.x_current - hoop[0], attacker.y_current - hoop[1]]
+        ):
+            continue
+        projected_point = np.array([defender.x_target, defender.y_target])
+        assert np.linalg.norm(projected_point - hoop) < np.linalg.norm(target - hoop)
+        checked += 1
+    assert checked
+
+
+def test_paint_entry_costs_reach_only_against_a_hoop_side_defender():
+    from beforethebounce.landing import HOOP_X_M, _paint_entry_resistance
+
+    attackers = pd.DataFrame([dict(x_m=-7.0, y_m=0.0)])
+    zones = pd.DataFrame([dict(x_m=-12.0, y_m=0.0)])
+    inside = pd.DataFrame([dict(x_m=-10.5, y_m=0.3)])
+    behind = pd.DataFrame([dict(x_m=-5.0, y_m=0.3)])
+    wide = pd.DataFrame([dict(x_m=-10.5, y_m=6.5)])
+
+    denied = _paint_entry_resistance(attackers, inside, zones, [0])[0, 0]
+    trailing = _paint_entry_resistance(attackers, behind, zones, [0])[0, 0]
+    distant = _paint_entry_resistance(attackers, wide, zones, [0])[0, 0]
+    assert denied > 0.5
+    assert denied <= 1.4
+    assert trailing == 0.0
+    assert distant < 0.05
+
+    # A route that never enters the restricted area is never charged for it.
+    perimeter = pd.DataFrame([dict(x_m=-9.0, y_m=5.0)])
+    assert _paint_entry_resistance(attackers, inside, perimeter, [0])[0, 0] == 0.0
+    assert HOOP_X_M < -12.0

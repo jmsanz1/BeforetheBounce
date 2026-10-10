@@ -95,3 +95,33 @@ When a lesson becomes a permanent product boundary, promote it to `AGENTS.md` or
 - Prevention: Derive one transform from the tracking samples nearest release and keep it constant through build-up, half-court focus, and outcome. Camera focus only translates/crops; it must not choose a new coordinate orientation.
 - Verification: Regression tests cover both attacking directions with later tracking crossing midcourt and with the exact release frame absent.
 - Encoded in: `src/beforethebounce/simulation.py`, `tests/test_tracking_orientation.py`
+
+### L-2026-10-10-01 — Mirror a shared geometry instead of re-deriving it
+
+- Area: Real play, defender projection
+- Status: Encoded
+- Symptom: Real play placed the recommended defender on the perimeter side of their attacker's target, so attackers walked into the paint unopposed, while Play Designer correctly held the hoop-side position. The Real play docstring and `docs/METHODOLOGY.md` already claimed inside position.
+- Cause: The two surfaces implemented the same close-out independently. The Real play version added the cushion along the outward radial instead of settling between the attacker and the basket, and a 15% defensive travel allowance was added to compensate for the longer chase it created.
+- Prevention: When Play Designer and Real play describe the same physical response, port the geometry rather than re-deriving it, and assert the invariant the prose claims. A compensating constant added to make a projection "look right" is a signal that the underlying geometry is wrong.
+- Verification: `tests/test_player_roles.py::test_recommended_defender_takes_the_inside_position` asserts every hoop-side defender stays hoop-side of the new target; the travel cap test keeps defensive travel at one-to-one.
+- Encoded in: `src/beforethebounce/landing.py`, `tests/test_player_roles.py`
+
+### L-2026-10-10-02 — A camera transform must not own the canvas overlays
+
+- Area: frontend, Real play canvas
+- Status: Active
+- Symptom: With the half-court zoom enabled, route-name banners, coverage captions, the outcome banner, the progress bar, and player name labels were cropped at the canvas edge even though black margin remained in the panel.
+- Cause: Captions and labels were positioned with fixed canvas coordinates while being drawn inside the zoom transform, and their clamps used the unscaled canvas height. The clip rectangle also used that height, leaving an unpaintable band.
+- Prevention: Keep one camera description per frame. Court content draws inside it; captions, banners and progress bars draw after restoring it, mapping any court anchor through the camera. Every clamp derives from the visible world window, never from the raw canvas size.
+- Verification: Step through Landing heatmap, Player routes, Heatmap coverage and Shot & rebound at desktop width and in fullscreen, and confirm no caption, banner or name is clipped.
+- Encoded in: `frontend/src/ReboundCanvas.tsx`
+
+### L-2026-10-10-03 — A payload field can be a model input
+
+- Area: landing assignment, rebound probability
+- Status: Encoded
+- Symptom: Changing `contact_cost_m` to report the combined route cost, described and reviewed as a reporting change, silently doubled the contest penalty applied to rebounders. The plan sweep then recommended sending nobody to the rebound in 6 of the first 24 catalogue shots, with offensive-rebound probability falling monotonically as rebounders were added.
+- Cause: `simulated_offensive_rebound_probability` reads `recommendations["contact_cost_m"]` as its friction term, so the field is simultaneously a UI column and a model coefficient input. The same cost was then charged once against reach and once against the contest.
+- Prevention: Before widening the meaning of a payload field, grep for every consumer, not only the renderer. Keep a cost that already shortens a route out of the term that also scores the race, and add a new field instead of overloading one.
+- Verification: Sweep `modelRecommendation.candidates` across catalogue shots and assert the probability curve is not monotonically decreasing in rebounder count for most plays.
+- Encoded in: `src/beforethebounce/landing.py`, `src/beforethebounce/designer.py`

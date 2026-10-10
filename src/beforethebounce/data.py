@@ -19,21 +19,32 @@ TEAM_OPTION_IDS = ("offensive_team_rebound", "defensive_team_rebound")
 CONTEST_SCORE = {"open": 0.0, "light": 1.0, "average": 2.0, "plus": 3.0, "blocked": 4.0}
 
 
+DATA_DIR_NAME = "data"
+DATASET_DIR_NAME = "opendata-basketball"
+DATASET_URL = "https://github.com/SkillCorner/opendata-basketball.git"
+
+
 def default_data_root(project_root: Path | None = None) -> Path:
-    """Return the configured data root, with a convenient sibling-project fallback."""
+    """Return the data root: the environment override, else the in-repo clone.
+
+    The competition dataset is never committed. `python run.py` clones it into
+    `<project>/data/opendata-basketball`, which is ignored by Git, so a fresh
+    checkout resolves to the same path without any machine-specific setup.
+    """
     configured = os.environ.get("BEFORE_THE_BOUNCE_DATA")
     if configured:
         return Path(configured).expanduser().resolve()
     root = (project_root or Path.cwd()).resolve()
-    return (root.parent / "BasketAnalyticsCup" / "opendata-basketball" / "data").resolve()
+    return (root / DATA_DIR_NAME / DATASET_DIR_NAME / DATA_DIR_NAME).resolve()
 
 
 def validate_data_root(data_root: str | Path) -> Path:
     root = Path(data_root).expanduser().resolve()
     if not (root / "matches.json").is_file() or not (root / "matches").is_dir():
         raise FileNotFoundError(
-            f"No se encontró el dataset de SkillCorner en {root}. "
-            "La ruta debe terminar en opendata-basketball/data."
+            f"SkillCorner basketball open data was not found in {root}. "
+            "Run `python run.py` to clone it, or set BEFORE_THE_BOUNCE_DATA to a "
+            f"path ending in {DATASET_DIR_NAME}/{DATA_DIR_NAME}."
         )
     return root
 
@@ -55,7 +66,7 @@ def load_pre_shot_tracking_windows(
     root = validate_data_root(data_root)
     tracking_path = root / "matches" / str(game_id) / f"{game_id}_tracking_data.jsonl.gz"
     if not tracking_path.is_file():
-        raise FileNotFoundError(f"No se encontró el tracking del partido {game_id}.")
+        raise FileNotFoundError(f"Tracking data for game {game_id} was not found.")
     ordered_shots = tuple(sorted({int(frame) for frame in shot_frames}))
     if not ordered_shots:
         return pd.DataFrame()
@@ -174,7 +185,7 @@ def _team_row(base: dict, offensive: bool, won: bool) -> dict:
         {
             "option_id": option,
             "player_id": np.nan,
-            "player": "Rebote de equipo atacante" if offensive else "Rebote de equipo defensor",
+            "player": "Offensive team rebound" if offensive else "Defensive team rebound",
             "team": "",
             "offense": 0.0,
             "shooter": 0.0,
@@ -247,7 +258,7 @@ def recompute_geometric_features(choice_set: pd.DataFrame) -> pd.DataFrame:
     out = choice_set.copy()
     players = out[out["player_id"].notna()].copy()
     if len(players) != PLAYER_OPTIONS:
-        raise ValueError(f"Cada tiro debe contener {PLAYER_OPTIONS} jugadores; contiene {len(players)}.")
+        raise ValueError(f"Every shot must contain {PLAYER_OPTIONS} players; this one contains {len(players)}.")
 
     hoop_x = HOOP_X_FT * FT_TO_M
     players["distance_to_hoop_m"] = np.hypot(players["x_m"] - hoop_x, players["y_m"])
@@ -361,7 +372,7 @@ def build_choice_dataset(data_root: str | Path, min_quality: int = 3) -> pd.Data
             rows.extend(candidate_rows)
 
     if not rows:
-        raise ValueError("No se encontraron oportunidades de rebote elegibles en el dataset.")
+        raise ValueError("No eligible rebound opportunities were found in the dataset.")
     result = pd.DataFrame(rows)
     return result.sort_values(["game_id", "shot_id", "option_id"]).reset_index(drop=True)
 

@@ -22,6 +22,12 @@ This file records durable choices that future work should not silently reverse. 
 
 ## How to change a decision
 
+- 2026-10-10: User-requested UI extension adds Heatmap coverage as a fifth shared phase. Seeking Coverage shows completed planned positions immediately; this is an explicit exception to the opening-frame rule. The left coverage frame uses release positions, not future observed positions. Role edits retain Coverage.
+- 2026-10-10: Recommended defenders follow their matched attacker's target with travel capped before scoring; the same endpoints and progress are used by playback. Rebound and Get back both retain their defenders; Hold preserves release positions. The matched defender stays highlighted during individual route explanations.
+- 2026-10-10: A recommended defender never concedes the inside. The projected close-out keeps the measured tangential shade but settles between the attacker's target and the hoop, mirroring Play Designer, and defensive travel stays capped one-to-one by the matched attacker's travel. Where the attacker already holds inside position at release, the defender stays behind: release-time geometry is not overridden.
+- 2026-10-10: Entering the restricted area is not free. A rebounder's release-time reach is reduced by up to 1.4 m for the metres of its candidate route inside the paint that a hoop-side defender can deny, in addition to the existing corridor contact cost. This is a geometric resistance term, not a learned contest model, and it changes previously reported OREB and coverage figures.
+- 2026-10-10: Team coverage is landing probability mass within 1.35 m of any team member, counted once per team. It is descriptive spatial coverage, separate from rebound probability. The heatmap phase uses stronger contrast without purple or rectangular overlays. The embedded half-court keeps the original player scale.
+
 - 2026-10-04: Freeze UI after removing additional fullscreen half-court enlargement and adding one second to the heatmap pause.
 - 2026-10-05: Reversal of the earlier four-player cap and fixed one-second shooter delay: all five attackers are eligible, and the shooter delay is half the release-time flight estimate.
 - 2026-10-04: Evaluate opportunities on observed defensive rebounds only, but retain both outcomes in training/reference data. Report heuristic expected opportunities and signed gains versus an explicit holding-position baseline, never guaranteed or causal conversions.

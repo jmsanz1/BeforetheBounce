@@ -42,7 +42,9 @@ test('do not adjust ordinary two-pointers or threes already clear of the line', 
   assert.deepEqual(shooterOffset({ shot: { region: 'middle three' }, shotStart: [-5, 0] }), [0, 0]);
 });
 import { observedRoute } from '../src/observed.ts';
-import { playbackTimeline, realPlayTimeline, realPlayPhaseFrames, PRE_MS, REAL_ROUTE_STEP_MS } from '../src/timeline.ts';
+import { playbackTimeline, realPlayTimeline, realPlayPhaseFrames, PRE_MS, REAL_ROUTE_STEP_MS, COVERAGE_MS } from '../src/timeline.ts';
+import { heatmapCoverage, planCoverage } from '../src/coverage.ts';
+import { recommendedPositions } from '../src/movement.ts';
 
 test('real playback has no recommendation hold and follows the observed duration', () => {
   for (let count=1; count<=4; count++) {
@@ -60,7 +62,8 @@ test('guided real play explains the release model before preserving the observed
   assert.ok(t.routes > t.fade);
   assert.ok(REAL_ROUTE_STEP_MS >= 2000);
   assert.ok(t.ready > t.routes);
-  assert.equal(t.ready - t.routes, 5 * REAL_ROUTE_STEP_MS + 450);
+  assert.equal(t.coverage - t.routes, 5 * REAL_ROUTE_STEP_MS + 450);
+  assert.equal(t.ready - t.coverage, COVERAGE_MS);
   assert.equal(t.total - t.ready, 2600);
 });
 
@@ -71,6 +74,8 @@ test('every phase button seeks to its opening frame', () => {
     assert.equal(frames['build-up'], 0);
     assert.equal(frames.landing, guided.heat);
     assert.equal(frames.routes, guided.routes);
+    assert.equal(frames.coverage, guided.coverage);
+    assert.ok(frames.routes < frames.coverage && frames.coverage < frames.outcome);
     assert.equal(frames.outcome, guided.ready);
   }
 });
@@ -91,4 +96,46 @@ import { PLAYBACK_BASE_RATE } from '../src/timeline.ts';
 test('displayed 1x uses the previous 0.75x pace', () => {
   assert.equal(1000 * 1 * PLAYBACK_BASE_RATE, 750);
   assert.equal(1000 * .5 * PLAYBACK_BASE_RATE, 375);
+});
+
+test('coverage sums landing mass and deduplicates teammates for each team', () => {
+  const surface = [[0,0,2,1,true], [4,0,1,.5,true], [8,0,1,.5,true]];
+  const result = heatmapCoverage(surface, [[0,0],[0,.2]], [[0,0],[4,0]]);
+  assert.equal(result.attack, .5);
+  assert.equal(result.defence, .75);
+  assert.ok(result.cells[0].offensive && result.cells[0].defensive);
+  assert.equal(heatmapCoverage([], [], []).attack, 0);
+  assert.equal(heatmapCoverage(surface, [], []).defence, 0);
+});
+
+test('coverage responds to edited targets and never reads future tracks or actual landing', () => {
+  const data = { surface: [[0,0,.7,1,true],[4,0,.3,.4,true]], attackers: [{start:[4,0], end:[0,0]}], defenders: [{start:[4,0], end:[4,0]}] };
+  assert.equal(planCoverage(data).attack, .7);
+  assert.equal(planCoverage(data,true).attack, .3);
+  assert.equal(planCoverage({...data, actualLanding:[999,999], actualRebounderId:2}).attack,.7);
+  assert.equal(planCoverage({...data, attackers:[{start:[4,0],end:[4,0]}]}).attack,.3);
+});
+
+test('matched defenders follow every role with the same progress and shooter delay', () => {
+  const data = {
+    attackers: [
+      {name:'Shooter',start:[0,0],end:[4,0],movementDelayS:1,action:'rebound'},
+      {name:'Retreat',start:[0,2],end:[3,2],action:'retreat'},
+      {name:'Hold',start:[0,4],end:[0,4],action:'hold'},
+    ],
+    defenders:[
+      {matchup:'Retreat',start:[-1,2],end:[2,2]},
+      {matchup:'Shooter',start:[-1,0],end:[2,0]},
+      {matchup:'Hold',start:[-1,4],end:[-1,4]},
+    ],
+  };
+  const before = JSON.stringify(data);
+  const delayed = recommendedPositions(data, index => delayedMovement(.4,2,data.attackers[index].movementDelayS));
+  assert.deepEqual(delayed.defence[1],[-1,0]);
+  assert.ok(delayed.defence[0][0] > -1);
+  const halfway = recommendedPositions(data, () => .5);
+  assert.deepEqual(halfway.attack[0],[2,0]);
+  assert.deepEqual(halfway.defence[1],[.5,0]);
+  assert.deepEqual(halfway.defence[2],[-1,4]);
+  assert.equal(JSON.stringify(data), before);
 });

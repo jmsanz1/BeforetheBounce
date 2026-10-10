@@ -60,7 +60,7 @@ def optimize_offense(
 
     attackers = state[(state["offense"] == 1) & (state["shooter"] == 0)].copy()
     if attackers.empty:
-        raise ValueError("No hay atacantes disponibles para optimizar.")
+        raise ValueError("There are no attackers available to optimize.")
     safety_index = int(attackers["distance_to_hoop_m"].idxmax())
     movable = [int(index) for index in attackers.index if int(index) != safety_index]
     safety_player = str(state.loc[safety_index, "player"])
@@ -116,7 +116,7 @@ def optimize_offense(
         move_rows.append(
             {
                 "player": row["player"],
-                "role": "tirador" if row["shooter"] else "balance" if row["player"] == safety_player else "carga",
+                "role": "shooter" if row["shooter"] else "balance" if row["player"] == safety_player else "rebound",
                 "move_m": float(np.hypot(dx, dy)),
                 "dx_m": dx,
                 "dy_m": dy,

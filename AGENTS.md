@@ -10,7 +10,8 @@ Before the Bounce is a React/FastAPI application for exploring observed basketba
 - Use only information available at shot release for model inputs.
 - Describe recommendations as modelled counterfactuals, never causal facts.
 - Keep player actions exclusive: `rebound`, `hold`, or `retreat`. All five attackers may rebound; Real play chooses a near-maximal plan, while Play Designer profiles keep their explicit risk budgets.
-- Do not add external player data. Raw competition data, `prepared_data/`, virtual environments, `frontend/node_modules/`, and `frontend/dist/` must not be committed.
+- Do not add external player data. Raw competition data, `data/`, `prepared_data/`, virtual environments, `frontend/node_modules/`, and `frontend/dist/` must not be committed.
+- This repository is the Analytics Cup 2.0 submission. `README.md` must stay within 1,000 words and two figures or tables in total; put longer material in `docs/`. `python run.py` must keep working from a clean checkout.
 - Keep UI copy in English unless the task explicitly requests another language.
 
 ## Read only what the task needs

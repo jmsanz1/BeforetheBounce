@@ -6,9 +6,24 @@ Meaningful product, methodology, and documentation changes are recorded here. Sm
 
 ### Added
 
+- Added `run.py`, a stdlib-only entry point that installs dependencies, clones the SkillCorner basketball open data into the Git-ignored `data/`, builds the compact caches, builds the React bundle and serves the API, skipping any step that is already satisfied. Docker remains the no-toolchain path.
+- Added `docs/USAGE.md` with the interface walkthrough, individual commands, read-only API and project map, so `README.md` can stay inside the Analytics Cup 2.0 budget of 1,000 words and two figures or tables.
+- Added the verified Analytics Cup 2.0 submission requirements to `docs/COMPETITION.md`: the three deliverables, the 2026-12-19 00:01 UTC deadline, the regional basketball tracks and the in-person finalist rule. Edition 1's Analyst/Research notebook template does not apply.
+- Added `paint_cost_m` to the assignment payload and a Paint denial column to the assignment table.
+
+- Added Heatmap coverage between Player routes and Shot & rebound, comparing release positions with planned positions. Attack/defence coverage counts landing mass within 1.35 m once per team; the phase uses a clearer heatmap without extra overlays. Metric cards show coverage and both rebound probabilities and recalculate with manual roles.
+
 - Added a lessons-learned register for recurring errors, their causes, and testable prevention.
 
 ### Changed
+
+- Packaged the repository as the Analytics Cup 2.0 submission. The data root is now the in-repo `data/opendata-basketball/data` instead of a sibling directory, so a fresh clone resolves it without machine-specific setup. Python and frontend dependency versions are pinned, the regenerated lockfile reports no npm vulnerabilities, CI builds on Node 24 and runs the presentation tests, and backend messages and role labels are in English. Removed the unused Spanish standalone-HTML export left over from the retired Streamlit prototype.
+- Fixed a double charge introduced with paint-entry resistance: `contact_cost_m` is the contest-friction input of the rebound-race model, so reporting the combined route cost there penalised rebounders twice, once in reach and once in the contest. Over the first 24 catalogue shots the model recommended sending nobody in 6 plays; with the costs separated that is 1, and the plan distribution returns to a mode of two rebounders.
+- Recommended defenders now take and hold the hoop-side position instead of trailing on the perimeter side of their attacker, using the same close-out geometry as Play Designer. A rebounder's release-time reach is also charged for the metres of its route that cross the restricted area while a defender already owns that entry line, so planned routes into the paint are shortened rather than free. Defensive travel returns to the documented one-to-one cap on the matched attacker's travel; the former 15% allowance only existed to let a trailing defender chase an outside-position target. Modelled OREB, coverage, and chosen rebounder counts change for plays whose routes entered the paint.
+- Real play's Player routes phase now advances each observed marker along its own route. A single shared clock left the spotlighted player far short of the line being drawn for them; attackers without a route in the sequence stay at release, matching the recommended court.
+- Real play captions, route-name banners, the outcome banner, the progress bar, and player name labels are now placed in canvas space rather than inside the half-court camera, so the zoomed view no longer crops them. Coverage captions carry their own backdrop.
+- Defenders now follow the final targets of their matched attackers for Rebound and Get back. Backend scoring and animation share travel-capped targets and matched movement progress, including the shooter's delay. Hold preserves release positions. Historical opportunity aggregates predate this correction.
+- Player names in the left panel select an individual route in both courts. On-court names are hidden during routes, titles are centred, and name banners stay below the playing surface. Both panels are taller, all five roles fit without an internal scrollbar, and embedded half-court views crop unused canvas margins.
 
 - Refined comparison snapshots: Still defaults to all completed player routes and Playback resets to the beginning. All four phase buttons show their opening frames; the final all-routes snapshot is reserved for the default on entering Still. Removed the visible Speed label and moved the shot clock beside the Real play title.
 

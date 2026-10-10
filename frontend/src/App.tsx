@@ -3,14 +3,15 @@ import { loadAnalysis, loadCatalog, loadDesigner, loadValidation } from "./api";
 import PlayDesigner from "./PlayDesigner";
 import ReboundCanvas, { type PlaybackCommand } from "./ReboundCanvas";
 import type { ComparisonPhase } from "./timeline";
+import { heatmapCoverage, observedCoverage, recommendedCoverage } from "./coverage";
 import type { AnalysisPayload, ShotCatalogItem, AttackerAction, Point, StrategyProfile, ValidationReport } from "./types";
 
 const DEFAULT_CRASHERS = 4;
 const clock = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
 const surname = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;
 
-function Metric({ label, value, accent }: { label: string; value: string; accent?: string }) {
-  return <div className="metric-card"><span>{label}</span><strong style={{ color: accent }}>{value}</strong></div>;
+function Metric({ label, value, accent, detail }: { label: string; value: string; accent?: string; detail?: string }) {
+  return <div className="metric-card"><span>{label}</span><strong style={{ color: accent }}>{value}</strong>{detail && <small>{detail}</small>}</div>;
 }
 
 function Skeleton() {
@@ -26,9 +27,10 @@ export default function App() {
   const [comparisonPresentation, setComparisonPresentation] = useState<"still" | "playback">("playback");
   const [comparisonCommand, setComparisonCommand] = useState<PlaybackCommand>({ id: 0, action: "restart" });
   const [comparisonRunning, setComparisonRunning] = useState(false);
+  const [selectedRouteId, setSelectedRouteId] = useState<number | null>(null);
   const [comparisonSpeed, setComparisonSpeed] = useState(1);
   const [comparisonShotClock, setComparisonShotClock] = useState("");
-  const [comparisonPhase, setComparisonPhase] = useState<"build-up" | "landing" | "routes" | "outcome">("build-up");
+  const [comparisonPhase, setComparisonPhase] = useState<ComparisonPhase>("build-up");
   const [comparisonFullscreen, setComparisonFullscreen] = useState(false);
   const realPlayRef = useRef<HTMLDivElement>(null);
   const [designerProfile, setDesignerProfile] = useState<StrategyProfile>("balanced");
@@ -128,12 +130,25 @@ export default function App() {
   const gameNames = new Map(catalog.map(shot => [shot.gameId, `${shot.homeTeam} – ${shot.awayTeam}`]));
   const selected = catalog.find((shot) => shot.shotId === shotId);
   const displayed = activeView === "designer" && designerData?.shot.id === shotId ? designerData : analysis;
+  const coverage = useMemo(() => displayed ? recommendedCoverage(displayed) : null, [displayed]);
+  const realCoverage = useMemo(() => {
+    const source = observed ?? displayed;
+    return source ? observedCoverage(source) : null;
+  }, [observed, displayed]);
+  const playerCoverage = useMemo(() => new Map(displayed?.attackers.map(player => [player.id, heatmapCoverage(displayed.surface, [player.end], []).attack]) ?? []), [displayed]);
+  const offensiveRebound = displayed?.designer?.probabilities.offensiveRebound ?? displayed?.conversion?.recommended;
   const busy = refreshing || designerRefreshing;
   const comparisonRouteIds = useMemo(() => analysis
     ? analysis.attackers.filter(player => player.active || player.action === "retreat").map(player => player.id)
     : [], [analysis]);
+  useEffect(() => { setSelectedRouteId(null); }, [analysis, activeView]);
   const issueComparisonCommand = (action: PlaybackCommand["action"], phase?: ComparisonPhase) => {
+    if (action !== "pause") setSelectedRouteId(null);
     setComparisonCommand(previous => ({ id: previous.id + 1, action, phase }));
+  };
+  const showPlayerRoute = (playerId: number) => {
+    setSelectedRouteId(playerId);
+    setComparisonCommand(previous => ({ id: previous.id + 1, action: "route", playerId }));
   };
   const changeComparisonPresentation = (presentation: "still" | "playback") => {
     if (presentation === "still") issueComparisonCommand("overview");
@@ -169,15 +184,16 @@ export default function App() {
               <section className={`analysis-content panel ${activeView === "designer" ? "is-designer" : ""} ${activeView === "real" ? "is-real" : ""}`}>
                 {activeView === "real" ? <div className="real-play-workspace" ref={realPlayRef} role="tabpanel" aria-label="Real play and recommended positioning">
                   <header className="real-play-pair-heading">
-                    <div className="real-play-court-heading"><h2>Real play</h2><span className="comparison-shot-clock" title="Possession time remaining at this frame" aria-live="off">{comparisonShotClock || `Shot clock ${analysis.shot.shotClock.toFixed(1)} s`}</span></div>
+                    <div className="real-play-court-heading"><h2>Real play</h2></div>
                     <div className="real-play-court-heading"><h2>Recommended positioning</h2></div>
                   </header>
                   <div className="real-play-pair">
                     <ReboundCanvas key="real-actual" data={observed ?? analysis} mode="actual" presentation={comparisonPresentation} movement="actual" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onClockChange={setComparisonShotClock} onPhaseChange={setComparisonPhase} onPlaybackStateChange={setComparisonRunning} />
-                    <ol className="comparison-phases" aria-label="Comparison phase">{([['build-up','Build-up'],['landing','Landing heatmap'],['routes','Player routes'],['outcome','Shot & rebound']] as const).map(([phase, label], index) => <li key={phase} className={comparisonPhase === phase ? "active" : ""}><button type="button" disabled={comparisonPresentation === "playback" && comparisonRunning} onClick={() => issueComparisonCommand("seek", phase)} aria-current={comparisonPhase === phase ? "step" : undefined} aria-label={`Show ${label} frame in both courts`}><b aria-hidden="true">{index + 1}</b><span>{label}</span></button></li>)}</ol>
+                    <ol className="comparison-phases" aria-label="Comparison phase">{([['build-up','Build-up'],['landing','Landing heatmap'],['routes','Player routes'],['coverage','Heatmap coverage'],['outcome','Shot & rebound']] as const).map(([phase, label], index) => <li key={phase} className={comparisonPhase === phase ? "active" : ""}><button type="button" disabled={comparisonPresentation === "playback" && comparisonRunning} onClick={() => issueComparisonCommand("seek", phase)} aria-current={comparisonPhase === phase ? "step" : undefined} aria-label={`Show ${label} frame in both courts`}><b aria-hidden="true">{index + 1}</b><span>{label}</span></button></li>)}</ol>
                     <ReboundCanvas key="real-recommended" data={analysis} mode="actual" presentation={comparisonPresentation} movement="recommended" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} />
                   </div>
                   <div className="real-play-shared-controls">
+                    <span className="comparison-shot-clock" title="Possession time remaining at this frame" aria-live="off">{comparisonShotClock || `Shot clock ${analysis.shot.shotClock.toFixed(1)} s`}</span>
                     <button className="primary-button" type="button" disabled={comparisonPresentation === "still"} onClick={() => issueComparisonCommand(comparisonRunning ? "pause" : "play")} aria-label={comparisonRunning ? "Pause both playbacks" : "Play both playbacks"}>{comparisonRunning ? "Ⅱ Pause both" : "▶ Play comparison"}</button>
                     <button className="restart-button" type="button" disabled={comparisonPresentation === "still"} onClick={() => issueComparisonCommand("restart")} aria-label="Restart both playbacks">↻ Restart</button>
                     <label className="speed-control"><select aria-label="Playback speed" title="Playback speed" disabled={comparisonPresentation === "still"} value={comparisonSpeed} onChange={(event) => setComparisonSpeed(Number(event.target.value))}><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={0.75}>0.75×</option><option value={1}>1×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option></select></label>
@@ -222,12 +238,12 @@ export default function App() {
                     const action = roles?.[player.id] ?? player.action;
                     const assignment = displayed.assignments.find(row => row.player === player.name);
                     const cue = action === "rebound"
-                      ? `${Math.round((assignment?.zone_coverage ?? 0) * 100)}% landing coverage`
+                      ? `${Math.round((playerCoverage.get(player.id) ?? 0) * 100)}% heatmap coverage`
                       : action === "retreat" && assignment?.transition_threat
                         ? `Cover ${surname(assignment.transition_threat)}`
                         : "Preserve spacing";
                     return <div key={player.id} className="role-player">
-                      <div className="role-player-identity"><span className="role-player-name"><b style={{ background: player.colour }}>{index + 1}</b>{surname(player.name)}</span><small>{cue}</small></div>
+                      {activeView === "real" ? <button type="button" className="role-player-identity route-player-button" aria-label={`Show player route for ${player.name}`} aria-pressed={selectedRouteId === player.id} title={`Show ${player.name}'s route in both courts`} onClick={() => showPlayerRoute(player.id)}><span className="role-player-name"><b style={{ background: player.colour }}>{index + 1}</b>{surname(player.name)}</span><small>{cue}</small></button> : <div className="role-player-identity"><span className="role-player-name"><b style={{ background: player.colour }}>{index + 1}</b>{surname(player.name)}</span><small>{cue}</small></div>}
                       <div className="role-picker" role="group" aria-label={`Role for ${player.name}`}>
                         {(["rebound", "hold", "retreat"] as AttackerAction[]).map(option => <button key={option} type="button" className={action === option ? "active" : ""} onClick={() => changeRole(player.id, option)}>{option === "rebound" ? "Rebound" : option === "hold" ? "Hold" : "Get back"}</button>)}
                       </div>
@@ -238,16 +254,17 @@ export default function App() {
               </aside>
             </div>
             <section className={`metric-strip ${busy ? "is-refreshing" : ""}`}>
-              <Metric label="Expected offensive rebound" value={`${Math.round(100 * (displayed.designer?.probabilities.offensiveRebound ?? displayed.conversion?.recommended ?? 0))}%`} />
+              <Metric label="Offensive rebound chance" value={offensiveRebound == null ? "—" : `${Math.round(100 * offensiveRebound)}%`} detail={roles ? "Selected roles · model estimate" : "Recommended plan · model estimate"} />
               <Metric label={activeView === "designer" ? "Estimated ball to rim" : "Observed ball to rim"} value={`${(activeView === "designer" ? displayed.metrics.estimatedRimArrivalS : displayed.observedRimTimeS ?? displayed.metrics.estimatedRimArrivalS).toFixed(2)} s`} accent="#66d1ff" />
-              <Metric label="Attack the glass" value={`${displayed.metrics.crashers} / 5`} accent="#ff7a4b" />
-              <Metric label="Transition balance" value={`${displayed.metrics.balance} / 5`} accent="#77d59a" />
-              <Metric label="Actual rebound" value={displayed.shot.actualOffensiveRebound ? "OFF" : "DEF"} accent={displayed.shot.actualOffensiveRebound ? "#ff7a4b" : "#65aef2"} />
+              <Metric label="Attack heatmap coverage" value={`${Math.round(100 * (realCoverage?.attack ?? 0))}% → ${Math.round(100 * (coverage?.attack ?? 0))}%`} accent="#ff956e" detail="Real → recommendation" />
+              <Metric label="Defence heatmap coverage" value={`${Math.round(100 * (realCoverage?.defence ?? 0))}% → ${Math.round(100 * (coverage?.defence ?? 0))}%`} accent="#65aef2" detail="Real → recommendation" />
+              <Metric label="Defensive rebound chance" value={offensiveRebound == null ? "—" : `${Math.round(100 * (1 - offensiveRebound))}%`} accent="#65aef2" detail="Same plan · model estimate" />
             </section>
+            <p className="coverage-note">Coverage compares observed and recommended positions when the ball reaches the rim. Each percentage is landing mass within 1.35 m of a team position; values read real → recommendation.</p>
             <section className="panel assignment-panel">
               <div className="section-heading"><div><span className="eyebrow">Why this plan</span><h2>Attacker assignments</h2></div><p>Every role states the spatial or transition reason behind it.</p></div>
-              <div className="table-wrap"><table><thead><tr><th>Attacker</th><th>Role rationale</th><th>Primary defender</th><th>Travel</th><th>Open reach</th><th>Contact cost</th><th>Landing coverage</th></tr></thead><tbody>
-                {displayed.assignments.map((row) => <tr key={row.player} className={row.role.includes("Carga") ? "active-row" : ""}><td><strong>{row.player}</strong>{row.shooter && <span className="tag">Shooter</span>}</td><td><strong className="assignment-role">{row.role}</strong><small className="assignment-reason">{row.reason}</small></td><td>{row.defender}</td><td>{row.distance_m.toFixed(1)} m</td><td>{row.max_reach_m.toFixed(1)} m</td><td>{row.contact_cost_m === null ? "—" : `${row.contact_cost_m.toFixed(1)} m`}</td><td>{row.zone_coverage === null ? "—" : `${Math.round(row.zone_coverage * 100)}%`}</td></tr>)}
+              <div className="table-wrap"><table><thead><tr><th>Attacker</th><th>Role rationale</th><th>Primary defender</th><th>Travel</th><th>Open reach</th><th>Contact cost</th><th>Paint denial</th><th>Relative zone score</th></tr></thead><tbody>
+                {displayed.assignments.map((row) => <tr key={row.player} className={row.active ? "active-row" : ""}><td><strong>{row.player}</strong>{row.shooter && <span className="tag">Shooter</span>}</td><td><strong className="assignment-role">{row.role}</strong><small className="assignment-reason">{row.reason}</small></td><td>{row.defender}</td><td>{row.distance_m.toFixed(1)} m</td><td>{row.max_reach_m.toFixed(1)} m</td><td>{row.contact_cost_m === null ? "—" : `${row.contact_cost_m.toFixed(1)} m`}</td><td>{row.paint_cost_m === null ? "—" : `${row.paint_cost_m.toFixed(1)} m`}</td><td>{row.zone_coverage === null ? "—" : `${Math.round(row.zone_coverage * 100)}%`}</td></tr>)}
               </tbody></table></div>
             </section>
             {validation && <section className="panel validation-panel" aria-label="Model validation">

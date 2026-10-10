@@ -33,10 +33,10 @@ def apply_manual_positions(
         return recompute_geometric_features(choice_set)
     ids = [int(player_id) for player_id, _, _ in positions]
     if len(ids) != len(set(ids)):
-        raise ValueError("Cada jugador solo puede tener una posición manual.")
+        raise ValueError("Each player can only have one manual position.")
     locked = {int(player_id) for player_id in locked_player_ids}
     if locked.intersection(ids):
-        raise ValueError("La posición del tirador se edita con el control de tiro.")
+        raise ValueError("The shooter position is edited with the shot control.")
 
     out = choice_set.copy()
     available = {int(value) for value in out.loc[out["player_id"].notna(), "player_id"]}
@@ -79,7 +79,7 @@ def linked_defender_pairs(
     if attackers.empty:
         return ()
     if len(defenders) < len(attackers):
-        raise ValueError("No hay suficientes defensores para emparejar a los atacantes.")
+        raise ValueError("There are not enough defenders to match the attackers.")
 
     costs = np.zeros((len(attackers), len(defenders)), dtype=float)
     for attacker_index, attacker in attackers.iterrows():
@@ -302,7 +302,7 @@ def move_shooter_with_matched_defender(
     out = choice_set.copy()
     shooter_rows = out[(out["offense"] == 1) & (out["shooter"] == 1) & out["player_id"].notna()]
     if len(shooter_rows) != 1:
-        raise ValueError("La jugada debe contener exactamente un tirador.")
+        raise ValueError("The play must contain exactly one shooter.")
     shooter_index = shooter_rows.index[0]
     shooter = out.loc[shooter_index]
     original = np.array([float(shooter["x_m"]), float(shooter["y_m"])])

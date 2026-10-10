@@ -8,7 +8,19 @@ import numpy as np
 import pandas as pd
 
 PLAYER_COLOURS = ["#D1495B", "#00798C", "#6A4C93", "#2A9D8F", "#E76F51"]
+# Role labels are shown in the assignment table, so they are named constants
+# rather than repeated literals and are kept in the interface language.
+ROLE_REBOUND = "Attack the rebound"
+ROLE_TRANSITION = "Cover transition"
+ROLE_BALANCE = "Hold balance"
+DEFENDER_ROLE_CLOSE_OUT = "Follow and close out"
+DEFENDER_ROLE_FOLLOW = "Follow matchup"
+DEFENDER_ROLE_HOLD_MATCHUP = "Hold matchup"
+DEFENDER_ROLE_HOLD_POSITION = "Hold position"
 HOOP_X_M = -41.75 * 0.3048
+# Restricted area, used only to describe where a defender can deny entry.
+PAINT_FRONT_X_M = -8.525
+PAINT_HALF_WIDTH_M = 2.45
 FLIGHT_TIME_INTERCEPT_S = 0.7977
 FLIGHT_TIME_PER_METRE_S = 0.0828
 
@@ -263,6 +275,103 @@ def _nearest_inside_position(
     return HOOP_X_M + projection * line_x, projection * line_y
 
 
+def _proportional_follow_position(
+    original_attacker: np.ndarray,
+    original_defender: np.ndarray,
+    target_attacker: np.ndarray,
+    min_gap_m: float = 0.42,
+) -> np.ndarray:
+    """Follow the attacker while holding the hoop-side position.
+
+    This is the Python mirror of the Play Designer close-out: the defender
+    keeps the measured tangential angle, closes the cushion as the attacker
+    nears the rim, and settles between the attacker and the hoop. The previous
+    version placed the defender on the perimeter side of the attacker, which
+    conceded free entry into the paint and contradicted Play Designer.
+    """
+    hoop = np.array([HOOP_X_M, 0.0], dtype=float)
+    original_vector = original_attacker - hoop
+    target_vector = target_attacker - hoop
+    original_radius = max(float(np.linalg.norm(original_vector)), 1e-9)
+    target_radius = max(float(np.linalg.norm(target_vector)), 1e-9)
+    original_radial = original_vector / original_radius
+    original_tangent = np.array([-original_radial[1], original_radial[0]])
+    target_radial = target_vector / target_radius
+    target_tangent = np.array([-target_radial[1], target_radial[0]])
+    # Closing towards the rim shrinks the cushion; a retreat never inflates it.
+    scale = min(1.0, target_radius / original_radius)
+    defender_from_hoop = original_defender - hoop
+    tangent_component = float(np.dot(defender_from_hoop, original_tangent))
+    if abs(float(original_attacker[1])) > 0.75:
+        lateral_factor = float(np.clip(target_attacker[1] / original_attacker[1], -1.0, 1.0))
+    elif float(np.linalg.norm(target_attacker - original_attacker)) < 0.05:
+        lateral_factor = 1.0
+    else:
+        lateral_factor = float(np.clip(abs(float(target_attacker[1])) / 7.62, 0.0, 1.0))
+    attacker_gap = float(np.linalg.norm(original_defender - original_attacker)) * scale
+    hoop_gap = float(np.linalg.norm(defender_from_hoop)) * scale
+    target_tangent_component = scale * lateral_factor * tangent_component
+    attacker_radial = target_radius - float(np.sqrt(max(attacker_gap**2 - target_tangent_component**2, 0.0)))
+    hoop_radial = float(np.sqrt(max(hoop_gap**2 - target_tangent_component**2, 0.0)))
+    radial_component = 0.5 * (attacker_radial + hoop_radial)
+    # Never concede the inside: keep a body between the hoop and the attacker.
+    radial_component = min(radial_component, max(target_radius - min_gap_m, 0.0))
+    target = hoop + radial_component * target_radial + target_tangent_component * target_tangent
+    return np.array([
+        float(np.clip(target[0], -14.325, 14.325)),
+        float(np.clip(target[1], -7.62, 7.62)),
+    ])
+
+
+def _paint_entry_resistance(
+    attackers: pd.DataFrame,
+    defenders: pd.DataFrame,
+    zones: pd.DataFrame,
+    matchup_indices: list[int],
+    max_loss_m: float = 1.4,
+) -> np.ndarray:
+    """Metres lost when a defender already owns the hoop-side entry line.
+
+    A rebounder cannot walk into the restricted area: the metres of the route
+    that lie inside the paint are the ones a hoop-side defender can deny, so
+    they are charged against the attacker's release-time reach. Only release
+    positions and the candidate route are used.
+    """
+    attacker_points = attackers[["x_m", "y_m"]].to_numpy(dtype=float)
+    defender_points = defenders[["x_m", "y_m"]].to_numpy(dtype=float)
+    zone_points = zones[["x_m", "y_m"]].to_numpy(dtype=float)
+    hoop = np.array([HOOP_X_M, 0.0], dtype=float)
+    defender_hoop = np.linalg.norm(defender_points - hoop, axis=1)
+    samples = np.linspace(0.0, 1.0, 9)
+    resistance = np.zeros((len(attackers), len(zones)), dtype=float)
+    for player_index, attacker in enumerate(attacker_points):
+        attacker_hoop = float(np.linalg.norm(attacker - hoop))
+        for zone_index, zone in enumerate(zone_points):
+            route = zone - attacker
+            route_length = float(np.linalg.norm(route))
+            if route_length <= 1e-9:
+                continue
+            points = attacker + samples[:, None] * route
+            inside_paint = (points[:, 0] <= PAINT_FRONT_X_M) & (
+                np.abs(points[:, 1]) <= PAINT_HALF_WIDTH_M
+            )
+            paint_metres = float(inside_paint.mean()) * route_length
+            if paint_metres <= 1e-9:
+                continue
+            entry_points = points[inside_paint]
+            corridor_gap = np.linalg.norm(
+                defender_points[:, None, :] - entry_points[None, :, :], axis=2
+            ).min(axis=1)
+            # Hoop-side advantage at release, not a future contest outcome.
+            hoop_side = np.clip((attacker_hoop - defender_hoop) / 1.5, 0.0, 1.0)
+            pressure = hoop_side * np.exp(-0.5 * (corridor_gap / 1.30) ** 2)
+            matchup = matchup_indices[player_index]
+            pressure[matchup] = min(1.0, pressure[matchup] * 1.3)
+            combined = 1.0 - float(np.prod(1.0 - np.clip(pressure, 0.0, 0.9)))
+            resistance[player_index, zone_index] = min(paint_metres, max_loss_m) * combined
+    return resistance
+
+
 def _route_contact_costs(
     attackers: pd.DataFrame,
     defenders: pd.DataFrame,
@@ -365,20 +474,20 @@ def assign_attacker_zones(
     defenders = choice_set[(choice_set["offense"] == 0) & choice_set["player_id"].notna()].copy()
     defenders = defenders.sort_values("player").reset_index(drop=True)
     if len(attackers) != 5:
-        raise ValueError("Se necesitan cinco atacantes.")
+        raise ValueError("Five attackers are required.")
     if len(defenders) != 5:
-        raise ValueError("Se necesitan cinco defensores.")
+        raise ValueError("Five defenders are required.")
     attacker_ids = set(attackers["player_id"].astype(int))
     if selected_player_ids is not None:
         if len(set(selected_player_ids)) != len(selected_player_ids) or not set(selected_player_ids) <= attacker_ids:
-            raise ValueError("Selecciona atacantes distintos de la jugada actual.")
+            raise ValueError("Select distinct attackers from the current play.")
         crashers = len(selected_player_ids)
     if crashers not in (0, 1, 2, 3, 4, 5):
-        raise ValueError("Selecciona entre cero y cinco jugadores para el rebote.")
+        raise ValueError("Select between zero and five players to attack the rebound.")
     if len(set(retreat_player_ids)) != len(retreat_player_ids) or not set(retreat_player_ids) <= attacker_ids:
-        raise ValueError("Los jugadores de balance deben pertenecer al ataque.")
+        raise ValueError("Balance players must belong to the attacking team.")
     if set(selected_player_ids or ()) & set(retreat_player_ids):
-        raise ValueError("Un atacante no puede cargar y replegar a la vez.")
+        raise ValueError("An attacker cannot both attack the rebound and get back.")
 
     # Generate more viable staging zones than needed. The optimizer can then
     # move an attacker away from a locally dominant defender instead of merely
@@ -414,6 +523,8 @@ def assign_attacker_zones(
     max_reach_m = float(np.clip(max_reach_m, 0.5, 7.2))
     matchup_indices = _match_defenders(attackers, defenders)
     contact_cost = _route_contact_costs(attackers, defenders, zones, matchup_indices)
+    paint_cost = _paint_entry_resistance(attackers, defenders, zones, matchup_indices)
+    route_cost = contact_cost + paint_cost
     # The shooter may move halfway through the estimated ball flight. This uses
     # only shot distance, never the selected play's future ball trajectory.
     shooter_delay_s = 0.5 * estimated_rim_arrival_s(float(
@@ -424,7 +535,7 @@ def assign_attacker_zones(
                         + max_speed_m_s * max(0.0, shooter_time - acceleration_time_s))
     player_reach = np.where(attackers["shooter"].astype(bool), shooter_reach, max_reach_m)
     reach_floor = np.where(attackers["shooter"].astype(bool), 0.0, 0.5)
-    effective_reach = np.maximum(reach_floor[:, None], player_reach[:, None] - contact_cost)
+    effective_reach = np.maximum(reach_floor[:, None], player_reach[:, None] - route_cost)
     reach_fraction = np.minimum(1.0, effective_reach / np.maximum(raw_distance, 1e-9))
     attacker_x = attackers["x_m"].to_numpy()[:, None]
     attacker_y = attackers["y_m"].to_numpy()[:, None]
@@ -453,7 +564,7 @@ def assign_attacker_zones(
     # need longer to close. No player-quality or height term is used.
     costs = (
         0.72 * attacker_distance
-        + 0.65 * contact_cost
+        + 0.65 * route_cost
         - 0.42 * defender_distance
         - 0.18 * nearest_defender_gap
     )
@@ -463,7 +574,7 @@ def assign_attacker_zones(
     else:
         eligible_players = [i for i in eligible_players if int(attackers.iloc[i]["player_id"]) not in retreat_player_ids]
     if len(eligible_players) < crashers:
-        raise ValueError("No hay suficientes atacantes elegibles para cargar el rebote.")
+        raise ValueError("There are not enough eligible attackers to attack the rebound.")
     assignments = (
         (player_order, zone_order)
         for player_order in combinations(eligible_players, crashers)
@@ -525,7 +636,12 @@ def assign_attacker_zones(
             coverage = float(pair_coverage[index, zone_index])
             colour = PLAYER_COLOURS[index]
             defender_gap = float(nearest_defender_gap[index, zone_index])
+            # Corridor contact only. This value is also the contest-friction
+            # input of the probability model, so paint denial is reported
+            # separately: it is already priced into effective_reach_m and must
+            # not be charged a second time in the rebound race.
             contact_cost_value = float(contact_cost[index, zone_index])
+            paint_cost_value = float(paint_cost[index, zone_index])
             effective_reach_value = float(effective_reach[index, zone_index])
         else:
             target_x_value = float(player["x_m"])
@@ -539,6 +655,7 @@ def assign_attacker_zones(
                 target_y_value = float(transition["y"])
                 distance = float(transition["distance"])
             contact_cost_value = np.nan
+            paint_cost_value = np.nan
             effective_reach_value = np.nan
             defender_gap = float(
                 np.hypot(
@@ -553,7 +670,7 @@ def assign_attacker_zones(
                 "player": player["player"],
                 "shooter": bool(player["shooter"]),
                 "active": active,
-                "role": "Carga el rebote" if active else "Cubre contraataque" if index in transition_targets else "Mantiene balance",
+                "role": ROLE_REBOUND if active else ROLE_TRANSITION if index in transition_targets else ROLE_BALANCE,
                 "x_current": float(player["x_m"]),
                 "y_current": float(player["y_m"]),
                 "x_target": target_x_value,
@@ -565,6 +682,7 @@ def assign_attacker_zones(
                 "max_reach_m": float(player_reach[index]) if active else max_reach_m,
                 "movement_delay_s": shooter_delay_s if active and bool(player["shooter"]) else 0.0,
                 "contact_cost_m": contact_cost_value,
+                "paint_cost_m": paint_cost_value,
                 "effective_reach_m": effective_reach_value,
                 "zone_coverage": coverage,
                 "defender": matchup["player"],
@@ -574,7 +692,12 @@ def assign_attacker_zones(
                 "transition_margin_m": float(transition_targets[index]["margin"]) if index in transition_targets else np.nan,
                 "reason": (
                     (f"Starts {shooter_delay_s:.1f} s after release, halfway through the estimated flight. " if bool(player["shooter"]) else "")
-                    + f"Covers {float(coverage) * 100:.0f}% of the strongest landing area with {float(contact_cost_value):.1f} m defensive friction."
+                    + f"Covers {float(coverage) * 100:.0f}% of the strongest landing area with {float(contact_cost_value):.1f} m defensive friction"
+                    + (
+                        f" and {float(paint_cost_value):.1f} m of denied paint entry."
+                        if float(paint_cost_value) >= 0.05
+                        else "."
+                    )
                     if active
                     else (
                         f"Gets goal-side of {transition_targets[index]['threat']} with a {float(transition_targets[index]['margin']):.1f} m safety margin."
@@ -633,7 +756,7 @@ def recommend_strategy_profile(
             selected_player_ids=rebounder_ids,
             retreat_player_ids=tuple(sorted(retreat_ids)),
         )
-        transition = recommendation[recommendation["role"] == "Cubre contraataque"]
+        transition = recommendation[recommendation["role"] == ROLE_TRANSITION]
         margins = transition["transition_margin_m"].fillna(-5.0).to_numpy(dtype=float)
         travel = transition["distance_m"].to_numpy(dtype=float)
         # First reward getting goal-side, then prefer the same coverage with
@@ -648,62 +771,45 @@ def project_defender_positions(
     recommendations: pd.DataFrame,
     surface: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Project box-outs, rebound protection and transition releases."""
+    """Follow each assigned attacker while seeking an inside defensive position.
+
+    Targets and travel caps use release-time assignments only. Every role has
+    a matched response, including Get back; Hold keeps both players at release.
+    These same capped endpoints feed the probability model and the animation.
+    """
     defenders = choice_set[(choice_set["offense"] == 0) & choice_set["player_id"].notna()].copy()
     defenders = defenders.sort_values("player").reset_index(drop=True)
-    active_by_defender = {
-        int(row["defender_id"]): row
-        for _, row in recommendations[recommendations["active"]].iterrows()
-    }
-    free_defenders = defenders[~defenders["player_id"].astype(int).isin(active_by_defender)].copy()
-    protector_id: int | None = None
-    protector_reference: tuple[float, float] | None = None
-    if len(free_defenders) >= 2:
-        expected_x = float((surface["x_m"] * surface["mass"]).sum())
-        expected_y = float((surface["y_m"] * surface["mass"]).sum())
-        protector_reference = _boxout_point(expected_x, expected_y, depth_m=0.60)
-        protector_gaps = np.hypot(
-            free_defenders["x_m"] - protector_reference[0],
-            free_defenders["y_m"] - protector_reference[1],
-        )
-        protector_id = int(free_defenders.loc[protector_gaps.idxmin(), "player_id"])
-
     rows: list[dict] = []
     for _, defender in defenders.iterrows():
         matchup = recommendations[recommendations["defender_id"] == int(defender["player_id"])]
-        active_matchup = active_by_defender.get(int(defender["player_id"]))
-        if active_matchup is not None:
-            attacker = active_matchup
-            # Close the route rather than chasing the attacker's final circle.
-            # Longer cuts are intercepted earlier; short cuts are met nearer
-            # their destination.
-            route_fraction = float(np.clip(0.58 + 0.06 * attacker["distance_m"], 0.62, 0.82))
-            intercept_x = float(attacker["x_current"] + route_fraction * (attacker["x_target"] - attacker["x_current"]))
-            intercept_y = float(attacker["y_current"] + route_fraction * (attacker["y_target"] - attacker["y_current"]))
-            target_x, target_y = _nearest_inside_position(
-                intercept_x,
-                intercept_y,
-                float(defender["x_m"]),
-                float(defender["y_m"]),
-            )
-            role = "Intercepta y cierra"
-            matchup_name = attacker["player"]
+        if matchup.empty:
+            target_x, target_y = float(defender["x_m"]), float(defender["y_m"])
+            matchup_name, role = "", DEFENDER_ROLE_HOLD_POSITION
         else:
             attacker = matchup.iloc[0]
-            target_x, target_y = _nearest_inside_position(
-                float(attacker["x_current"]),
-                float(attacker["y_current"]),
-                float(defender["x_m"]),
-                float(defender["y_m"]),
-                min_gap_m=0.85,
-            )
+            dx = float(attacker["x_target"] - attacker["x_current"])
+            dy = float(attacker["y_target"] - attacker["y_current"])
+            attacker_travel = float(np.hypot(dx, dy))
+            if attacker_travel <= 1e-9:
+                target_x, target_y = float(defender["x_m"]), float(defender["y_m"])
+            else:
+                target = _proportional_follow_position(
+                    np.array([float(attacker["x_current"]), float(attacker["y_current"])]),
+                    np.array([float(defender["x_m"]), float(defender["y_m"])]),
+                    np.array([float(attacker["x_target"]), float(attacker["y_target"])]),
+                )
+                target_x, target_y = float(target[0]), float(target[1])
+            travel = float(np.hypot(target_x - defender["x_m"], target_y - defender["y_m"]))
+            # A defender never out-travels their attacker. The hoop-side target
+            # is already the shorter path, so the documented one-to-one cap is
+            # enough to deny the lane; the former 15% allowance only existed to
+            # let a trailing defender chase an outside-position target.
+            fraction = min(1.0, attacker_travel / max(travel, 1e-12))
+            target_x = float(defender["x_m"] + fraction * (target_x - defender["x_m"]))
+            target_y = float(defender["y_m"] + fraction * (target_y - defender["y_m"]))
             matchup_name = attacker["player"]
-            role = (
-                "Cierra y protege la caída"
-                if int(defender["player_id"]) == protector_id and protector_reference is not None
-                else "Cierra y prepara transición"
-            )
-        transition_ready = role == "Cierra y prepara transición"
+            role = DEFENDER_ROLE_CLOSE_OUT if attacker["active"] else DEFENDER_ROLE_FOLLOW if attacker_travel > 1e-9 else DEFENDER_ROLE_HOLD_MATCHUP
+        transition_ready = False
         transition_x = min(target_x + 2.0, -0.25) if transition_ready else np.nan
         transition_y = target_y * 0.94 if transition_ready else np.nan
         distance = float(np.hypot(target_x - defender["x_m"], target_y - defender["y_m"]))

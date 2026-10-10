@@ -2,6 +2,28 @@
 
 The PySport Analytics Cup 2.0 evaluation gives equal weight to relevance, methodology, originality, communication, and open-source potential. The final narrative should make each dimension visible without overloading the interface.
 
+## Submission requirements
+
+Checked on 2026-10-10 against the official submission portal, <https://pretalx.pysport.org/analytics-cup-2/cfp>, which states it is used to submit the final Analytics Cup project. The pysport.org rules page is a client-rendered page that returns no readable text to a plain HTTP fetch, so the permitted-licence list and the finals dates still need confirming in a browser. Edition 1's Analyst/Research track split and its `submission.ipynb` template do **not** apply to this edition.
+
+A submission has exactly three parts:
+
+| Part | Requirement | Status |
+|---|---|---|
+| Video | Public YouTube video, at most one minute, pitched and voiced by the entrant | **Outstanding — must be recorded** |
+| Repository | Public GitHub repo, open-source licence, `LICENSE.md`, everything needed to reproduce the work, excluding the competition datasets | Done: <https://github.com/jmsanz1/BeforetheBounce>, MIT, `run.py`, Dockerfile, data cloned at runtime |
+| README | `README.md` of at most 1,000 words with at most two figures or tables in total | Done: 812 words, one table, no figures |
+
+Other binding points:
+
+- Submit through <https://pretalx.pysport.org/analytics-cup-2/submit/>. Submissions close **2026-12-19 00:01 UTC**.
+- Track is one of `Basketball - Europe Final` (Paris) or `Basketball - USA Final` (Boston). Football and basketball entries are submitted separately.
+- Individual or a team of two. **Finalists must attend their chosen final in person**; remote finalist presentations are not accepted.
+- Winning projects receive an open-source grant intended to turn the entry into a standalone package or a contribution to an existing one. Edition 1's winner became part of DataBallPy.
+- Finalists may receive additional SkillCorner data under a separate EULA.
+
+Keeping the README inside its word and figure budget is a hard rule, so detailed usage lives in [USAGE.md](USAGE.md) and the method in [METHODOLOGY.md](METHODOLOGY.md).
+
 ## Relevance
 
 The sporting decision is explicit: after a shot is released, which attackers should pursue the miss and which should protect transition? The output is a coordinated team plan rather than a descriptive chart.

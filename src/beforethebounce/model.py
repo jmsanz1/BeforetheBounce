@@ -66,7 +66,7 @@ class ReboundChoiceModel:
         sizes = choices.groupby("shot_id", sort=False).size()
         winners = choices.groupby("shot_id", sort=False)["won"].sum()
         if sizes.empty or sizes.nunique() != 1:
-            raise ValueError("Todos los tiros deben tener el mismo número de opciones.")
+            raise ValueError("Every shot must have the same number of options.")
         if not np.allclose(winners.to_numpy(), 1.0):
             raise ValueError("Cada tiro debe tener exactamente un resultado ganador.")
         return int(sizes.iloc[0])
@@ -105,7 +105,7 @@ class ReboundChoiceModel:
 
     def _check_fitted(self) -> None:
         if self.coef_ is None or self.mean_ is None or self.scale_ is None:
-            raise RuntimeError("El modelo todavía no está entrenado.")
+            raise RuntimeError("The model has not been fitted yet.")
 
     def predict_choice_set(self, choice_set: pd.DataFrame) -> pd.DataFrame:
         self._check_fitted()

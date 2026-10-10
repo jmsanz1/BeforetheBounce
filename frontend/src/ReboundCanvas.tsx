@@ -2,13 +2,15 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouse
 import type { AnalysisPayload, Point, TrackPoint } from "./types";
 import { HOOP_X, BASELINE, HALF_WIDTH, displayPosition, shooterOffset } from "./court";
 import { observedRoute } from "./observed";
+import { COVERAGE_RADIUS_M, heatmapCoverage, observedPositionsAtRim, recommendedPositionsAtRim } from "./coverage";
+import { recommendedPositions } from "./movement";
 import { PRE_MS, FADE_MS, ROUTE_MS, MOVE_MS, RETURN_MS, REAL_ROUTE_STEP_MS, playbackTimeline, realPlayTimeline, realPlayPhaseFrames, PLAYBACK_BASE_RATE, delayedMovement, type ComparisonPhase } from "./timeline";
 
 type Mode = "actual" | "simulation";
 type Presentation = "still" | "playback";
 type Movement = "actual" | "recommended";
-export type PlaybackCommand = { id: number; action: "play" | "pause" | "restart" | "seek" | "overview"; phase?: ComparisonPhase };
-type Winner = { team: "Ataque" | "Defensa"; index: number; name: string; score: number };
+export type PlaybackCommand = { id: number; action: "play" | "pause" | "restart" | "seek" | "overview" | "route"; phase?: ComparisonPhase; playerId?: number };
+type Winner = { team: "attack" | "defence"; index: number; name: string; score: number };
 type Scenario = { landing: Point; winner: Winner };
 type Engine = { draw: (scenario: Scenario, elapsed: number) => void; scenario: () => Scenario; ready: number; total: number; frames: Record<ComparisonPhase, number> };
 
@@ -26,6 +28,7 @@ const smooth = (value: number) => { const x = clamp(value); return x * x * (3 - 
 const mix = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const surname = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;
+const ROLE_COLOURS = { rebound: "#ff956e", hold: "#aab4c2", retreat: "#65d69b" } as const;
 
 function at(track: TrackPoint[], time: number, fallback: Point): Point {
   if (!track.length) return fallback;
@@ -43,12 +46,7 @@ function at(track: TrackPoint[], time: number, fallback: Point): Point {
   return fallback;
 }
 
-function moveAtDistance(start: Point, end: Point, travelled: number): Point {
-  const route = distance(start, end);
-  return route < 1e-6 ? end : mix(start, end, Math.min(1, travelled / route));
-}
-
-export default function ReboundCanvas({ data, mode, compact = false, presentation = "playback", movement = "actual", paired = false, routePlayerIds, hideControls = false, playbackCommand, onPlaybackStateChange, onClockChange, onPhaseChange, speedOverride }: { data: AnalysisPayload; mode: Mode; compact?: boolean; presentation?: Presentation; movement?: Movement; paired?: boolean; routePlayerIds?: number[]; hideControls?: boolean; playbackCommand?: PlaybackCommand; onPlaybackStateChange?: (running: boolean) => void; onClockChange?: (clock: string) => void; onPhaseChange?: (phase: "build-up" | "landing" | "routes" | "outcome") => void; speedOverride?: number }) {
+export default function ReboundCanvas({ data, mode, compact = false, presentation = "playback", movement = "actual", paired = false, routePlayerIds, hideControls = false, playbackCommand, onPlaybackStateChange, onClockChange, onPhaseChange, speedOverride }: { data: AnalysisPayload; mode: Mode; compact?: boolean; presentation?: Presentation; movement?: Movement; paired?: boolean; routePlayerIds?: number[]; hideControls?: boolean; playbackCommand?: PlaybackCommand; onPlaybackStateChange?: (running: boolean) => void; onClockChange?: (clock: string) => void; onPhaseChange?: (phase: ComparisonPhase) => void; speedOverride?: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const shotClockRef = useRef<HTMLSpanElement>(null);
@@ -59,6 +57,9 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
   const elapsedRef = useRef(0);
   const presentationRef = useRef(presentation);
   const phaseFrameRef = useRef<ComparisonPhase | "routes-overview" | null>(null);
+  const selectedRouteRef = useRef<number | null>(null);
+  const previousShotRef = useRef(data.shot.id);
+  const currentPhaseRef = useRef<ComparisonPhase>("build-up");
   const scenarioRef = useRef<Scenario | null>(null);
   const selectedLandingRef = useRef<Point | null>(null);
   const landingModeRef = useRef<"random" | "pick">("random");
@@ -102,6 +103,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const times = mode === "actual"
       ? realPlayTimeline(routeCount, data.actualReboundTime)
       : playbackTimeline(data.attackers.filter((item) => item.active).length, mode, data.actualReboundTime);
+    const coveragePositions = recommended ? recommendedPositionsAtRim(data) : observedPositionsAtRim(data);
+    const coverage = heatmapCoverage(data.surface, coveragePositions.attack, coveragePositions.defence);
     const fullCourt = mode === "actual";
     const courtLeft = fullCourt ? 54 : COURT.left;
     const courtRight = fullCourt ? 946 : COURT.right;
@@ -120,6 +123,16 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     let viewOffsetX = 0;
     let latest: { scenario: Scenario; elapsed: number } | null = null;
     let currentZoomProgress = 0;
+    // The half-court camera scales the court; overlays and labels must stay
+    // inside the canvas, so every clamp is derived from this one view.
+    let currentCamera = { zoom: 1, centreX: W / 2 };
+    const screenX = (x: number) => (x - currentCamera.centreX) * currentCamera.zoom + W / 2;
+    const visibleWorld = () => ({
+      minX: currentCamera.centreX - W / 2 / currentCamera.zoom,
+      maxX: currentCamera.centreX + W / 2 / currentCamera.zoom,
+      minY: H / 2 - H / 2 / currentCamera.zoom,
+      maxY: H / 2 + H / 2 / currentCamera.zoom,
+    });
     const resize = () => {
       const ratio = Math.min(window.devicePixelRatio || 1, 3);
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
@@ -188,8 +201,11 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     data.surface.forEach((cell) => {
       if (cell[3] < 0.04) return;
       const shown = present([cell[0], cell[1]]);
-      heat.beginPath(); heat.arc(px(shown[0]), py(shown[1]), 9, 0, 2 * Math.PI);
-      heat.fillStyle = `rgba(255,133,56,${0.04 + 0.48 * cell[3]})`; heat.fill();
+      const gradient = heat.createRadialGradient(px(shown[0]), py(shown[1]), 0, px(shown[0]), py(shown[1]), 15);
+      gradient.addColorStop(0, `rgba(255,133,56,${0.05 + 0.34 * cell[3]})`);
+      gradient.addColorStop(1, "rgba(255,133,56,0)");
+      heat.beginPath(); heat.arc(px(shown[0]), py(shown[1]), 13, 0, 2 * Math.PI);
+      heat.fillStyle = gradient; heat.fill();
     });
 
     let cumulative = 0;
@@ -204,8 +220,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     };
     const gumbel = () => { const u = Math.min(0.999999, Math.max(0.000001, Math.random())); return -Math.log(-Math.log(u)); };
     const bases = (point: Point): Winner[] => [
-      ...data.attackers.map((player, index) => ({ team: "Ataque" as const, index, name: player.name, score: -distance(player.end, point) / 0.82 - 0.4 * player.friction + (player.active ? 0.1 : -0.25) })),
-      ...data.defenders.map((player, index) => ({ team: "Defensa" as const, index, name: player.name, score: -distance(player.end, point) / 0.82 + 0.32 })),
+      ...data.attackers.map((player, index) => ({ team: "attack" as const, index, name: player.name, score: -distance(player.end, point) / 0.82 - 0.4 * player.friction + (player.active ? 0.1 : -0.25) })),
+      ...data.defenders.map((player, index) => ({ team: "defence" as const, index, name: player.name, score: -distance(player.end, point) / 0.82 + 0.32 })),
     ];
     const randomScenario = (): Scenario => {
       const point = landingModeRef.current === "pick" && selectedLandingRef.current ? selectedLandingRef.current : sampleLanding();
@@ -216,9 +232,9 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       const landing = data.actualLanding ?? at(data.ballTrack, data.actualReboundTime, data.shotStart);
       const attackerIndex = data.attackers.findIndex((player) => player.id === data.actualRebounderId);
       const defenderIndex = data.defenders.findIndex((player) => player.id === data.actualRebounderId);
-      if (attackerIndex >= 0) return { landing, winner: { team: "Ataque", index: attackerIndex, name: data.attackers[attackerIndex].name, score: 1 } };
-      if (defenderIndex >= 0) return { landing, winner: { team: "Defensa", index: defenderIndex, name: data.defenders[defenderIndex].name, score: 1 } };
-      const team = data.shot.actualOffensiveRebound ? "Ataque" : "Defensa";
+      if (attackerIndex >= 0) return { landing, winner: { team: "attack", index: attackerIndex, name: data.attackers[attackerIndex].name, score: 1 } };
+      if (defenderIndex >= 0) return { landing, winner: { team: "defence", index: defenderIndex, name: data.defenders[defenderIndex].name, score: 1 } };
+      const team = data.shot.actualOffensiveRebound ? "attack" : "defence";
       return { landing, winner: { team, index: 0, name: data.shot.actualRebounder, score: 1 } };
     };
     const recommendedScenario = (): Scenario => {
@@ -234,7 +250,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         const options = bases([cell[0], cell[1]]);
         const max = Math.max(...options.map((option) => option.score / 0.48));
         const denominator = options.reduce((sum, option) => sum + Math.exp(option.score / 0.48 - max), 0);
-        const attack = options.filter((option) => option.team === "Ataque").reduce((sum, option) => sum + Math.exp(option.score / 0.48 - max), 0);
+        const attack = options.filter((option) => option.team === "attack").reduce((sum, option) => sum + Math.exp(option.score / 0.48 - max), 0);
         total += cell[2] * attack / denominator;
       });
       return total / cumulative;
@@ -242,7 +258,6 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const oreb = mode === "actual" ? 0 : expectedOreb();
     const active = data.attackers.filter((player) => player.active);
     const assignmentByName = new Map(data.assignments.map((row) => [row.player, row]));
-    const attackerByName = new Map(data.attackers.map((player) => [player.name, player]));
     const shotClockLabel = (relativeTime: number) => data.shot.shotClock > 0
       ? `Shot clock ${Math.max(0, data.shot.shotClock - relativeTime).toFixed(1)} s`
       : "";
@@ -261,7 +276,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     let labelBoxes: LabelBox[] = [];
     let markerBoxes: LabelBox[] = [];
     const overlap = (a: LabelBox, b: LabelBox) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-    const player = (position: Point, name: string, colour: string, square = false, alpha = 1, highlightLabel = false, routeHighlight = false) => {
+    const player = (position: Point, name: string, colour: string, square = false, alpha = 1, highlightLabel = false, routeHighlight = false, hideLabel = false) => {
       const releasePosition = present(position);
       const shown = present(displayPosition(data, name, position));
       const x = px(shown[0]); const y = py(shown[1]); ctx.save(); ctx.globalAlpha = alpha;
@@ -278,15 +293,22 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       ctx.beginPath(); if (square) ctx.roundRect(x - markerRadius, y - markerRadius, markerRadius * 2, markerRadius * 2, 4); else ctx.arc(x, y, markerRadius, 0, 2 * Math.PI);
       ctx.fillStyle = colour; ctx.fill(); ctx.strokeStyle = "#eef1f4"; ctx.lineWidth = 1.4; ctx.stroke();
       ctx.shadowBlur = 0;
+      if (hideLabel) { ctx.restore(); return; }
       const fullscreenLabels = paired && !!document.fullscreenElement?.contains(canvas);
       const label = surname(name);
-      const labelSize = fullscreenLabels ? routeHighlight ? 23 : 20 : paired ? routeHighlight ? 28 : 24 : routeHighlight ? 24 : 20;
-      const labelHeight = fullscreenLabels ? routeHighlight ? 32 : 28 : paired ? routeHighlight ? 38 : 32 : routeHighlight ? 34 : 28;
+      const labelScale = currentZoomProgress > 0.75 ? fullscreenLabels ? 0.88 : 0.75 : 1;
+      const labelSize = (fullscreenLabels ? routeHighlight ? 23 : 20 : paired ? routeHighlight ? 28 : 24 : routeHighlight ? 24 : 20) * labelScale;
+      const labelHeight = (fullscreenLabels ? routeHighlight ? 32 : 28 : paired ? routeHighlight ? 38 : 32 : routeHighlight ? 34 : 28) * labelScale;
       ctx.font = `650 ${labelSize}px Inter, sans-serif`; const width = Math.max(42, ctx.measureText(label).width + 12);
       const labelGap = 15;
-      const labelMinX = currentZoomProgress > 0.75 && fullCourt && !attackLeft ? midCourtX + 12 : courtLeft + 8;
-      const labelMaxX = currentZoomProgress > 0.75 && fullCourt && attackLeft ? midCourtX - width - 12 : courtRight - width - 8;
-      const candidates = [[x - width / 2, y - 40], [x - width / 2, y + labelGap], [x + labelGap, y - labelHeight / 2], [x - width - labelGap, y - labelHeight / 2], [x - width / 2, y - 62], [x - width / 2, y + 40]].map(([lx, ly]) => ({ x: Math.max(labelMinX, Math.min(labelMaxX, lx)), y: Math.max(40, Math.min(585 - labelHeight, ly)), w: width, h: labelHeight }));
+      // Clamp inside what the camera actually shows, so a zoomed half court
+      // never pushes a name off the canvas.
+      const view = visibleWorld();
+      const labelMinX = Math.max(currentZoomProgress > 0.75 && fullCourt && !attackLeft ? midCourtX + 12 : courtLeft + 8, view.minX + 8);
+      const labelMaxX = Math.max(labelMinX, Math.min(currentZoomProgress > 0.75 && fullCourt && attackLeft ? midCourtX - width - 12 : courtRight - width - 8, view.maxX - width - 8));
+      const labelMinY = Math.max(40, view.minY + 8);
+      const labelMaxY = Math.max(labelMinY, Math.min(585, view.maxY - 8) - labelHeight);
+      const candidates = [[x - width / 2, y - 40], [x - width / 2, y + labelGap], [x + labelGap, y - labelHeight / 2], [x - width - labelGap, y - labelHeight / 2], [x - width / 2, y - 62], [x - width / 2, y + 40]].map(([lx, ly]) => ({ x: Math.max(labelMinX, Math.min(labelMaxX, lx)), y: Math.max(labelMinY, Math.min(labelMaxY, ly)), w: width, h: labelHeight }));
       const score = (box: LabelBox) => [...labelBoxes, ...markerBoxes].reduce((sum, other) => sum + overlap(box, other), 0);
       const box = candidates.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best);
       labelBoxes.push({x:box.x - 2, y:box.y - 2, w:box.w + 4, h:box.h + 4});
@@ -298,6 +320,36 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     };
     const drawHeat = (alpha: number) => {
       ctx.globalAlpha = alpha; ctx.drawImage(heatmap, 0, 0); ctx.globalAlpha = 1;
+    };
+    const drawCoverage = (opacity: number, attackPoints: Point[] = data.attackers.map(item => item.start), defencePoints: Point[] = data.defenders.map(item => item.start)) => {
+      drawHeat(Math.min(0.58, opacity * 0.58));
+      ctx.save();
+      const attackReveal = clamp(opacity * 2.0);
+      const defenceReveal = clamp((opacity - 0.42) * 1.75);
+      for (const cell of coverage.cells) {
+        const point = present([cell.x, cell.y]);
+        const alpha = 0.035 + 0.30 * cell.intensity;
+        const x = px(point[0]) - scaleX * 0.14;
+        const y = py(point[1]) - scaleY * 0.14;
+        const width = scaleX * 0.28;
+        const height = scaleY * 0.28;
+        if (cell.offensive && attackReveal > 0) {
+          ctx.fillStyle = `rgba(255,149,110,${alpha * attackReveal})`; ctx.fillRect(x, y, cell.defensive ? width / 2 : width, height);
+        }
+        if (cell.defensive && defenceReveal > 0) {
+          ctx.fillStyle = `rgba(101,174,242,${alpha * defenceReveal})`; ctx.fillRect(cell.offensive ? x + width / 2 : x, y, cell.offensive ? width / 2 : width, height);
+        }
+      }
+      ctx.setLineDash([4, 5]); ctx.lineWidth = 1.5;
+      for (const [players, points, colour, reveal] of [[data.attackers, attackPoints, "#ff956e", attackReveal], [data.defenders, defencePoints, "#65aef2", defenceReveal]] as const) {
+        ctx.globalAlpha = reveal * 0.62;
+        ctx.strokeStyle = colour;
+        for (const [index] of players.entries()) {
+          const point = present(points[index]);
+          ctx.beginPath(); ctx.arc(px(point[0]), py(point[1]), COVERAGE_RADIUS_M * scaleX, 0, 2 * Math.PI); ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]); ctx.restore();
     };
     const routes = (elapsed: number, opacity = 1) => {
       active.forEach((item, index) => {
@@ -313,8 +365,9 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       });
     };
     const routeIndexAt = (elapsed: number) => {
+      if (selectedRouteRef.current !== null) return data.attackers.findIndex(item => item.id === selectedRouteRef.current);
       if (phaseFrameRef.current === "routes-overview") return -1;
-      if (routeCount <= 0 || elapsed < times.routes || elapsed >= times.ready) return -1;
+      if (routeCount <= 0 || elapsed < times.routes || elapsed >= times.coverage) return -1;
       const sequence = Math.min(routeCount - 1, Math.floor((elapsed - times.routes) / REAL_ROUTE_STEP_MS));
       return paired ? pairedRouteIndices[sequence] ?? -1 : sequence;
     };
@@ -328,17 +381,26 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       gradient.addColorStop(0, "rgba(9,11,15,0)");
       gradient.addColorStop(0.32, "rgba(9,11,15,.08)");
       gradient.addColorStop(1, "rgba(9,11,15,.82)");
+      const view = visibleWorld();
       ctx.save(); ctx.fillStyle = gradient;
-      ctx.fillRect(attackLeft ? 0 : midCourtX, 0, attackLeft ? midCourtX : W - midCourtX, H);
+      ctx.fillRect(attackLeft ? 0 : midCourtX, view.minY, attackLeft ? midCourtX : W - midCourtX, view.maxY - view.minY);
       ctx.restore();
+    };
+    const routeProgress = (index: number, elapsed: number) => {
+      if (selectedRouteRef.current !== null) return data.attackers[index].id === selectedRouteRef.current ? 1 : 0;
+      if (phaseFrameRef.current === "routes-overview") return 1;
+      const sequence = routeSequenceByIndex.get(index);
+      if (sequence === undefined) return 0;
+      return smooth((elapsed - times.routes - sequence * REAL_ROUTE_STEP_MS) / 1450);
     };
     const pairedRecommendedRoutes = (elapsed: number, opacity = 1, revealAll = false) => {
       data.attackers.forEach((item, index) => {
+        if (selectedRouteRef.current !== null && item.id !== selectedRouteRef.current) return;
         if (!item.active && item.action !== "retreat") return;
         const sequence = routeSequenceByIndex.get(index);
-        if (!revealAll && sequence === undefined) return;
+        if (selectedRouteRef.current === null && !revealAll && sequence === undefined) return;
         const focused = !revealAll && index === routeIndexAt(elapsed);
-        const reveal = revealAll ? 1 : smooth((elapsed - times.routes - (sequence ?? 0) * REAL_ROUTE_STEP_MS) / 1450);
+        const reveal = revealAll || selectedRouteRef.current !== null ? 1 : smooth((elapsed - times.routes - (sequence ?? 0) * REAL_ROUTE_STEP_MS) / 1450);
         if (reveal <= 0) return;
         const routeOpacity = focused || revealAll ? opacity : opacity * 0.56;
         arrow(item.start, mix(item.start, item.end, reveal), item.colour, routeOpacity * reveal, true, focused);
@@ -357,11 +419,12 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const observedRoutes = data.attackers.map((item) => observedRoute(item.track, data.actualReboundTime));
     const drawObservedRoutes = (elapsed: number, opacity = 1, revealAll = false) => {
       observedRoutes.forEach((route, index) => {
+        if (selectedRouteRef.current !== null && data.attackers[index].id !== selectedRouteRef.current) return;
         if (route.length < 2) return;
         const sequence = routeSequenceByIndex.get(index);
-        if (!revealAll && paired && sequence === undefined) return;
+        if (selectedRouteRef.current === null && !revealAll && paired && sequence === undefined) return;
         const focused = !revealAll && index === routeIndexAt(elapsed);
-        const reveal = revealAll ? 1 : smooth((elapsed - times.routes - (paired ? sequence ?? 0 : index) * REAL_ROUTE_STEP_MS) / 1450);
+        const reveal = revealAll || selectedRouteRef.current !== null ? 1 : smooth((elapsed - times.routes - (paired ? sequence ?? 0 : index) * REAL_ROUTE_STEP_MS) / 1450);
         if (reveal <= 0) return;
         const shown = route.slice(0, Math.max(2, Math.ceil(route.length * reveal))).map(present);
         ctx.save(); ctx.globalAlpha = (focused || revealAll ? opacity : opacity * 0.56) * reveal;
@@ -371,7 +434,12 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         ctx.restore();
       });
     };
-    const projectedDefenceRoutes = (opacity = 0.7) => data.defenders.forEach((item) => arrow(item.start, item.end, "#65aef2", opacity, false));
+    const projectedDefenceRoutes = (elapsed: number) => data.defenders.forEach((item) => {
+      const index = data.attackers.findIndex(attacker => attacker.name === item.matchup);
+      if (index < 0) return;
+      const reveal = routeProgress(index, elapsed);
+      if (reveal > 0) arrow(item.start, mix(item.start, item.end, reveal), "#65aef2", routeIndexAt(elapsed) === index ? 0.9 : 0.3, false);
+    });
     const releaseZoomAt = (elapsed: number) => phaseFrameRef.current === "landing" ? 1 : smooth((elapsed - (PRE_MS - 450)) / 900);
     const simulatedBall = (point: Point, progress: number): Point => {
       if (progress <= 0.58) {
@@ -386,20 +454,36 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       const waypoint: Point = [BOARD_X + 0.12, side * 1.18];
       return t < 0.56 ? mix([HOOP_X, 0], waypoint, smooth(t / 0.56)) : mix(waypoint, point, smooth((t - 0.56) / 0.44));
     };
-    const chrome = (elapsed: number, label: string) => {
+    const chrome = (elapsed: number, label: string, centreX = halfCourtCentreX) => {
       if (mode === "actual") {
         const still = isStill();
         const zoomProgress = releaseZoomAt(elapsed);
         const halfLeft = attackLeft ? courtLeft : midCourtX + 10;
         const halfRight = attackLeft ? midCourtX - 10 : courtRight;
-        const chromeLeft = courtLeft + (halfLeft - courtLeft) * zoomProgress;
-        const chromeRight = courtRight + (halfRight - courtRight) * zoomProgress;
+        const chromeLeft = Math.max(10, screenX(courtLeft + (halfLeft - courtLeft) * zoomProgress));
+        const chromeRight = Math.min(W - 10, screenX(courtRight + (halfRight - courtRight) * zoomProgress));
         const routeIndex = routeIndexAt(elapsed);
-        if (!still && routeIndex >= 0) {
+        if (routeIndex >= 0) {
           const item = data.attackers[routeIndex];
           const pillWidth = 270;
-          rounded(halfCourtCentreX - pillWidth / 2, 543, pillWidth, 46, 9, "rgba(7,9,13,.96)", item.colour);
-          text(surname(item.name), halfCourtCentreX, 573, 25, "#fff", 700, "center");
+          rounded(centreX - pillWidth / 2, 571, pillWidth, 36, 9, "rgba(7,9,13,.96)", item.colour);
+          text(surname(item.name), centreX, 597, 23, "#fff", 700, "center");
+          if (selectedRouteRef.current !== null) {
+            const note = recommended && item.action === "hold" ? "Hold position" : !recommended && observedRoutes[routeIndex].length < 2 ? "Observed route unavailable" : "";
+            if (note) text(note, centreX, 621, 14, "#a6b0bf", 600, "center");
+          }
+        }
+        if (elapsed >= times.coverage && elapsed < times.ready) {
+          // The zoomed court reaches these rows, so the captions carry their
+          // own backdrop instead of relying on empty canvas margin.
+          const caption = (value: string, y: number, size: number) => {
+            ctx.font = `650 ${size}px Inter, ui-sans-serif, system-ui, sans-serif`;
+            const width = ctx.measureText(value).width + 28;
+            rounded(centreX - width / 2, y - size - 6, width, size + 16, 8, "rgba(7,9,13,.86)");
+            text(value, centreX, y, size, "#d8dee7", 650, "center");
+          };
+          caption(recommended ? "Planned positions" : "Release positions · baseline", 64, 21);
+          caption("Coverage when the ball reaches the rim", 601, 18);
         }
         if (still) return;
         ctx.fillStyle = "#29313d"; ctx.fillRect(chromeLeft, 623, chromeRight - chromeLeft, 3);
@@ -435,22 +519,36 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const draw = (simulation: Scenario, elapsed: number) => {
       latest = { scenario: simulation, elapsed };
       const still = isStill();
+      if (mode === "actual") {
+        const halfCourt = releaseZoomAt(elapsed) > 0.9;
+        if (stageRef.current?.classList.contains("is-half-court") !== halfCourt) {
+          stageRef.current?.classList.toggle("is-half-court", halfCourt);
+          resize();
+          return;
+        }
+      }
       ctx.clearRect(0, 0, W, H);
       ctx.save();
+      currentCamera = { zoom: 1, centreX: W / 2 };
       if (mode === "actual") {
         const zoomProgress = releaseZoomAt(elapsed);
         currentZoomProgress = zoomProgress;
         stageRef.current?.classList.toggle("is-half-court", zoomProgress > 0.9);
         const fullscreenComparison = paired && !!document.fullscreenElement?.contains(canvas);
-        const zoom = fullscreenComparison ? 1 : 1 + 0.05 * zoomProgress;
+        const zoom = fullscreenComparison ? 1 + 0.12 * zoomProgress : 1 + 0.30 * zoomProgress;
         const cameraCentreX = W / 2 + (halfCourtCentreX - W / 2) * zoomProgress;
+        currentCamera = { zoom, centreX: cameraCentreX };
         ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-cameraCentreX, -H / 2);
         const clipLeft = attackLeft ? 0 : midCourtX * zoomProgress;
         const clipRight = attackLeft ? W - (W - midCourtX) * zoomProgress : W;
-        ctx.beginPath(); ctx.rect(clipLeft, 0, clipRight - clipLeft, H); ctx.clip();
+        // Clip only sideways. A clip at the unscaled canvas height would leave
+        // an unpaintable band once the camera zooms in.
+        const view = visibleWorld();
+        ctx.beginPath(); ctx.rect(clipLeft, view.minY, clipRight - clipLeft, view.maxY - view.minY); ctx.clip();
       }
       ctx.drawImage(staticCourt, 0, 0);
       let phase: number; let raw: number; let attack: Point[]; let defence: Point[]; let ball: Point; let clock: string;
+      const coverageVisible = mode === "actual" && elapsed >= times.coverage && elapsed < times.ready;
       if (elapsed < PRE_MS) {
         phase = 0; raw = clamp(elapsed / PRE_MS); const time = -3.2 + 3.2 * raw;
         attack = data.attackers.map((item) => at(item.track, time, item.start)); defence = data.defenders.map((item) => at(item.track, time, item.start)); ball = at(data.ballTrack, time, data.shotStart); clock = mode === "actual" ? shotClockLabel(time) : `${(-time).toFixed(1)} s`;
@@ -459,6 +557,21 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         defence = data.defenders.map((item) => item.start); ball = data.shotStart;
         if (mode === "actual") {
           attack = data.attackers.map((item) => item.start);
+          if (elapsed >= times.routes) {
+            // Each marker walks the whole route being drawn for it. One shared
+            // clock left the spotlighted player far short of their own line.
+            const observedTime = (index: number) => routeProgress(index, elapsed) * data.actualReboundTime;
+            attack = data.attackers.map((item, index) => at(item.track, observedTime(index), item.start));
+            defence = data.defenders.map((item) => {
+              const matched = data.attackers.findIndex((attacker) => attacker.name === item.matchup);
+              return at(item.track, matched < 0 ? 0 : observedTime(matched), item.start);
+            });
+          }
+          if (coverageVisible) {
+            attack = coveragePositions.attack;
+            defence = coveragePositions.defence;
+            drawCoverage(1, attack, defence);
+          } else {
           const heatAlpha = phaseFrameRef.current === "landing" ? 1 : elapsed < times.fade ? smooth((elapsed - times.heat) / 650) : 0.52;
           drawHeat(heatAlpha);
           if (paired && elapsed >= times.routes) drawRouteSpotlight(elapsed);
@@ -467,9 +580,13 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
             else routes(elapsed, 1);
             if (elapsed >= times.routes) {
               if (!paired) data.attackers.filter(item => item.action === "retreat").forEach(item => arrow(item.start, item.end, item.colour, 0.75));
-              projectedDefenceRoutes(paired ? 0.12 : 0.62);
+              if (paired) {
+                ({ attack, defence } = recommendedPositions(data, index => routeProgress(index, elapsed)));
+                projectedDefenceRoutes(elapsed);
+              }
             }
           } else drawObservedRoutes(elapsed, 1, phaseFrameRef.current === "routes-overview");
+          }
           clock = shotClockLabel(0);
         } else {
           const movement = elapsed < times.move ? 0 : elapsed < times.reset
@@ -499,17 +616,11 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         if (mode === "actual") {
           const time = raw * reboundTime;
           if (recommended) {
-            const movementProgress = smooth(Math.min(raw / 0.9, 1));
-            attack = data.attackers.map((item) => mix(item.start, item.end, delayedMovement(raw, reboundTime, item.movementDelayS)));
-            defence = data.defenders.map((item) => {
-              const matched = attackerByName.get(item.matchup);
-              const attackerTravel = matched ? distance(matched.start, matched.end) : distance(item.start, item.end);
-              return moveAtDistance(item.start, item.end, attackerTravel * (matched ? delayedMovement(raw, reboundTime, matched.movementDelayS) : movementProgress));
-            });
+            ({ attack, defence } = recommendedPositions(data, index => delayedMovement(raw, reboundTime, data.attackers[index].movementDelayS)));
             if (raw > 0.82) {
               const close = smooth((raw - 0.82) / 0.18);
-              if (simulation.winner.team === "Ataque" && attack[simulation.winner.index] && time > (data.attackers[simulation.winner.index].movementDelayS ?? 0)) attack[simulation.winner.index] = mix(attack[simulation.winner.index], simulation.landing, close);
-              if (simulation.winner.team === "Defensa" && defence[simulation.winner.index]) defence[simulation.winner.index] = mix(defence[simulation.winner.index], simulation.landing, close);
+              if (simulation.winner.team === "attack" && attack[simulation.winner.index] && time > (data.attackers[simulation.winner.index].movementDelayS ?? 0)) attack[simulation.winner.index] = mix(attack[simulation.winner.index], simulation.landing, close);
+              if (simulation.winner.team === "defence" && defence[simulation.winner.index]) defence[simulation.winner.index] = mix(defence[simulation.winner.index], simulation.landing, close);
             }
           } else {
             attack = data.attackers.map((item) => at(item.track, time, item.start));
@@ -517,17 +628,11 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
           }
           ball = at(data.ballTrack, time, data.shotStart);
         } else {
-          const movement = smooth(Math.min(raw / 0.88, 1));
-          attack = data.attackers.map((item) => mix(item.start, item.end, delayedMovement(raw, reboundTime, item.movementDelayS, 0.88)));
-          defence = data.defenders.map((item) => {
-            const matched = attackerByName.get(item.matchup);
-            const attackerTravel = matched ? distance(matched.start, matched.end) : distance(item.start, item.end);
-            return moveAtDistance(item.start, item.end, attackerTravel * (matched ? delayedMovement(raw, reboundTime, matched.movementDelayS, 0.88) : movement));
-          });
+          ({ attack, defence } = recommendedPositions(data, index => delayedMovement(raw, reboundTime, data.attackers[index].movementDelayS, 0.88)));
           if (raw > 0.82) {
             const close = smooth((raw - 0.82) / 0.18); const winner = simulation.winner;
-            if (winner.team === "Ataque" && attack[winner.index] && raw * reboundTime > (data.attackers[winner.index].movementDelayS ?? 0)) attack[winner.index] = mix(attack[winner.index], simulation.landing, close);
-            if (winner.team === "Defensa" && defence[winner.index]) defence[winner.index] = mix(defence[winner.index], simulation.landing, close);
+            if (winner.team === "attack" && attack[winner.index] && raw * reboundTime > (data.attackers[winner.index].movementDelayS ?? 0)) attack[winner.index] = mix(attack[winner.index], simulation.landing, close);
+            if (winner.team === "defence" && defence[winner.index]) defence[winner.index] = mix(defence[winner.index], simulation.landing, close);
           }
           ball = simulatedBall(simulation.landing, raw);
         }
@@ -543,26 +648,41 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       }
       const winnerVisible = mode === "actual" && phase === 2 && raw > 0.9;
       const winnerAttacker = recommended
-        ? simulation.winner.team === "Ataque" ? simulation.winner.index : -1
+        ? simulation.winner.team === "attack" ? simulation.winner.index : -1
         : data.attackers.findIndex((item) => item.id === data.actualRebounderId);
       const winnerDefender = recommended
-        ? simulation.winner.team === "Defensa" ? simulation.winner.index : -1
+        ? simulation.winner.team === "defence" ? simulation.winner.index : -1
         : data.defenders.findIndex((item) => item.id === data.actualRebounderId);
       const routeFocusIndex = mode === "actual" && phase === 1 ? routeIndexAt(elapsed) : -1;
+      const hideRouteLabels = mode === "actual" && phase === 1 && elapsed >= times.routes;
+      if (recommended && phase === 1 && elapsed >= times.routes) {
+        ctx.save(); ctx.strokeStyle = "#8bc8ef"; ctx.lineWidth = 1.5; ctx.setLineDash([3, 5]);
+        data.defenders.forEach((item, index) => {
+          const matched = data.attackers.findIndex(attacker => attacker.name === item.matchup);
+          if (matched < 0 || routeFocusIndex >= 0 && matched !== routeFocusIndex) return;
+          const from = present(defence[index]), to = present(attack[matched]);
+          ctx.globalAlpha = coverageVisible || matched === routeFocusIndex ? 0.8 : 0.35;
+          ctx.beginPath(); ctx.moveTo(px(from[0]), py(from[1])); ctx.lineTo(px(to[0]), py(to[1])); ctx.stroke();
+        });
+        ctx.restore();
+      }
       data.attackers.forEach((item, index) => {
         if (winnerVisible && index === winnerAttacker) return;
         const focusAlpha = routeFocusIndex >= 0 && index !== routeFocusIndex ? 0.13 : 1;
-        player(attack[index], item.name, (mode === "actual" ? recommended ? item.active || item.action === "retreat" : item.name !== data.shot.shooter : item.active) ? item.colour : "#737d88", false, focusAlpha, false, index === routeFocusIndex);
+        const roleColour = ROLE_COLOURS[item.action] ?? item.colour;
+        const visibleColour = mode === "actual" ? recommended ? item.active || item.action === "retreat" ? roleColour : "#737d88" : item.name !== data.shot.shooter ? roleColour : "#737d88" : item.active ? roleColour : "#737d88";
+        player(attack[index], item.name, visibleColour, false, focusAlpha, false, index === routeFocusIndex, hideRouteLabels);
       });
       data.defenders.forEach((item, index) => {
         if (winnerVisible && index === winnerDefender) return;
-        const defenderAlpha = routeFocusIndex >= 0 ? 0.1 : phase === 1 ? 0.48 : 1;
-        player(defence[index], item.name, "#3985d1", true, defenderAlpha);
+        const matchedFocus = recommended && routeFocusIndex >= 0 && item.matchup === data.attackers[routeFocusIndex].name;
+        const defenderAlpha = matchedFocus || coverageVisible ? 1 : routeFocusIndex >= 0 ? 0.1 : phase === 1 ? 0.48 : 1;
+        player(defence[index], item.name, "#3985d1", true, defenderAlpha, false, matchedFocus, hideRouteLabels);
       });
       const shownBall = present(ball);
       ctx.beginPath(); ctx.arc(px(shownBall[0]), py(shownBall[1]), 7, 0, 2 * Math.PI); ctx.fillStyle = "#ff8a45"; ctx.fill(); ctx.strokeStyle = "#3a1d0d"; ctx.stroke();
-      if (elapsed >= times.heat && (phase === 1 || raw > 0.75)) { const shownLanding = present(simulation.landing); ctx.beginPath(); ctx.arc(px(shownLanding[0]), py(shownLanding[1]), 18, 0, 2 * Math.PI); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 3; ctx.stroke(); }
-      if (mode === "simulation" && phase === 2 && raw > 0.92) { const winner = simulation.winner; rounded(125, 65, 500, 40, 8, winner.team === "Ataque" ? "#b94f32" : "#246aa7"); text(`${winner.team === "Ataque" ? "OFFENSIVE" : "DEFENSIVE"} REBOUND · ${winner.name}`, 375, 91, 13, "#fff", 800, "center"); }
+      if (phase === 2 && raw > 0.75) { const shownLanding = present(simulation.landing); ctx.beginPath(); ctx.arc(px(shownLanding[0]), py(shownLanding[1]), 18, 0, 2 * Math.PI); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 3; ctx.stroke(); }
+      if (mode === "simulation" && phase === 2 && raw > 0.92) { const winner = simulation.winner; rounded(125, 65, 500, 40, 8, winner.team === "attack" ? "#b94f32" : "#246aa7"); text(`${winner.team === "attack" ? "OFFENSIVE" : "DEFENSIVE"} REBOUND · ${winner.name}`, 375, 91, 13, "#fff", 800, "center"); }
       if (winnerVisible) {
         if (winnerAttacker >= 0) {
           const item = data.attackers[winnerAttacker];
@@ -573,14 +693,18 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         }
         if (winnerDefender >= 0) { const item = data.defenders[winnerDefender]; player(defence[winnerDefender], item.name, "#3985d1", true, 1, true); }
       }
+      // Captions, banners and the progress bar belong to the canvas, not to the
+      // court: leave the camera before drawing them or the zoom crops them.
+      ctx.restore();
+      const overlayCentreX = screenX(halfCourtCentreX);
       if (winnerVisible) {
-        const bannerWidth = 400; const bannerX = halfCourtCentreX - bannerWidth / 2;
+        const bannerWidth = 400; const bannerX = overlayCentreX - bannerWidth / 2;
         rounded(bannerX, 531, bannerWidth, 72, 10, "rgba(5,7,10,.92)", "#ff7847");
-        text(recommended ? "Projected rebound" : "Observed rebound", halfCourtCentreX, 554, 20, "#ffac89", 600, "center");
+        text(recommended ? "Projected rebound" : "Observed rebound", overlayCentreX, 554, 20, "#ffac89", 600, "center");
         const winnerName = recommended ? simulation.winner.name : data.shot.actualRebounder;
         ctx.font = "700 27px Inter, ui-sans-serif, system-ui, sans-serif";
         const winnerSize = Math.min(27, 27 * (bannerWidth - 32) / Math.max(1, ctx.measureText(winnerName).width));
-        text(winnerName, halfCourtCentreX, 585, winnerSize, "#fff", 700, "center");
+        text(winnerName, overlayCentreX, 585, winnerSize, "#fff", 700, "center");
       }
       if (mode === "actual" && shotClockRef.current) shotClockRef.current.textContent = clock;
       if (mode === "actual") {
@@ -589,16 +713,20 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
           : elapsed < times.ready ? 0
             : clamp((elapsed - times.ready) / (times.total - times.ready)) * data.actualReboundTime;
         onClockChange?.(shotClockLabel(sharedTime));
-        onPhaseChange?.(elapsed < PRE_MS ? "build-up" : elapsed < times.fade ? "landing" : elapsed < times.ready ? "routes" : "outcome");
+        const currentPhase = elapsed < PRE_MS ? "build-up" : elapsed < times.fade ? "landing" : elapsed < times.coverage ? "routes" : elapsed < times.ready ? "coverage" : "outcome";
+        currentPhaseRef.current = currentPhase;
+        onPhaseChange?.(currentPhase);
       }
-      chrome(elapsed, clock);
-      ctx.restore();
+      chrome(elapsed, clock, overlayCentreX);
     };
     const frames = realPlayPhaseFrames(routeCount, data.actualReboundTime);
     engineRef.current = { draw, scenario, ready: times.ready, total: times.total, frames };
     const initial = scenario(); scenarioRef.current = initial;
-    phaseFrameRef.current = isStill() ? "routes-overview" : null;
-    elapsedRef.current = isStill() ? times.ready - 1 : 0;
+    const keepCoverage = previousShotRef.current === data.shot.id && currentPhaseRef.current === "coverage";
+    previousShotRef.current = data.shot.id;
+    phaseFrameRef.current = keepCoverage ? "coverage" : isStill() ? "routes-overview" : null;
+    selectedRouteRef.current = null;
+    elapsedRef.current = keepCoverage ? times.coverage : isStill() ? times.coverage - 1 : 0;
     resize(); draw(initial, elapsedRef.current);
     const observer = new ResizeObserver(resize); observer.observe(canvas);
     setSimulationStep(-1);
@@ -618,6 +746,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     if (mode === "actual" && presentationRef.current === "still") return;
     if (mode === "simulation" && landingModeRef.current === "pick" && !selectedLandingRef.current) { setStatus("Choose a landing point on the court"); return; }
     phaseFrameRef.current = null;
+    selectedRouteRef.current = null;
     if (elapsedRef.current >= engine.total) { elapsedRef.current = 0; scenarioRef.current = engine.scenario(); }
     const simulation = scenarioRef.current ?? engine.scenario(); scenarioRef.current = simulation;
     const run = ++runRef.current; let previous = performance.now(); let lastStep = ""; let lastSimulationStep = -2;
@@ -638,7 +767,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         const nextSimulationStep = elapsed < times.heat ? -1 : elapsed < times.routes ? 0 : elapsed < times.ready ? 1 : 2;
         if (nextSimulationStep !== lastSimulationStep) { setSimulationStep(nextSimulationStep); lastSimulationStep = nextSimulationStep; }
       }
-      const step = mode === "actual" ? elapsed < PRE_MS ? "Observed tracking before release" : elapsed < times.fade ? "Landing heatmap estimated at release" : elapsed < times.ready ? `${recommended ? "Recommended" : "Observed"} player routes` : recommended ? "Recommended attack with projected defence against the real miss" : "Observed movement through the real rebound" : elapsed < PRE_MS ? "Observed play before the shot" : elapsed < times.routes ? "First: where is the miss likely to land?"
+      const step = mode === "actual" ? elapsed < PRE_MS ? "Observed tracking before release" : elapsed < times.fade ? "Landing heatmap estimated at release" : elapsed < times.coverage ? `${recommended ? "Recommended" : "Observed"} player routes` : elapsed < times.ready ? "Attack and defence heatmap coverage" : recommended ? "Recommended attack with projected defence against the real miss" : "Observed movement through the real rebound" : elapsed < PRE_MS ? "Observed play before the shot" : elapsed < times.routes ? "First: where is the miss likely to land?"
         : elapsed < times.move ? "Each colour connects an attacker to their target zone"
         : elapsed < times.reset ? "Suggested movement — defenders remain at release positions"
         : elapsed < times.settle ? "Returning every attacker to their measured release position"
@@ -655,6 +784,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     if (mode === "actual" && presentationRef.current === "still" && !paired) return;
     runRef.current += 1; if (frameRef.current) cancelAnimationFrame(frameRef.current);
     phaseFrameRef.current = null;
+    selectedRouteRef.current = null;
     elapsedRef.current = 0; const engine = engineRef.current;
     if (engine) { scenarioRef.current = engine.scenario(); engine.draw(scenarioRef.current, 0); }
     setSimulationStep(-1);
@@ -667,17 +797,19 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     if (playbackCommand.action === "restart") restart();
     else if (playbackCommand.action === "play" && !running) play();
     else if (playbackCommand.action === "pause" && running) play();
-    else if (playbackCommand.action === "overview" || playbackCommand.action === "seek" && playbackCommand.phase) {
+    else if (playbackCommand.action === "route" || playbackCommand.action === "overview" || playbackCommand.action === "seek" && playbackCommand.phase) {
       runRef.current += 1; if (frameRef.current) cancelAnimationFrame(frameRef.current);
       const engine = engineRef.current; const simulation = scenarioRef.current ?? engine?.scenario();
       if (engine && simulation) {
         scenarioRef.current = simulation;
         const overview = playbackCommand.action === "overview";
-        phaseFrameRef.current = overview ? "routes-overview" : playbackCommand.phase!;
-        elapsedRef.current = overview ? engine.ready - 1 : engine.frames[playbackCommand.phase!];
+        const route = playbackCommand.action === "route";
+        selectedRouteRef.current = route ? playbackCommand.playerId ?? null : null;
+        phaseFrameRef.current = route ? "routes" : overview ? "routes-overview" : playbackCommand.phase!;
+        elapsedRef.current = overview || route ? engine.frames.coverage - 1 : engine.frames[playbackCommand.phase!];
         engine.draw(simulation, elapsedRef.current);
       }
-      setRunning(false); setStatus(playbackCommand.action === "overview" ? "Showing all player routes" : `Showing ${playbackCommand.phase!.replace("-", " ")}`);
+      setRunning(false); setStatus(playbackCommand.action === "route" ? "Showing selected player route" : playbackCommand.action === "overview" ? "Showing all player routes" : `Showing ${playbackCommand.phase!.replace("-", " ")}`);
     }
   }, [playbackCommand, play, running]);
 

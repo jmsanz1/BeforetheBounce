@@ -46,11 +46,13 @@ export interface Defender {
 export interface Assignment {
   player: string;
   role: string;
+  active: boolean;
   defender: string;
   shooter: boolean;
   distance_m: number;
   max_reach_m: number;
   contact_cost_m: number | null;
+  paint_cost_m: number | null;
   effective_reach_m: number | null;
   nearest_defender_m: number;
   zone_coverage: number | null;
