@@ -11,8 +11,15 @@ A submission has exactly three parts:
 | Part | Requirement | Status |
 |---|---|---|
 | Video | Public YouTube video, at most one minute, pitched and voiced by the entrant | **Outstanding — must be recorded** |
-| Repository | Public GitHub repo, open-source licence, `LICENSE.md`, everything needed to reproduce the work, excluding the competition datasets | Done: <https://github.com/jmsanz1/BeforetheBounce>, MIT, `run.py`, Dockerfile, data cloned at runtime |
+| Repository | Public GitHub repo, open-source licence, `LICENSE.md`, everything needed to reproduce the work, excluding the competition datasets | Content ready at <https://github.com/jmsanz1/BeforetheBounce>: MIT, `run.py`, Dockerfile, data cloned at runtime. **Still private by choice — switch to public before submitting** (`gh repo edit jmsanz1/BeforetheBounce --visibility public`). The history was audited and contains no data, pickles, secrets or env files; the largest blob ever committed is 73 KB. |
 | README | `README.md` of at most 1,000 words with at most two figures or tables in total | Done: 812 words, one table, no figures |
+
+Open items before submitting:
+
+1. Record the one-minute YouTube pitch, voiced by the entrant.
+2. Switch the repository to public.
+3. Pick the regional track and submit on pretalx.
+4. Confirm the permitted-licence list and the finals dates on the rules page in a browser; MIT is what PySport itself uses for every template and dataset repo.
 
 Other binding points:
 
