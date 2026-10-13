@@ -6,6 +6,7 @@ from .designer import simulated_offensive_rebound_probability
 from .landing import (
     assign_attacker_zones,
     estimated_rim_arrival_s,
+    leaking_defender_count,
     project_defender_positions,
     team_heatmap_coverage,
 )
@@ -38,7 +39,10 @@ def recommend_model_plan(
 ):
     """Choose the smallest plan that is materially best on probability and space.
 
-    Expected offensive rebound decides first, inside a one-percentage-point
+    Transition safety is a hard constraint, not a preference: the attack is
+    never left outnumbered, so at least as many players get back as there are
+    defenders already positioned to run. Among the plans that respect it,
+    expected offensive rebound decides first, inside a one-percentage-point
     materiality band. Among plans that are tied there, the plan that covers the
     most landing mass wins, again inside a materiality band, and only then does
     the fewest-rebounders rule break the tie. Selecting on probability alone let
@@ -48,6 +52,8 @@ def recommend_model_plan(
     attacker_ids = tuple(sorted(
         choice_set.loc[choice_set["offense"].eq(1) & choice_set["player_id"].notna(), "player_id"].astype(int)
     ))
+    leaking = leaking_defender_count(choice_set)
+    max_rebounders = max(0, len(attacker_ids) - leaking)
     hold = assign_attacker_zones(choice_set, surface, available_time_s, crashers=0)
     hold_defenders = project_defender_positions(choice_set, hold, surface)
     hold_coverage = _plan_coverage(choice_set, surface, hold, hold_defenders, available_time_s)["attack"]
@@ -64,8 +70,9 @@ def recommend_model_plan(
         probability = simulated_offensive_rebound_probability(surface, recommendation, defenders)
         coverage = _plan_coverage(choice_set, surface, recommendation, defenders, available_time_s)
         candidates.append((count, probability, recommendation, defenders, coverage))
-    maximum = max(item[1] for item in candidates)
-    band = [item for item in candidates if item[1] >= maximum - near_max_gap]
+    allowed = [item for item in candidates if item[0] <= max_rebounders] or candidates
+    maximum = max(item[1] for item in allowed)
+    band = [item for item in allowed if item[1] >= maximum - near_max_gap]
     best_coverage = max(item[4]["attack"] for item in band)
     pool = [item for item in band if item[4]["attack"] >= best_coverage - coverage_gap]
     selected = min(pool, key=lambda item: item[0])
@@ -76,6 +83,9 @@ def recommend_model_plan(
         "maximumExpectedOffensiveRebound": maximum,
         "nearMaxGap": near_max_gap,
         "coverageGap": coverage_gap,
+        "leakingDefenders": leaking,
+        "maximumRebounders": max_rebounders,
+        "transitionFloorApplied": any(item[0] > max_rebounders for item in candidates),
         "planAttackCoverage": coverage["attack"],
         "planDefenceCoverage": coverage["defence"],
         "holdAttackCoverage": hold_coverage,

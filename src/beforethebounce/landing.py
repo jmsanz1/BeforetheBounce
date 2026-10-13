@@ -280,14 +280,24 @@ def _proportional_follow_position(
     original_defender: np.ndarray,
     target_attacker: np.ndarray,
     min_gap_m: float = 0.42,
+    parallel_band_m: float = 0.35,
 ) -> np.ndarray:
-    """Follow the attacker while holding the hoop-side position.
+    """Contest the rebounding position instead of conceding it to either side.
 
-    This is the Python mirror of the Play Designer close-out: the defender
-    keeps the measured tangential angle, closes the cushion as the attacker
-    nears the rim, and settles between the attacker and the hoop. The previous
-    version placed the defender on the perimeter side of the attacker, which
-    conceded free entry into the paint and contradicted Play Designer.
+    The pair fight for the hoop side, and whoever is already nearer the basket
+    at release normally wins it. So the release-time radial advantage decides
+    where the defender ends up relative to the attacker's target:
+
+    - defender clearly nearer the rim: the defender keeps the inside;
+    - attacker clearly nearer the rim: the attacker keeps it and the defender
+      finishes behind them, which is how an offensive rebounder earns position;
+    - within `parallel_band_m`: neither wins the front, and they end up
+      alongside each other with the body gap entirely lateral.
+
+    The measured lateral shade is preserved and scaled as the attacker closes
+    on the basket, so side-by-side is a reachable outcome rather than an
+    artefact. An earlier version clamped the defender hoop-side unconditionally,
+    which made the defence impossible to beat.
     """
     hoop = np.array([HOOP_X_M, 0.0], dtype=float)
     original_vector = original_attacker - hoop
@@ -297,30 +307,64 @@ def _proportional_follow_position(
     original_radial = original_vector / original_radius
     original_tangent = np.array([-original_radial[1], original_radial[0]])
     target_radial = target_vector / target_radius
-    target_tangent = np.array([-target_radial[1], target_radial[0]])
     # Closing towards the rim shrinks the cushion; a retreat never inflates it.
     scale = min(1.0, target_radius / original_radius)
     defender_from_hoop = original_defender - hoop
-    tangent_component = float(np.dot(defender_from_hoop, original_tangent))
-    if abs(float(original_attacker[1])) > 0.75:
-        lateral_factor = float(np.clip(target_attacker[1] / original_attacker[1], -1.0, 1.0))
-    elif float(np.linalg.norm(target_attacker - original_attacker)) < 0.05:
-        lateral_factor = 1.0
+    defender_radius = float(np.linalg.norm(defender_from_hoop))
+    lateral = float(np.dot(original_defender - original_attacker, original_tangent)) * scale
+    gap = float(np.linalg.norm(original_defender - original_attacker))
+    # Converging on the basket brings the pair together in proportion, but no
+    # closer than a body. Collapsing every matchup to contact distance would
+    # make the defence close on the attacker in every single play.
+    body_gap = max(min_gap_m, gap * scale)
+    # Positive when the defender starts nearer the basket than the attacker.
+    advantage = original_radius - defender_radius
+    if advantage > parallel_band_m:
+        inside_sign = -1.0
+    elif advantage < -parallel_band_m:
+        inside_sign = 1.0
     else:
-        lateral_factor = float(np.clip(abs(float(target_attacker[1])) / 7.62, 0.0, 1.0))
-    attacker_gap = float(np.linalg.norm(original_defender - original_attacker)) * scale
-    hoop_gap = float(np.linalg.norm(defender_from_hoop)) * scale
-    target_tangent_component = scale * lateral_factor * tangent_component
-    attacker_radial = target_radius - float(np.sqrt(max(attacker_gap**2 - target_tangent_component**2, 0.0)))
-    hoop_radial = float(np.sqrt(max(hoop_gap**2 - target_tangent_component**2, 0.0)))
-    radial_component = 0.5 * (attacker_radial + hoop_radial)
-    # Never concede the inside: keep a body between the hoop and the attacker.
-    radial_component = min(radial_component, max(target_radius - min_gap_m, 0.0))
-    target = hoop + radial_component * target_radial + target_tangent_component * target_tangent
+        inside_sign = 0.0
+    if inside_sign == 0.0:
+        # Shoulder to shoulder: the whole body gap is lateral.
+        if abs(lateral) < min_gap_m:
+            lateral = min_gap_m * (1.0 if lateral >= 0 else -1.0)
+        radial_offset = 0.0
+    else:
+        lateral = float(np.clip(lateral, -body_gap, body_gap))
+        radial_offset = inside_sign * float(np.sqrt(max(body_gap**2 - lateral**2, 0.0)))
+    # Place the defender in polar coordinates around the basket, so the radial
+    # offset is purely who is in front and the lateral offset is purely how far
+    # they are shoulder to shoulder. Adding a tangent vector in Cartesian would
+    # have pushed a side-by-side defender farther from the rim than the attacker.
+    radial_component = max(target_radius + radial_offset, 0.05)
+    angle = float(np.arctan2(target_vector[1], target_vector[0])) + lateral / radial_component
+    target = hoop + radial_component * np.array([np.cos(angle), np.sin(angle)])
     return np.array([
         float(np.clip(target[0], -14.325, 14.325)),
         float(np.clip(target[1], -7.62, 7.62)),
     ])
+
+
+# Beyond the arc and on the midcourt side of the free-throw line extended: a
+# defender there cannot contest this rebound, so they are an outlet threat.
+TRANSITION_LEAK_RIM_GAP_M = 7.0
+TRANSITION_LEAK_X_M = PAINT_FRONT_X_M
+
+
+def leaking_defender_count(choice_set: pd.DataFrame) -> int:
+    """Defenders already positioned to run, counted from release only."""
+    if not {"offense", "player_id", "x_m", "y_m"} <= set(choice_set.columns):
+        return 0
+    defenders = choice_set[(choice_set["offense"] == 0) & choice_set["player_id"].notna()]
+    if defenders.empty:
+        return 0
+    rim_gap = np.hypot(
+        defenders["x_m"].to_numpy(dtype=float) - HOOP_X_M,
+        defenders["y_m"].to_numpy(dtype=float),
+    )
+    ahead = defenders["x_m"].to_numpy(dtype=float) >= TRANSITION_LEAK_X_M
+    return int(((rim_gap >= TRANSITION_LEAK_RIM_GAP_M) & ahead).sum())
 
 
 def _paint_entry_resistance(

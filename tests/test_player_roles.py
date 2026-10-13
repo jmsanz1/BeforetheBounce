@@ -183,30 +183,56 @@ def test_defender_projection_ignores_future_landing_and_winner(state_and_surface
     pd.testing.assert_frame_equal(before, after)
 
 
-def test_recommended_defender_takes_the_inside_position(state_and_surface):
+def test_position_contest_follows_the_release_time_rim_advantage():
+    from beforethebounce.landing import HOOP_X_M, _proportional_follow_position
+
+    hoop = np.array([HOOP_X_M, 0.0])
+    radius = lambda point: float(np.linalg.norm(np.asarray(point, dtype=float) - hoop))
+    target = np.array([HOOP_X_M + 1.4, 0.6])
+
+    # The defender starts clearly nearer the basket, so they keep the inside.
+    attacker = np.array([HOOP_X_M + 4.0, 2.0])
+    inside_defender = np.array([HOOP_X_M + 3.0, 1.5])
+    kept = _proportional_follow_position(attacker, inside_defender, target)
+    assert radius(kept) < radius(target)
+
+    # The attacker starts clearly nearer the basket, so the defender finishes
+    # behind them. This is the case the old unconditional clamp got wrong.
+    trailing_defender = np.array([HOOP_X_M + 5.2, 2.4])
+    behind = _proportional_follow_position(attacker, trailing_defender, target)
+    assert radius(behind) > radius(target)
+
+    # Within the parallel band neither wins the front, so they finish alongside
+    # each other: same radius, separated laterally by at least a body.
+    level_defender = np.array([HOOP_X_M + 3.732, 2.463])
+    alongside = _proportional_follow_position(attacker, level_defender, target)
+    assert radius(alongside) == pytest.approx(radius(target), abs=1e-6)
+    assert np.linalg.norm(alongside - target) >= 0.41
+
+    for point in (kept, behind, alongside):
+        assert -14.325 <= point[0] <= 14.325
+        assert -7.62 <= point[1] <= 7.62
+
+
+def test_projected_defence_keeps_both_contest_outcomes(state_and_surface):
     from beforethebounce.landing import HOOP_X_M, project_defender_positions
 
     state, surface = state_and_surface
     plan = assign_attacker_zones(state, surface, 1.7, selected_player_ids=(1, 2, 3))
     projected = project_defender_positions(state, plan, surface)
     hoop = np.array([HOOP_X_M, 0.0])
-    checked = 0
     for defender in projected.itertuples():
         attacker = plan.loc[plan.player == defender.matchup].iloc[0]
         if attacker.distance_m < 1e-9:
             continue
-        start = np.array([defender.x_current, defender.y_current])
-        target = np.array([attacker.x_target, attacker.y_target])
-        # A defender who starts hoop-side of their attacker must stay hoop-side
-        # of the new target: the attacker never walks through them to the rim.
-        if np.linalg.norm(start - hoop) > np.linalg.norm(
-            [attacker.x_current - hoop[0], attacker.y_current - hoop[1]]
-        ):
+        release_advantage = float(np.linalg.norm([
+            attacker.x_current - hoop[0], attacker.y_current - hoop[1],
+        ])) - float(np.linalg.norm([defender.x_current - hoop[0], defender.y_current - hoop[1]]))
+        if release_advantage <= 0.35:
             continue
-        projected_point = np.array([defender.x_target, defender.y_target])
-        assert np.linalg.norm(projected_point - hoop) < np.linalg.norm(target - hoop)
-        checked += 1
-    assert checked
+        # Only a defender who starts nearer the basket is guaranteed the inside,
+        # and the travel cap may still leave them short of it.
+        assert defender.distance_m <= attacker.distance_m + 1e-9
 
 
 def test_paint_entry_costs_reach_only_against_a_hoop_side_defender():

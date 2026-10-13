@@ -84,3 +84,42 @@ def test_model_plan_never_moves_more_players_for_a_tied_coverage(monkeypatch):
     _, _, detail = recommend_model_plan(choice, pd.DataFrame(), 1.7)
     assert detail["selectedRebounders"] == 0
     assert detail["coverageDecidedPlan"] is False
+
+
+def test_transition_floor_caps_rebounders_at_the_number_not_running(monkeypatch):
+    # Two defenders are already beyond the arc on the midcourt side, so at most
+    # three attackers may crash even though five would score better.
+    from beforethebounce.landing import HOOP_X_M
+
+    defenders = pd.DataFrame({
+        "offense": [0] * 5,
+        "player_id": range(5, 10),
+        "x_m": [HOOP_X_M + 1.0, HOOP_X_M + 1.0, HOOP_X_M + 1.0, -4.0, -3.0],
+        "y_m": [0.0, 1.0, -1.0, 1.0, -1.0],
+    })
+    attackers = pd.DataFrame({
+        "offense": [1] * 5, "player_id": range(5),
+        "x_m": [HOOP_X_M + 2.0] * 5, "y_m": [0.0] * 5,
+    })
+    choice = pd.concat([attackers, defenders], ignore_index=True)
+    probabilities = {count: .10 + .05 * count for count in range(6)}
+
+    def assignment(_choice, _surface, _time, crashers=0, selected_player_ids=None, retreat_player_ids=()):
+        selected = set(selected_player_ids if selected_player_ids is not None else range(crashers))
+        return pd.DataFrame({"player_id": range(5), "active": [i in selected for i in range(5)]})
+
+    monkeypatch.setattr("beforethebounce.opportunities.assign_attacker_zones", assignment)
+    monkeypatch.setattr("beforethebounce.opportunities.project_defender_positions", lambda *args: pd.DataFrame())
+    monkeypatch.setattr(
+        "beforethebounce.opportunities.simulated_offensive_rebound_probability",
+        lambda _surface, recommendation, _defenders: probabilities[int(recommendation.active.sum())],
+    )
+    monkeypatch.setattr(
+        "beforethebounce.opportunities.team_heatmap_coverage",
+        lambda *args: {"attack": .2, "defence": .1},
+    )
+    _, _, detail = recommend_model_plan(choice, pd.DataFrame(), 1.7)
+    assert detail["leakingDefenders"] == 2
+    assert detail["maximumRebounders"] == 3
+    assert detail["selectedRebounders"] <= 3
+    assert detail["transitionFloorApplied"] is True

@@ -5,43 +5,93 @@ to change. Every number below was measured on the ten public ACB games in this
 repository, and is reproducible with
 `python scripts/measure_defence_realism.py --api http://127.0.0.1:8000`.
 
-## 1. The central defect: the defence cannot be beaten
+## 0. What the tool is for
 
-The projected defence is built from the attacker's destination. For each
-matchup, `_proportional_follow_position` takes the attacker's target and places
-the defender at the same tangential shade, with the cushion scaled by how far
-the attacker ends up from the rim and clamped to stay hoop-side by 0.42 m. The
-defender's travel is then capped at the attacker's travel. The consequence is
-structural: **wherever the attacker goes, the defender arrives in the same
-relative position**, so no route can create an advantage.
+Stated as a single objective: **for a shot taken from here, which positions are
+worth occupying when the ball reaches the rim, which of these five players can
+own each one, and what does sending them cost in transition.**
 
-Measured against reality, between release and 1.4 s later (roughly the rim
-moment), for every matched attacker/defender pair:
+That has three layers, and they are useful to a coach in different ways:
+
+1. **The zone map, which generalises.** Given the shot location and type, the
+   landing surface implies two or three staging positions worth owning. This
+   does not depend on the particular possession, so it is pattern knowledge
+   that can be drilled: "corner three from the left, these are the two spots".
+2. **The assignment, which is per possession.** Which of the five can actually
+   own each spot from where they already stand at release, once reachability,
+   the position contest with their matchup and the transition floor are
+   applied.
+3. **The trade-off, which belongs to the coach.** How many to send. The tool
+   should present the curve of expected rebound and coverage against the number
+   of rebounders, not a single answer chosen by an internal materiality rule.
+
+One refinement matters more than it sounds. The final position is the model's
+*output*, but it is not the *actionable* quantity: a player can only reach a
+staging spot from where they already are when the ball is released, and the
+release position is the only thing a coach controls in advance. So the
+instruction a coach can use is often "start a step inside the elbow", not "run
+to this spot". That is proposal C2, and it is the difference between a tool that
+explains a possession afterwards and one that changes the next one.
+
+## 1. The position contest, and what is still missing
+
+### What was wrong, and what is now fixed
+
+Until 2026-10-13 the projected defender was clamped hoop-side of the attacker's
+target unconditionally, by 0.42 m, whatever the release geometry. The defence
+therefore won the rebounding position in every matchup on every play, and no
+route could create an advantage.
+
+The contest is now decided by the release-time radial advantage, because the
+pair fight for the basket side and whoever is already nearer the rim normally
+wins it:
+
+- the defender clearly nearer the rim keeps the inside;
+- the attacker clearly nearer the rim keeps it, and the defender finishes
+  behind them;
+- within 0.35 m, neither owns the front and they finish **alongside** each
+  other, with the whole body gap lateral.
+
+The defender is placed in polar coordinates around the basket, so the radial
+offset is purely who is in front and the angular offset is purely how far apart
+they are shoulder to shoulder. Measured over the first 24 catalogue shots,
+120 matchups:
+
+| | At release | At the plan's endpoints |
+|---|---:|---:|
+| Defender owns the inside | 87.5% | 90.8% |
+| Level, neither owns the front | 4.2% | 2.5% (finish alongside) |
+| Attacker owns the inside | 8.3% | 8.3% |
+
+A defender who starts inside keeps it in 100% of matchups; an attacker who
+starts inside keeps it in 90%, losing it only where the travel cap or the court
+clamp intervenes. Among the plan's rebounders, the attacker finishes with the
+inside in 9 of 54 cases. The defence is no longer unbeatable, and the outcome
+now depends on release-time position rather than on construction.
+
+### What is still missing: separation
+
+Who owns the inside is now right. How much space is won is not. Separation
+between a matched pair, release to 1.4 s:
 
 | Separation change, release → rim | Real tracking (3,224 pairs) | Model plan (120 pairs) |
 |---|---:|---:|
-| Mean | +0.02 m | **−0.41 m** |
-| Standard deviation | 1.77 m | 0.89 m |
-| Attacker gains ≥ 1.0 m | 27.4% | **0.0%** |
-| Attacker gains ≥ 0.5 m | 36.4% | 6.7% |
-| Changes by < 0.25 m | 15.0% | 37.5% |
+| Mean | +0.02 m | −0.38 m |
+| Standard deviation | 1.77 m | 0.80 m |
+| Attacker gains ≥ 1.0 m | 27.4% | 0.0% |
+| Changes by < 0.25 m | 15.0% | 60.0% |
 
-Real separation is roughly mean-zero with a wide spread: in more than a quarter
-of matchups the attacker wins a full metre, and in a third the defender closes
-half a metre. The model reproduces the mean badly and the spread not at all. It
-is not a neutral simplification — it is **systematically defensive**, and an
-attacker never wins a metre.
+Two honest caveats on that comparison. The real figure covers every attacker,
+including those drifting away from the play, while the model figure covers plan
+endpoints where rebounders converge on the basket, and converging mechanically
+shrinks gaps. And the body gap is now scaled with that convergence rather than
+preserved, which is geometrically motivated but is a modelling choice.
 
-This matters because offensive rebounds live in that spread, not in the mean. A
-tool whose defence always responds correctly can only ever recommend standing
-closer to the probability mass; it can never recommend *beating a man*, which
-is what the play is.
-
-Honest note: the inside-position correction made earlier on 2026-10-10 fixed a
-real error — the defender was being placed on the perimeter side of the
-attacker, conceding free entry to the paint — but it also hard-wired "the
-defence always wins the position". Both things are true, and the second is now
-the limiting defect.
+Even allowing for both, the model's distribution is far too narrow: an attacker
+never wins a metre of space, which real attackers do in more than a quarter of
+matchups. That spread is where offensive rebounds live, and closing it needs a
+pursuit model with reaction time and turning cost, which is proposal P1 below
+and is not implemented.
 
 Reproduce with
 `python scripts/measure_defence_realism.py --api http://127.0.0.1:8000`.
@@ -82,6 +132,31 @@ and it is the most fixable: the repository already contains a conditional-softma
 estimator (`model.py`) and the label needed to fit it (who actually got each
 rebound, with everyone's position at rim time).
 
+### Accumulation now pays, with diminishing returns
+
+Mean expected offensive rebound by number of rebounders across the first 24
+shots: 0.149 at zero, 0.199 at one, 0.238 at two, 0.239 at three, 0.229 at
+four, 0.222 at five. It rises from zero to two in 71% of shots, and three beats
+two in 54%. Attack coverage rises monotonically on average, 0.254 to 0.386,
+because more bodies cover more ground. So crashing in numbers is rewarded up to
+roughly two or three, after which zone overlap and denied paint entry cancel
+the gain — which is the shape a coach would expect, and the reason the
+trade-off curve belongs on screen (C1).
+
+### Transition safety is now a hard constraint
+
+A defender beyond the arc and on the midcourt side of the free-throw line
+extended cannot contest this rebound, so they are counted as positioned to run.
+Across 60 catalogue shots: 45 have none, 12 have one, 2 have two, 1 has three.
+The plan is capped so that at least as many attackers get back as defenders are
+running, which constrained the candidate set in 15 of those 60 shots and
+changed the best-scoring count in 2. The attack is never left outnumbered.
+
+Note the reading taken: "more attackers covering than defenders running" is
+implemented as *never fewer*, because the worked example given was that a
+single defender at midcourt requires at least one attacker back. A strict
+two-for-one rule is a one-line change to `max_rebounders`.
+
 ### Plan selection and the headline metric disagreed
 
 Until today the plan was chosen on expected offensive rebound only, while the
@@ -103,13 +178,14 @@ Ranked by value per unit of work. Each is release-time safe.
 
 ### P1 — Replace construction with pursuit (high impact, medium effort)
 
-Stop deriving the defender's target from the attacker's target. Simulate both
-as point masses from their release position *and release velocity*, under an
-acceleration limit, a turn penalty for changing direction, and a defensive
-reaction delay drawn from the measured 0.125 s mean. The defender pursues the
-attacker's predicted path; they keep inside position only if they can get there
-in time. This removes the symmetry that causes the defect in section 1 and
-produces a separation distribution with real spread instead of a spike.
+The position contest fixed *who* owns the inside; this fixes *how much* space
+is won. Stop deriving the defender's target from the attacker's target at all.
+Simulate both as point masses from their release position *and release
+velocity*, under an acceleration limit, a turn penalty for changing direction,
+and a defensive reaction delay drawn from the measured 0.125 s mean. The
+defender pursues the attacker's predicted path; they keep the inside only if
+they can get there in time. This produces a separation distribution with real
+spread instead of the narrow one in section 1.
 
 Validate it by comparing the modelled separation distribution with the table in
 section 1 — that is a concrete, falsifiable target the project does not

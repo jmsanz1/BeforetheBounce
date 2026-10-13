@@ -14,7 +14,7 @@ Pick any missed shot from the ten public games. The app then shows, side by side
 - **Heatmap coverage** quantifies how much landing probability each team actually controls when the ball reaches the rim.
 - A **Play Designer** lets you drag any player, pick a risk profile (5 crash / 2 crash / 1 crash) and watch the matched defenders, the rebound probability and the expected possession value move with them.
 
-The question it answers for a coach is not "who is a good rebounder" but "given where my five players already are at release, how many can I send, and what does sending them cost me in transition".
+The question it answers for a coach is not "who is a good rebounder" but: **for a shot from here, which positions are worth occupying when the ball reaches the rim, which of these five can own each one, and what does sending them cost in transition.** The attack is never left outnumbered — defenders already positioned to run are counted, and at least that many players get back.
 
 ## Run it
 

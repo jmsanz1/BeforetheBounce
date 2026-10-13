@@ -143,7 +143,16 @@ export interface AnalysisPayload {
     expectedOffensiveRebound: number;
     maximumExpectedOffensiveRebound: number;
     nearMaxGap: number;
-    candidates: { rebounders: number; expectedOffensiveRebound: number }[];
+    coverageGap: number;
+    leakingDefenders: number;
+    maximumRebounders: number;
+    transitionFloorApplied: boolean;
+    planAttackCoverage: number;
+    planDefenceCoverage: number;
+    holdAttackCoverage: number;
+    maximumAttackCoverage: number;
+    coverageDecidedPlan: boolean;
+    candidates: { rebounders: number; expectedOffensiveRebound: number; attackCoverage: number }[];
   } | null;
   conversion?: { baseline: number; recommended: number; gain: number };
   surface: [number, number, number, number, boolean][];
