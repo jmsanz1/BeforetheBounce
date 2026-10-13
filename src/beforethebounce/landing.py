@@ -372,6 +372,66 @@ def _paint_entry_resistance(
     return resistance
 
 
+COVERAGE_RADIUS_M = 1.35
+
+
+def _delayed_progress(rim_time_s: float, duration_s: float, delay_s: float, finish: float = 0.9) -> float:
+    """Smoothstep progress at the rim, mirroring the frontend presentation."""
+    if rim_time_s <= delay_s:
+        return 0.0
+    span = max(0.001, duration_s * finish - delay_s)
+    t = float(np.clip((rim_time_s - delay_s) / span, 0.0, 1.0))
+    return t * t * (3 - 2 * t)
+
+
+def team_heatmap_coverage(
+    surface: pd.DataFrame,
+    recommendations: pd.DataFrame,
+    defenders: pd.DataFrame,
+    rim_time_s: float,
+    duration_s: float,
+) -> dict[str, float]:
+    """Landing mass within reach of each team when the ball reaches the rim.
+
+    Same definition as the interface: a cell belongs to a team if any of its
+    players is within COVERAGE_RADIUS_M, counted once per team, so team totals
+    may overlap. Inputs are release-time only, which is why this uses the
+    estimated rim arrival rather than the observed one.
+    """
+    required = {"x_m", "y_m", "mass"}
+    if surface.empty or not required <= set(surface.columns) or recommendations.empty:
+        return {"attack": 0.0, "defence": 0.0}
+    points = surface[["x_m", "y_m"]].to_numpy(dtype=float)
+    mass = np.clip(surface["mass"].to_numpy(dtype=float), 0.0, None)
+    total = float(mass.sum())
+    if total <= 0:
+        return {"attack": 0.0, "defence": 0.0}
+    rim_time_s = max(0.0, float(rim_time_s))
+    duration_s = max(float(duration_s), rim_time_s, 1e-3)
+    delays = recommendations.get("movement_delay_s")
+    progress = np.array([
+        _delayed_progress(rim_time_s, duration_s, 0.0 if delays is None else float(delays.iloc[index] or 0.0))
+        for index in range(len(recommendations))
+    ], dtype=float)
+    start = recommendations[["x_current", "y_current"]].to_numpy(dtype=float)
+    end = recommendations[["x_target", "y_target"]].to_numpy(dtype=float)
+    attack = start + progress[:, None] * (end - start)
+    names = list(recommendations["player"])
+    matched = [names.index(name) if name in names else -1 for name in defenders["matchup"]]
+    defence_progress = np.array([0.0 if index < 0 else progress[index] for index in matched], dtype=float)
+    defence_start = defenders[["x_current", "y_current"]].to_numpy(dtype=float)
+    defence_end = defenders[["x_target", "y_target"]].to_numpy(dtype=float)
+    defence = defence_start + defence_progress[:, None] * (defence_end - defence_start)
+    result = {}
+    for key, team in (("attack", attack), ("defence", defence)):
+        if not len(team):
+            result[key] = 0.0
+            continue
+        near = (np.linalg.norm(points[:, None, :] - team[None, :, :], axis=2) <= COVERAGE_RADIUS_M).any(axis=1)
+        result[key] = float(mass[near].sum() / total)
+    return result
+
+
 def _route_contact_costs(
     attackers: pd.DataFrame,
     defenders: pd.DataFrame,

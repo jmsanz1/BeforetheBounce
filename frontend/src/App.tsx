@@ -136,6 +136,11 @@ export default function App() {
     return source ? observedCoverage(source) : null;
   }, [observed, displayed]);
   const playerCoverage = useMemo(() => new Map(displayed?.attackers.map(player => [player.id, heatmapCoverage(displayed.surface, [player.end], []).attack]) ?? []), [displayed]);
+  // A plan is only presented as an improvement when it actually covers more of
+  // the landing distribution than the players already covered. When it does
+  // not, the honest answer is that this play has no improvement to recommend.
+  const coverageGain = coverage && realCoverage ? coverage.attack - realCoverage.attack : null;
+  const improvesCoverage = coverageGain !== null && coverageGain > 0.005;
   const offensiveRebound = displayed?.designer?.probabilities.offensiveRebound ?? displayed?.conversion?.recommended;
   const busy = refreshing || designerRefreshing;
   const comparisonRouteIds = useMemo(() => analysis
@@ -189,7 +194,7 @@ export default function App() {
                   </header>
                   <div className="real-play-pair">
                     <ReboundCanvas key="real-actual" data={observed ?? analysis} mode="actual" presentation={comparisonPresentation} movement="actual" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onClockChange={setComparisonShotClock} onPhaseChange={setComparisonPhase} onPlaybackStateChange={setComparisonRunning} />
-                    <ol className="comparison-phases" aria-label="Comparison phase">{([['build-up','Build-up'],['landing','Landing heatmap'],['routes','Player routes'],['coverage','Heatmap coverage'],['outcome','Shot & rebound']] as const).map(([phase, label], index) => <li key={phase} className={comparisonPhase === phase ? "active" : ""}><button type="button" disabled={comparisonPresentation === "playback" && comparisonRunning} onClick={() => issueComparisonCommand("seek", phase)} aria-current={comparisonPhase === phase ? "step" : undefined} aria-label={`Show ${label} frame in both courts`}><b aria-hidden="true">{index + 1}</b><span>{label}</span></button></li>)}</ol>
+                    <ol className="comparison-phases" aria-label="Comparison phase">{([['build-up','Build-up'],['landing','Landing heatmap'],['routes','Player routes'],['coverage','Heatmap coverage'],['outcome','Shot & rebound']] as const).map(([phase, label], index) => <li key={phase} className={comparisonPhase === phase ? "active" : ""}><button type="button" onClick={() => issueComparisonCommand("seek", phase)} aria-current={comparisonPhase === phase ? "step" : undefined} aria-label={`Show ${label} frame in both courts`}><b aria-hidden="true">{index + 1}</b><span>{label}</span></button></li>)}</ol>
                     <ReboundCanvas key="real-recommended" data={analysis} mode="actual" presentation={comparisonPresentation} movement="recommended" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} />
                   </div>
                   <div className="real-play-shared-controls">
@@ -256,10 +261,11 @@ export default function App() {
             <section className={`metric-strip ${busy ? "is-refreshing" : ""}`}>
               <Metric label="Offensive rebound chance" value={offensiveRebound == null ? "—" : `${Math.round(100 * offensiveRebound)}%`} detail={roles ? "Selected roles · model estimate" : "Recommended plan · model estimate"} />
               <Metric label={activeView === "designer" ? "Estimated ball to rim" : "Observed ball to rim"} value={`${(activeView === "designer" ? displayed.metrics.estimatedRimArrivalS : displayed.observedRimTimeS ?? displayed.metrics.estimatedRimArrivalS).toFixed(2)} s`} accent="#66d1ff" />
-              <Metric label="Attack heatmap coverage" value={`${Math.round(100 * (realCoverage?.attack ?? 0))}% → ${Math.round(100 * (coverage?.attack ?? 0))}%`} accent="#ff956e" detail="Real → recommendation" />
+              <Metric label="Attack heatmap coverage" value={`${Math.round(100 * (realCoverage?.attack ?? 0))}% → ${Math.round(100 * (coverage?.attack ?? 0))}%`} accent={improvesCoverage ? "#ff956e" : "#9aa5b4"} detail={improvesCoverage ? "Real → recommendation" : "Real → best plan · no gain"} />
               <Metric label="Defence heatmap coverage" value={`${Math.round(100 * (realCoverage?.defence ?? 0))}% → ${Math.round(100 * (coverage?.defence ?? 0))}%`} accent="#65aef2" detail="Real → recommendation" />
               <Metric label="Defensive rebound chance" value={offensiveRebound == null ? "—" : `${Math.round(100 * (1 - offensiveRebound))}%`} accent="#65aef2" detail="Same plan · model estimate" />
             </section>
+            {coverageGain !== null && !improvesCoverage && <p className="no-improvement-note" role="status"><strong>No change recommended on this play.</strong> The observed positioning already covers as much of the estimated landing distribution as the best plan this model can build, so the right-hand court is shown for comparison only, not as an instruction.</p>}
             <p className="coverage-note">Coverage compares observed and recommended positions when the ball reaches the rim. Each percentage is landing mass within 1.35 m of a team position; values read real → recommendation.</p>
             <section className="panel assignment-panel">
               <div className="section-heading"><div><span className="eyebrow">Why this plan</span><h2>Attacker assignments</h2></div><p>Every role states the spatial or transition reason behind it.</p></div>

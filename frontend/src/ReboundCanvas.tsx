@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouse
 import type { AnalysisPayload, Point, TrackPoint } from "./types";
 import { HOOP_X, BASELINE, HALF_WIDTH, displayPosition, shooterOffset } from "./court";
 import { observedRoute } from "./observed";
-import { COVERAGE_RADIUS_M, heatmapCoverage, observedPositionsAtRim, recommendedPositionsAtRim } from "./coverage";
+import { COVERAGE_RADIUS_M, heatmapCoverage, observedPositionsAtRim, recommendedPositionsAtRim, rimContactTime } from "./coverage";
 import { recommendedPositions } from "./movement";
 import { PRE_MS, FADE_MS, ROUTE_MS, MOVE_MS, RETURN_MS, REAL_ROUTE_STEP_MS, playbackTimeline, realPlayTimeline, realPlayPhaseFrames, PLAYBACK_BASE_RATE, delayedMovement, type ComparisonPhase } from "./timeline";
 
@@ -570,6 +570,9 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
           if (coverageVisible) {
             attack = coveragePositions.attack;
             defence = coveragePositions.defence;
+            // This stage is the frame in which the ball reaches the rim, so the
+            // ball belongs at the rim, not back at the release point.
+            ball = at(data.ballTrack, rimContactTime(data), [HOOP_X, 0]);
             drawCoverage(1, attack, defence);
           } else {
           const heatAlpha = phaseFrameRef.current === "landing" ? 1 : elapsed < times.fade ? smooth((elapsed - times.heat) / 650) : 0.52;
@@ -736,13 +739,11 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
 
   }, [data, mode, compact, movement, paired, routePlayerIds, onClockChange, onPhaseChange]);
 
-  const play = useCallback(() => {
+  // Starting playback and toggling it are separate, because a phase button
+  // pressed while the replay runs has to seek and keep running.
+  const startPlayback = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    if (running) {
-      runRef.current += 1; if (frameRef.current) cancelAnimationFrame(frameRef.current);
-      setRunning(false); setStatus("Paused — continue when ready"); return;
-    }
     if (mode === "actual" && presentationRef.current === "still") return;
     if (mode === "simulation" && landingModeRef.current === "pick" && !selectedLandingRef.current) { setStatus("Choose a landing point on the court"); return; }
     phaseFrameRef.current = null;
@@ -778,7 +779,16 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       else { setRunning(false); setStatus(mode === "actual" ? recommended ? "Counterfactual playback complete" : "Observed play complete" : `Outcome: ${simulation.winner.team} — ${simulation.winner.name}`); }
     };
     frameRef.current = requestAnimationFrame(frame);
-  }, [data, mode, movement, paired, routePlayerIds, running]);
+  }, [data, mode, movement, paired, routePlayerIds]);
+
+  const play = useCallback(() => {
+    if (!engineRef.current) return;
+    if (running) {
+      runRef.current += 1; if (frameRef.current) cancelAnimationFrame(frameRef.current);
+      setRunning(false); setStatus("Paused — continue when ready"); return;
+    }
+    startPlayback();
+  }, [running, startPlayback]);
 
   const restart = () => {
     if (mode === "actual" && presentationRef.current === "still" && !paired) return;
@@ -798,20 +808,24 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     else if (playbackCommand.action === "play" && !running) play();
     else if (playbackCommand.action === "pause" && running) play();
     else if (playbackCommand.action === "route" || playbackCommand.action === "overview" || playbackCommand.action === "seek" && playbackCommand.phase) {
+      const overview = playbackCommand.action === "overview";
+      const route = playbackCommand.action === "route";
+      // A phase button pressed mid-playback jumps there and carries on; a
+      // route or overview request is an inspection, so it always pauses.
+      const resume = running && !overview && !route;
       runRef.current += 1; if (frameRef.current) cancelAnimationFrame(frameRef.current);
       const engine = engineRef.current; const simulation = scenarioRef.current ?? engine?.scenario();
       if (engine && simulation) {
         scenarioRef.current = simulation;
-        const overview = playbackCommand.action === "overview";
-        const route = playbackCommand.action === "route";
         selectedRouteRef.current = route ? playbackCommand.playerId ?? null : null;
-        phaseFrameRef.current = route ? "routes" : overview ? "routes-overview" : playbackCommand.phase!;
+        phaseFrameRef.current = resume ? null : route ? "routes" : overview ? "routes-overview" : playbackCommand.phase!;
         elapsedRef.current = overview || route ? engine.frames.coverage - 1 : engine.frames[playbackCommand.phase!];
         engine.draw(simulation, elapsedRef.current);
       }
-      setRunning(false); setStatus(playbackCommand.action === "route" ? "Showing selected player route" : playbackCommand.action === "overview" ? "Showing all player routes" : `Showing ${playbackCommand.phase!.replace("-", " ")}`);
+      if (resume) { startPlayback(); setStatus(`Playing from ${playbackCommand.phase!.replace("-", " ")}`); }
+      else { setRunning(false); setStatus(route ? "Showing selected player route" : overview ? "Showing all player routes" : `Showing ${playbackCommand.phase!.replace("-", " ")}`); }
     }
-  }, [playbackCommand, play, running]);
+  }, [playbackCommand, play, running, startPlayback]);
 
   const chooseLanding = (event: ReactMouseEvent<HTMLCanvasElement>) => {
     if (mode !== "simulation" || landingModeRef.current !== "pick") return;

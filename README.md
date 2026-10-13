@@ -10,7 +10,7 @@ Pick any missed shot from the ten public games. The app then shows, side by side
 
 - A **shot-conditioned landing surface** estimates where the miss is likely to come down, using release-time information only.
 - An **assignment layer** sends the chosen rebounders to distinct reachable staging zones, trading landing mass against travel, spacing, transition risk and defensive friction — including the metres a hoop-side defender can deny inside the paint.
-- **Projected defenders** follow their matched attacker and take the inside position, so a plan has to beat a body rather than empty floor.
+- **Projected defenders** follow their matched attacker and take the inside position, so a plan has to beat a body rather than empty floor. This response is geometric, and today it is too good: see the limitations below.
 - **Heatmap coverage** quantifies how much landing probability each team actually controls when the ball reaches the rim.
 - A **Play Designer** lets you drag any player, pick a risk profile (5 crash / 2 crash / 1 crash) and watch the matched defenders, the rebound probability and the expected possession value move with them.
 
@@ -57,6 +57,8 @@ Full assumptions, leakage controls, defender geometry and limitations: [docs/MET
 
 ## Deliberate limitations
 
+The projected defence is derived from the attacker's destination, so it answers every route correctly. Measured on this data, real attackers win a metre of separation on their matchup in 27% of matchups; the model allows that in 0%. The recommendation can therefore say where to stand, but not how to beat a man, and [docs/MODEL_REVIEW.md](docs/MODEL_REVIEW.md) sets out the measurements and the fix.
+
 No player height, no external player data, no player-specific rebounding talent: ten games with mostly different teams cannot separate ability from role and opportunity. Transition points conceded are not in the dataset, so the cost side of crashing is modelled geometrically rather than fitted. Broadcast tracking detects roughly 76–83% of player positions on screen per game, and coverage radii are stated conventions, not fitted catching radii.
 
 ## Data and licence
@@ -69,6 +71,7 @@ Code is released under the MIT License ([LICENSE.md](LICENSE.md)). Credit: Skill
 
 - [Usage, interface and API](docs/USAGE.md)
 - [Methodology and limitations](docs/METHODOLOGY.md)
+- [Model review and roadmap](docs/MODEL_REVIEW.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Competition submission checklist](docs/COMPETITION.md)
 - [Decision log](docs/DECISIONS.md) · [Lessons learned](docs/LESSONS.md) · [Changelog](CHANGELOG.md)

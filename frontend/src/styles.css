@@ -515,3 +515,5 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
  .comparison-phases li{width:150px}
  .real-play-shared-controls{min-height:50px}
 }
+.no-improvement-note{display:block;margin:10px 6px 0;padding:10px 14px;border-left:3px solid #9aa5b4;background:#141a22;border-radius:0 8px 8px 0;color:#aeb8c6;font-size:11px;line-height:1.5}
+.no-improvement-note strong{color:#e9edf1;font-weight:700}

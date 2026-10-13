@@ -38,3 +38,49 @@ def test_model_plan_uses_fewest_count_within_one_point_of_maximum(monkeypatch):
     assert int(recommendation.active.sum()) == 3
     assert detail["selectedRebounders"] == 3
     assert detail["maximumExpectedOffensiveRebound"] == pytest.approx(.454)
+
+
+def _tied_plan_fixture(monkeypatch, coverage_sequence):
+    """Every count ties on probability, so only spatial coverage separates them.
+
+    The sequence is consumed in call order: the holding baseline first, then
+    zero through five rebounders.
+    """
+    choice = pd.DataFrame({"offense": [1] * 5, "player_id": range(5)})
+    remaining = list(coverage_sequence)
+
+    def assignment(_choice, _surface, _time, crashers=0, selected_player_ids=None, retreat_player_ids=()):
+        selected = set(selected_player_ids if selected_player_ids is not None else range(crashers))
+        return pd.DataFrame({"player_id": range(5), "active": [i in selected for i in range(5)]})
+
+    monkeypatch.setattr("beforethebounce.opportunities.assign_attacker_zones", assignment)
+    monkeypatch.setattr("beforethebounce.opportunities.project_defender_positions", lambda *args: pd.DataFrame())
+    monkeypatch.setattr(
+        "beforethebounce.opportunities.simulated_offensive_rebound_probability",
+        lambda *args: .40,
+    )
+    monkeypatch.setattr(
+        "beforethebounce.opportunities.team_heatmap_coverage",
+        lambda *args: {"attack": remaining.pop(0), "defence": .1},
+    )
+    return choice
+
+
+def test_model_plan_prefers_coverage_when_probability_is_materially_tied(monkeypatch):
+    # Probability ties everywhere, so the best covering plan wins: three rebounders.
+    choice = _tied_plan_fixture(monkeypatch, [.30, .20, .21, .22, .34, .34, .34])
+    _, _, detail = recommend_model_plan(choice, pd.DataFrame(), 1.7)
+    assert detail["selectedRebounders"] == 3
+    assert detail["holdAttackCoverage"] == pytest.approx(.30)
+    assert detail["planAttackCoverage"] == pytest.approx(.34)
+    assert detail["maximumAttackCoverage"] == pytest.approx(.34)
+    assert detail["coverageDecidedPlan"] is True
+
+
+def test_model_plan_never_moves_more_players_for_a_tied_coverage(monkeypatch):
+    # Zero rebounders already covers as much as any larger plan, so it is chosen
+    # and the detail reports that coverage did not separate the candidates.
+    choice = _tied_plan_fixture(monkeypatch, [.30, .34, .34, .341, .34, .339, .338])
+    _, _, detail = recommend_model_plan(choice, pd.DataFrame(), 1.7)
+    assert detail["selectedRebounders"] == 0
+    assert detail["coverageDecidedPlan"] is False

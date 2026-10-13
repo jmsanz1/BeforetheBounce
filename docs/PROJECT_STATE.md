@@ -13,6 +13,8 @@ Coverage compares release positions on the left with planned positions on the ri
 
 Defenders follow their assigned attackers' final targets and take the hoop-side position for both Rebound and Get back, using the same close-out geometry as Play Designer. Hold preserves release positions. Defensive endpoint travel is capped one-to-one by attacker travel before model scoring, so an attacker who already owns inside position at release keeps it. Entering the restricted area is no longer free: a rebounder's release-time reach is charged up to 1.4 m for the paint metres of its route that a hoop-side defender can deny, on top of the existing 0.90 m corridor contact cost. Animation uses those same endpoints and matched progress, respecting the shooter's delay. Observed tracking is unchanged. The actual landing is only marked in the outcome phase.
 
+Plan selection breaks a probability tie on spatial coverage before applying the fewest-rebounders rule, and the interface says when no plan improves on the observed coverage. Heatmap coverage draws the ball at the rim. Phase buttons seek during playback without stopping it; route and overview selections still pause.
+
 In Player routes, each observed marker now travels its own complete route during its own step instead of sharing one clock across the whole phase; attackers without a route in the sequence stay at release, matching the recommended court. Canvas captions, route-name banners, the outcome banner, the progress bar and player name labels are drawn outside the half-court camera, so the zoom no longer crops them.
 
 Player roles and the court workspace share a taller desktop row with all five role controls visible. Embedded half-court views crop unused canvas margins; full-court orientation and fullscreen scale are preserved. The shot clock is in the shared control bar and court titles are centred.
@@ -44,6 +46,10 @@ Play Designer still offers aggressive (5 rebound), balanced (2 rebound, 2 retrea
 ## Competition packaging
 
 The repository is packaged for the Analytics Cup 2.0 three-part submission: public GitHub repo with `LICENSE.md` (MIT), a README inside the 1,000-word and two-figure budget, and a one-minute YouTube pitch that still has to be recorded. `docs/COMPETITION.md` holds the verified requirements and the open items. `run.py` is the single entry point: it installs dependencies, clones the SkillCorner dataset into the Git-ignored `data/`, builds caches, builds the frontend and serves the API, skipping any completed step. Docker remains the zero-toolchain path. Frontend and Python dependency versions are pinned, `npm audit` is clean, and backend-facing strings and role labels are in English.
+
+## Known limiting defect
+
+The projected defence is derived from the attacker's destination, so it answers every route correctly and an attacker can never gain an advantage. Measured on this data, real separation between release and the rim changes with a standard deviation of 1.77 m and the attacker wins at least a metre in 27.4% of matchups; on the model's own plans the mean change is -0.41 m and the attacker wins a metre in 0.0%. `docs/MODEL_REVIEW.md` records the measurements, ranks the fixes, and names the coach-facing product gaps. Nothing in its proposal sections is implemented yet. Reproduce with `python scripts/measure_defence_realism.py --api http://127.0.0.1:8000`.
 
 ## Working state and next steps
 

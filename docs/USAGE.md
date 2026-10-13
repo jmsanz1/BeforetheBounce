@@ -61,7 +61,7 @@ For frontend development, `npm --prefix frontend run dev` in a second terminal. 
 ## Interface
 
 1. Choose three-pointers or all shots, a game, and a missed shot.
-2. **Real play** compares the observed possession and the recommended positioning on two synchronized courts. One shared `Still / Playback` control drives both: Still opens on completed player routes, Playback resets to the beginning. While paused or in Still, the five phase buttons seek both courts to the same frame — Build-up, Landing heatmap, Player routes, Heatmap coverage, Shot & rebound. Heatmap coverage is the one phase that shows its completed state immediately, because the plan is the point. At release both courts zoom to the attacking half. Route steps spotlight one attacker and, on the recommended side, the matched defender. The comparison opens full screen.
+2. **Real play** compares the observed possession and the recommended positioning on two synchronized courts. One shared `Still / Playback` control drives both: Still opens on completed player routes, Playback resets to the beginning. The five phase buttons seek both courts to the same frame — Build-up, Landing heatmap, Player routes, Heatmap coverage, Shot & rebound — and they work while the replay is running: the comparison jumps to that phase and keeps playing, with no need to stop first. Heatmap coverage is the one phase that shows its completed state immediately, because the plan is the point. At release both courts zoom to the attacking half. Route steps spotlight one attacker and, on the recommended side, the matched defender. The comparison opens full screen.
 3. **Simulations** samples a random landing, or one you click on the court, and resolves a winner.
 4. **Play designer** moves any player, applies a coaching profile, and re-simulates.
 5. Override any attacker's role with **Rebound**, **Hold** or **Get back**. Roles are exclusive and all five attackers are eligible.
@@ -102,6 +102,17 @@ python scripts/rebound_opportunities.py --profile balanced --summary
 
 Estimates expected rebounds under the plan against a holding-at-release baseline, across observed defensive rebounds. Each evaluated game is excluded from the landing reference. These are modelled expectations, not proven conversions. `--limit` exists only for smoke tests and produces an explicitly incomplete report.
 
+## Defensive realism check
+
+```bash
+python scripts/measure_defence_realism.py --api http://127.0.0.1:8000
+```
+
+Prints release speeds, the measured defensive reaction lag, and the observed
+separation distribution against the one the model produces. These are the
+numbers quoted in [MODEL_REVIEW.md](MODEL_REVIEW.md). The `--api` part is
+optional; without it only the observed statistics are reported.
+
 ## Project map
 
 ```text
@@ -116,5 +127,6 @@ src/beforethebounce/designer.py  expected value and defender translation
 src/beforethebounce/model.py     conditional softmax choice model
 scripts/prepare_web_data.py      compact cache builder
 scripts/validate.py              leave-one-game-out evaluation
+scripts/measure_defence_realism.py  defensive-response realism check
 tests/                           synthetic unit tests
 ```
