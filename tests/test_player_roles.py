@@ -147,29 +147,42 @@ def test_delay_reaches_animation_payload_and_outcomes_do_not_drive_estimates(sta
     assert conversion_estimate(changed_outcome, surface, 1.7, plan, defenders) == expected
 
 
-def test_defenders_follow_rebound_and_retreat_targets_with_a_shared_travel_cap(state_and_surface):
-    from beforethebounce.landing import project_defender_positions
+def test_defenders_follow_rebounders_but_turn_to_the_ball_on_a_retreat(state_and_surface):
+    from beforethebounce.landing import (
+        DEFENDER_ROLE_TURNS_TO_REBOUND,
+        ROLE_TRANSITION,
+        project_defender_positions,
+    )
 
     state, surface = state_and_surface
     plan = assign_attacker_zones(state, surface, 1.7, selected_player_ids=(2,), retreat_player_ids=(0, 1))
     projected = project_defender_positions(state, plan, surface)
     assert projected.matchup.nunique() == 5
+    turned = 0
     for defender in projected.itertuples():
         attacker = plan.loc[plan.player == defender.matchup].iloc[0]
-        assert defender.distance_m <= attacker.distance_m + 1e-9
-        if attacker.distance_m < 1e-9:
-            assert (defender.x_target, defender.y_target) == (defender.x_current, defender.y_current)
+        if attacker.role == ROLE_TRANSITION:
+            # Nobody chases a retreating attacker towards half court while the
+            # ball is in the air; the defender stays to rebound.
+            assert defender.role == DEFENDER_ROLE_TURNS_TO_REBOUND
+            assert defender.distance_m == pytest.approx(0.0, abs=1e-9)
+            turned += 1
         else:
-            assert defender.distance_m > 0
+            assert defender.distance_m <= attacker.distance_m + 1e-9
+            if attacker.distance_m < 1e-9:
+                assert (defender.x_target, defender.y_target) == (defender.x_current, defender.y_current)
+            else:
+                assert defender.distance_m > 0
         assert -14.325 <= defender.x_target <= 14.325
         assert -7.62 <= defender.y_target <= 7.62
+    assert turned == 2
 
-    # A changed destination must change its defender, even for Get back.
+    # A changed rebounding destination must still move its defender.
     changed = plan.copy()
-    changed.loc[changed.player_id == 1, "y_target"] += 2
+    changed.loc[changed.player_id == 2, "y_target"] += 2
     following = project_defender_positions(state, changed, surface)
-    first = projected.loc[projected.matchup == "Player 01"].iloc[0]
-    second = following.loc[following.matchup == "Player 01"].iloc[0]
+    first = projected.loc[projected.matchup == "Player 02"].iloc[0]
+    second = following.loc[following.matchup == "Player 02"].iloc[0]
     assert (first.x_target, first.y_target) != pytest.approx((second.x_target, second.y_target))
 
 
@@ -256,3 +269,147 @@ def test_paint_entry_costs_reach_only_against_a_hoop_side_defender():
     perimeter = pd.DataFrame([dict(x_m=-9.0, y_m=5.0)])
     assert _paint_entry_resistance(attackers, inside, perimeter, [0])[0, 0] == 0.0
     assert HOOP_X_M < -12.0
+
+
+def test_staging_never_sits_under_or_behind_the_basket():
+    from beforethebounce.landing import HOOP_X_M, PAINT_HALF_WIDTH_M, RIM_KEEP_OUT_M, clear_of_the_rim
+
+    def gap(point):
+        return float(np.hypot(point[0] - HOOP_X_M, point[1]))
+
+    # Directly under the rim is pushed out to the restricted-area arc.
+    under = clear_of_the_rim(HOOP_X_M + 0.3, 0.2)
+    assert gap(under) == pytest.approx(RIM_KEEP_OUT_M, abs=1e-6)
+
+    # Exactly on the rim is degenerate and steps out towards the free-throw line.
+    on_rim = clear_of_the_rim(HOOP_X_M, 0.0)
+    assert on_rim == (pytest.approx(HOOP_X_M + RIM_KEEP_OUT_M), pytest.approx(0.0))
+
+    # Behind the basket inside the lane comes back in front of it.
+    behind = clear_of_the_rim(HOOP_X_M - 0.9, 0.4)
+    assert behind[0] >= HOOP_X_M
+    assert gap(behind) >= RIM_KEEP_OUT_M - 1e-9
+
+    # A wide baseline position is not behind the basket and is left alone.
+    corner = clear_of_the_rim(HOOP_X_M - 1.2, 6.4)
+    assert corner == (pytest.approx(HOOP_X_M - 1.2), pytest.approx(6.4))
+    assert abs(corner[1]) > PAINT_HALF_WIDTH_M
+
+    # Anything already clear is untouched.
+    clear = clear_of_the_rim(HOOP_X_M + 2.4, -1.1)
+    assert clear == (pytest.approx(HOOP_X_M + 2.4), pytest.approx(-1.1))
+
+
+def test_plan_and_projected_defence_respect_the_rim_keep_out(state_and_surface):
+    from beforethebounce.landing import (
+        HOOP_X_M,
+        PAINT_HALF_WIDTH_M,
+        RIM_KEEP_OUT_M,
+        project_defender_positions,
+    )
+
+    state, surface = state_and_surface
+    plan = assign_attacker_zones(state, surface, 1.7, selected_player_ids=(0, 1, 2, 3, 4))
+    projected = project_defender_positions(state, plan, surface)
+    for frame in (plan, projected):
+        for row in frame.itertuples():
+            gap = float(np.hypot(row.x_target - HOOP_X_M, row.y_target))
+            assert gap >= RIM_KEEP_OUT_M - 1e-6
+            assert not (row.x_target < HOOP_X_M and abs(row.y_target) < PAINT_HALF_WIDTH_M)
+
+
+def _plan_row(player, role, x_target, y_target):
+    return dict(player=player, role=role, x_target=x_target, y_target=y_target)
+
+
+def test_recommendation_summary_states_the_plan_and_the_binding_reason():
+    from beforethebounce.explain import describe_plan
+    from beforethebounce.landing import HOOP_X_M, ROLE_REBOUND, ROLE_TRANSITION
+
+    plan = pd.DataFrame([
+        _plan_row("Patty Mills", ROLE_REBOUND, HOOP_X_M + 1.6, 1.4),
+        _plan_row("Rokas Giedraitis", ROLE_REBOUND, HOOP_X_M + 1.6, -1.4),
+        _plan_row("Aaron Doornekamp", ROLE_TRANSITION, -4.0, 1.0),
+    ])
+    detail = {
+        "selectedRebounders": 2,
+        "expectedOffensiveRebound": 0.134,
+        "maximumRebounders": 4,
+        "nearMaxGap": 0.01,
+        "planAttackCoverage": 0.201,
+        "holdAttackCoverage": 0.011,
+        "runningDefenders": ["Facundo Campazzo"],
+        "unattendedRunners": [],
+        "coverageDecidedPlan": False,
+        "candidates": [
+            {"rebounders": 2, "expectedOffensiveRebound": 0.134, "attackCoverage": 0.201, "unattendedRunners": []},
+            {"rebounders": 3, "expectedOffensiveRebound": 0.166, "attackCoverage": 0.251,
+             "unattendedRunners": ["Facundo Campazzo"]},
+        ],
+    }
+    summary = describe_plan(plan, detail, shot_y_m=0.8)
+
+    # The instruction names the crashers, where they go and what it is worth.
+    assert "Mills and Giedraitis attack the rebound" in summary["action"]
+    assert "one either side of the rim" in summary["action"]
+    assert "Doornekamp gets back" in summary["action"]
+    assert "13%" in summary["action"]
+    # The reason is the one constraint that decided it, not a list.
+    assert "Campazzo running free" in summary["reason"]
+    assert "stops at 2" in summary["reason"]
+    assert "3 points" in summary["reason"]
+
+
+def test_recommendation_summary_reports_an_unprotected_transition_and_a_no_crash_plan():
+    from beforethebounce.explain import describe_plan
+    from beforethebounce.landing import HOOP_X_M, ROLE_REBOUND, ROLE_TRANSITION
+
+    everyone_crashes = pd.DataFrame([
+        _plan_row(f"Player {index:02}", ROLE_REBOUND, HOOP_X_M + 1.5, 0.2 * index)
+        for index in range(5)
+    ])
+    detail = {
+        "selectedRebounders": 5, "expectedOffensiveRebound": 0.19, "maximumRebounders": 5,
+        "nearMaxGap": 0.01, "planAttackCoverage": 0.35, "holdAttackCoverage": 0.44,
+        "runningDefenders": [], "unattendedRunners": [], "coverageDecidedPlan": False,
+        "candidates": [{"rebounders": 5, "expectedOffensiveRebound": 0.19, "attackCoverage": 0.35,
+                        "unattendedRunners": []}],
+    }
+    summary = describe_plan(everyone_crashes, detail)
+    assert "Nobody is left to protect the transition" in summary["action"]
+    # Coverage below holding must not be quoted as if it were a gain.
+    assert "against 44%" not in summary["reason"]
+
+    nobody_crashes = pd.DataFrame([
+        _plan_row(f"Player {index:02}", ROLE_TRANSITION, -4.0, 0.5 * index) for index in range(5)
+    ])
+    detail = dict(detail, selectedRebounders=0, expectedOffensiveRebound=0.005,
+                  candidates=[{"rebounders": 0, "expectedOffensiveRebound": 0.005,
+                               "attackCoverage": 0.15, "unattendedRunners": []},
+                              {"rebounders": 1, "expectedOffensiveRebound": 0.004,
+                               "attackCoverage": 0.15, "unattendedRunners": []}])
+    summary = describe_plan(nobody_crashes, detail)
+    assert summary["action"].startswith("Send nobody to the rebound")
+    assert "transition is worth more than the contest" in summary["reason"]
+
+    # When nobody can reach the rebounding area there is no larger plan to compare.
+    detail = dict(detail, candidates=detail["candidates"][:1])
+    assert "Nobody can reach the rebounding area" in describe_plan(nobody_crashes, detail)["reason"]
+
+
+def test_recommendation_summary_says_when_only_some_attackers_can_reach():
+    from beforethebounce.explain import describe_plan
+    from beforethebounce.landing import HOOP_X_M, ROLE_REBOUND, ROLE_TRANSITION
+
+    plan = pd.DataFrame([
+        _plan_row(f"Player {index:02}", ROLE_REBOUND if index < 2 else ROLE_TRANSITION, HOOP_X_M + 1.5, 0.4 * index)
+        for index in range(5)
+    ])
+    detail = {
+        "selectedRebounders": 2, "expectedOffensiveRebound": 0.3, "maximumRebounders": 5,
+        "nearMaxGap": 0.01, "planAttackCoverage": 0.4, "holdAttackCoverage": 0.1,
+        "runningDefenders": [], "unattendedRunners": [], "coverageDecidedPlan": False,
+        "candidates": [{"rebounders": k, "expectedOffensiveRebound": 0.15 * k, "attackCoverage": 0.2 * k,
+                        "unattendedRunners": []} for k in range(3)],
+    }
+    assert "Only 2 attackers can reach the rebounding area" in describe_plan(plan, detail)["reason"]

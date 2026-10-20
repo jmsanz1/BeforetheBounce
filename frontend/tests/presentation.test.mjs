@@ -139,3 +139,21 @@ test('matched defenders follow every role with the same progress and shooter del
   assert.deepEqual(halfway.defence[2],[-1,4]);
   assert.equal(JSON.stringify(data), before);
 });
+
+import { contestProbabilities, contestUtility } from '../src/contest.ts';
+
+test('browser contest matches the Python contest on the same inputs', () => {
+  // Reference values from beforethebounce.contest with the same coefficients.
+  const c = { distance: -1.6, defender: 0.4, approach: 0.57, hoopSide: -0.84, frictionDistance: 0.33 };
+  const h = -12.7254;
+  const players = [
+    { start: [h + 6, 0], end: [h + 3, 0], defender: false, friction: 1 },
+    { start: [h + 1, 0.5], end: [h + 1, 0.5], defender: true },
+  ];
+  const cell = [h + 2, 1];
+  assert.ok(Math.abs(contestUtility(players[0], cell, c) - -1.2466732237475502) < 1e-9);
+  assert.ok(Math.abs(contestUtility(players[1], cell, c) - -2.228854381999832) < 1e-9);
+  const shares = contestProbabilities(players, cell, c);
+  assert.ok(Math.abs(shares[0] - 0.7275407913628835) < 1e-9);
+  assert.equal(contestProbabilities([{ ...players[0], outOfContest: true }, players[1]], cell, c)[0], 0);
+});

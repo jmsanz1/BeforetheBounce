@@ -67,6 +67,8 @@ For frontend development, `npm --prefix frontend run dev` in a second terminal. 
 5. Override any attacker's role with **Rebound**, **Hold** or **Get back**. Roles are exclusive and all five attackers are eligible.
 6. Click a player's name to inspect that route and its matched defensive response. Role edits recompute coverage and the metric cards without leaving the phase.
 
+Above the metric cards, two lines state the recommendation in plain language: the instruction, then the one constraint or margin that decided it. They are generated from the plan itself, so they always agree with the numbers below them, and they appear only for the automatic Real play recommendation, not for a plan you built yourself in Play Designer.
+
 The recommendation always keeps the recorded shot and landing fixed. The modelled winner is reported separately from the real rebounder, and labelled as projected.
 
 ## Read-only API
@@ -90,6 +92,8 @@ python -m pytest                   # model, geometry, roles, designer, orientati
 npm --prefix frontend test         # presentation and timeline invariants
 npm --prefix frontend run build    # type check and production bundle
 python scripts/validate.py         # leave-one-game-out evaluation
+python scripts/validate_positioning.py  # landing surface and contest against real outcomes, out of game
+python scripts/fit_contest.py --check   # refit the contest and compare with the hand-set race
 ```
 
 Unit tests use synthetic fixtures and need no dataset. `scripts/validate.py` needs the data.
@@ -101,6 +105,23 @@ python scripts/rebound_opportunities.py --profile balanced --summary
 ```
 
 Estimates expected rebounds under the plan against a holding-at-release baseline, across observed defensive rebounds. Each evaluated game is excluded from the landing reference. These are modelled expectations, not proven conversions. `--limit` exists only for smoke tests and produces an explicitly incomplete report.
+
+## Findings from the observed rebounds
+
+```bash
+python scripts/rebound_insights.py           # readable report
+python scripts/rebound_insights.py --json    # machine-readable
+```
+
+Reads only the Dynamic Events and runs in about half a minute. Every number in [INSIGHTS.md](INSIGHTS.md) comes from it, with game-cluster bootstrap intervals and a leave-one-game-out stability count.
+
+## Plan diagnostics
+
+```bash
+python scripts/plan_diagnostics.py --shots 120
+```
+
+Rebounder-count distribution, the accumulation curve, and the like-for-like separation check of planned rebounders against real crashers. No API needed.
 
 ## Defensive realism check
 
@@ -125,8 +146,17 @@ src/beforethebounce/data.py      ingestion and leakage-safe features
 src/beforethebounce/landing.py   landing surface, assignments, defender projection
 src/beforethebounce/designer.py  expected value and defender translation
 src/beforethebounce/model.py     conditional softmax choice model
+src/beforethebounce/explain.py   two-line recommendation summary
+src/beforethebounce/contest.py   fitted rebound contest
+src/beforethebounce/kinematics.py  release velocity, momentum-aware reach, pursuit
+src/beforethebounce/insights.py  descriptive rebound findings
+frontend/src/DecisionCurve.tsx   rebounders against expected offensive rebound
 scripts/prepare_web_data.py      compact cache builder
 scripts/validate.py              leave-one-game-out evaluation
 scripts/measure_defence_realism.py  defensive-response realism check
+scripts/rebound_insights.py      descriptive findings with uncertainty
+scripts/fit_contest.py           fit and evaluate the rebound contest
+scripts/validate_positioning.py  out-of-game check of surface and contest
+scripts/plan_diagnostics.py      plan distribution and separation check
 tests/                           synthetic unit tests
 ```

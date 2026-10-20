@@ -23,6 +23,9 @@ dev = ["pytest>=8.0,<9"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+beforethebounce = ["contest_coefficients.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

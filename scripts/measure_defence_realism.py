@@ -124,7 +124,7 @@ def measure_onsets_and_separation(choices: pd.DataFrame) -> None:
                     float(np.linalg.norm(end[player_id] - end[mate])),
                 ))
 
-    print("Release velocity is not used by the reach envelope, yet nobody starts at rest.")
+    print("Nobody starts at rest: the reach envelope and the defender pursuit start from these release velocities.")
     print(f"Speed at release (m/s)")
     _describe("attackers", release_speed["attack"])
     _describe("defenders", release_speed["defence"])

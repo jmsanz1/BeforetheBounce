@@ -35,6 +35,7 @@ from beforethebounce.landing import (  # noqa: E402
     estimated_rim_arrival_s,
     project_defender_positions,
     recommend_strategy_profile,
+    with_inside_gain,
 )
 from beforethebounce.designer import (  # noqa: E402
     apply_manual_positions,
@@ -47,6 +48,8 @@ from beforethebounce.designer import (  # noqa: E402
     second_chance_points,
     simulated_offensive_rebound_probability,
 )
+from beforethebounce.explain import describe_plan  # noqa: E402
+from beforethebounce.kinematics import release_velocities, with_release_velocities  # noqa: E402
 from beforethebounce.simulation import rebound_simulation_payload  # noqa: E402
 from beforethebounce.opportunities import conversion_estimate, defensive_rebound_shots, recommend_model_plan  # noqa: E402
 
@@ -71,9 +74,12 @@ def _data_root() -> Path:
 @lru_cache(maxsize=1)
 def _choices() -> pd.DataFrame:
     prepared = PREPARED_ROOT / "choices.pkl.gz"
-    if prepared.is_file():
-        return pd.read_pickle(prepared)
-    return build_choice_dataset(_data_root())
+    choices = pd.read_pickle(prepared) if prepared.is_file() else build_choice_dataset(_data_root())
+    if not {"vx_m_s", "vy_m_s"} <= set(choices.columns):
+        # Caches prepared before release velocities existed: derive them from
+        # the pre-release tracking frames instead of asking for a rebuild.
+        choices = with_release_velocities(choices, release_velocities(choices, _game_tracking))
+    return choices
 
 
 @lru_cache(maxsize=10)
@@ -204,7 +210,7 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
                 "likelyMass": float(surface.loc[surface["likely"], "mass"].sum()),
             },
             "assignments": _records(
-                recommendations,
+                with_inside_gain(recommendations, defenders),
                 [
                     "player",
                     "role",
@@ -220,6 +226,7 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
                     "zone_coverage",
                     "transition_threat",
                     "transition_margin_m",
+                    "inside_gain_m",
                     "reason",
                 ],
             ),
@@ -227,6 +234,11 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
     )
     payload["conversion"] = conversion_estimate(choice_set, surface, available_time_s, recommendations, defenders)
     payload["modelRecommendation"] = model_recommendation
+    payload["recommendationSummary"] = describe_plan(
+        recommendations,
+        model_recommendation or {},
+        float(choice_set["shot_y_m"].iloc[0]),
+    )
     return payload
 
 
@@ -469,12 +481,12 @@ def _designer_analysis(
                 "likelyMass": float(edited["surface"].loc[edited["surface"]["likely"], "mass"].sum()),
             },
             "assignments": _records(
-                edited["recommendations"],
+                with_inside_gain(edited["recommendations"], edited["defenders"]),
                 [
                     "player", "role", "active", "defender", "shooter", "distance_m",
                     "max_reach_m", "contact_cost_m", "paint_cost_m", "effective_reach_m",
                     "nearest_defender_m", "zone_coverage", "transition_threat",
-                    "transition_margin_m", "reason",
+                    "transition_margin_m", "inside_gain_m", "reason",
                 ],
             ),
             "designer": {

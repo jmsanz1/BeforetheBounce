@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouse
 import type { AnalysisPayload, Point, TrackPoint } from "./types";
 import { HOOP_X, BASELINE, HALF_WIDTH, displayPosition, shooterOffset } from "./court";
 import { observedRoute } from "./observed";
+import { contestProbabilities, contestUtility, type Contestant } from "./contest";
 import { COVERAGE_RADIUS_M, heatmapCoverage, observedPositionsAtRim, recommendedPositionsAtRim, rimContactTime } from "./coverage";
 import { recommendedPositions } from "./movement";
 import { PRE_MS, FADE_MS, ROUTE_MS, MOVE_MS, RETURN_MS, REAL_ROUTE_STEP_MS, playbackTimeline, realPlayTimeline, realPlayPhaseFrames, PLAYBACK_BASE_RATE, delayedMovement, type ComparisonPhase } from "./timeline";
@@ -219,13 +220,18 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       return [cell[0] + 0.18 * normal(), cell[1] + 0.18 * normal()];
     };
     const gumbel = () => { const u = Math.min(0.999999, Math.max(0.000001, Math.random())); return -Math.log(-Math.log(u)); };
+    // Same fitted contest as the backend: utilities are already in logit units.
+    const contestants: Contestant[] = [
+      ...data.attackers.map((player) => ({ start: player.start, end: player.end, defender: false, friction: player.friction, outOfContest: player.action === "retreat" })),
+      ...data.defenders.map((player) => ({ start: player.start, end: player.end, defender: true })),
+    ];
     const bases = (point: Point): Winner[] => [
-      ...data.attackers.map((player, index) => ({ team: "attack" as const, index, name: player.name, score: -distance(player.end, point) / 0.82 - 0.4 * player.friction + (player.active ? 0.1 : -0.25) })),
-      ...data.defenders.map((player, index) => ({ team: "defence" as const, index, name: player.name, score: -distance(player.end, point) / 0.82 + 0.32 })),
+      ...data.attackers.map((player, index) => ({ team: "attack" as const, index, name: player.name, score: contestUtility(contestants[index], point, data.contest) })),
+      ...data.defenders.map((player, index) => ({ team: "defence" as const, index, name: player.name, score: contestUtility(contestants[data.attackers.length + index], point, data.contest) })),
     ];
     const randomScenario = (): Scenario => {
       const point = landingModeRef.current === "pick" && selectedLandingRef.current ? selectedLandingRef.current : sampleLanding();
-      const players = bases(point).map((player) => ({ ...player, score: player.score + 0.48 * gumbel() }));
+      const players = bases(point).map((player) => ({ ...player, score: player.score + gumbel() }));
       return { landing: point, winner: players.reduce((best, player) => player.score > best.score ? player : best) };
     };
     const actualScenario = (): Scenario => {
@@ -247,11 +253,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const expectedOreb = () => {
       let total = 0;
       data.surface.forEach((cell) => {
-        const options = bases([cell[0], cell[1]]);
-        const max = Math.max(...options.map((option) => option.score / 0.48));
-        const denominator = options.reduce((sum, option) => sum + Math.exp(option.score / 0.48 - max), 0);
-        const attack = options.filter((option) => option.team === "attack").reduce((sum, option) => sum + Math.exp(option.score / 0.48 - max), 0);
-        total += cell[2] * attack / denominator;
+        const shares = contestProbabilities(contestants, [cell[0], cell[1]], data.contest);
+        total += cell[2] * shares.slice(0, data.attackers.length).reduce((sum, share) => sum + share, 0);
       });
       return total / cumulative;
     };

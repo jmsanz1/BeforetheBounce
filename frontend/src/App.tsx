@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadAnalysis, loadCatalog, loadDesigner, loadValidation } from "./api";
+import DecisionCurve from "./DecisionCurve";
 import PlayDesigner from "./PlayDesigner";
 import ReboundCanvas, { type PlaybackCommand } from "./ReboundCanvas";
 import type { ComparisonPhase } from "./timeline";
@@ -258,6 +259,10 @@ export default function App() {
                 {busy && <span className="strategy-updating" role="status">Recalculating positions…</span>}
               </aside>
             </div>
+            {displayed.recommendationSummary?.action && <section className="plan-summary" aria-label="Recommendation in brief">
+              <p className="plan-summary-action">{displayed.recommendationSummary.action}</p>
+              <p className="plan-summary-reason">{displayed.recommendationSummary.reason}</p>
+            </section>}
             <section className={`metric-strip ${busy ? "is-refreshing" : ""}`}>
               <Metric label="Offensive rebound chance" value={offensiveRebound == null ? "—" : `${Math.round(100 * offensiveRebound)}%`} detail={roles ? "Selected roles · model estimate" : "Recommended plan · model estimate"} />
               <Metric label={activeView === "designer" ? "Estimated ball to rim" : "Observed ball to rim"} value={`${(activeView === "designer" ? displayed.metrics.estimatedRimArrivalS : displayed.observedRimTimeS ?? displayed.metrics.estimatedRimArrivalS).toFixed(2)} s`} accent="#66d1ff" />
@@ -265,13 +270,24 @@ export default function App() {
               <Metric label="Defence heatmap coverage" value={`${Math.round(100 * (realCoverage?.defence ?? 0))}% → ${Math.round(100 * (coverage?.defence ?? 0))}%`} accent="#65aef2" detail="Real → recommendation" />
               <Metric label="Defensive rebound chance" value={offensiveRebound == null ? "—" : `${Math.round(100 * (1 - offensiveRebound))}%`} accent="#65aef2" detail="Same plan · model estimate" />
             </section>
-            {(displayed.modelRecommendation?.leakingDefenders ?? 0) > 0 && <p className="transition-floor-note" role="status"><strong>{displayed.modelRecommendation!.leakingDefenders} defender{displayed.modelRecommendation!.leakingDefenders === 1 ? " is" : "s are"} already positioned to run.</strong> At least that many attackers get back, so this plan sends at most {displayed.modelRecommendation!.maximumRebounders} to the rebound. The attack is never left outnumbered in transition.</p>}
+            {(displayed.modelRecommendation?.leakingDefenders ?? 0) > 0 && <p className="transition-floor-note" role="status"><strong>{displayed.modelRecommendation!.leakingDefenders} defender{displayed.modelRecommendation!.leakingDefenders === 1 ? " is" : "s are"} already positioned to run.</strong> At least that many attackers get back, so this plan sends at most {displayed.modelRecommendation!.maximumRebounders} to the rebound. The attack is never left outnumbered in transition.{(displayed.modelRecommendation!.unattendedRunners?.length ?? 0) > 0 && <> No plan in range gets goal-side of {displayed.modelRecommendation!.unattendedRunners.join(", ")}, so this one still leaves that outlet open.</>}</p>}
             {coverageGain !== null && !improvesCoverage && <p className="no-improvement-note" role="status"><strong>No change recommended on this play.</strong> The observed positioning already covers as much of the estimated landing distribution as the best plan this model can build, so the right-hand court is shown for comparison only, not as an instruction.</p>}
             <p className="coverage-note">Coverage compares observed and recommended positions when the ball reaches the rim. Each percentage is landing mass within 1.35 m of a team position; values read real → recommendation.</p>
+            {activeView === "real" && observed?.shot.id === shotId && observed.modelRecommendation?.candidates?.length ? <DecisionCurve
+              candidates={observed.modelRecommendation.candidates}
+              selected={observed.modelRecommendation.selectedRebounders}
+              displayed={roles ? Object.values(roles).filter((action) => action === "rebound").length : observed.modelRecommendation.selectedRebounders}
+              onPick={(candidate) => {
+                if (candidate.rebounders === observed.modelRecommendation!.selectedRebounders) { setManual(null); return; }
+                const picked: Record<number, AttackerAction> = {};
+                observed.attackers.forEach((player) => { picked[player.id] = candidate.rebounderIds.includes(player.id) ? "rebound" : candidate.retreatIds.includes(player.id) ? "retreat" : "hold"; });
+                setManual({ shotId, roles: picked });
+              }}
+            /> : null}
             <section className="panel assignment-panel">
               <div className="section-heading"><div><span className="eyebrow">Why this plan</span><h2>Attacker assignments</h2></div><p>Every role states the spatial or transition reason behind it.</p></div>
-              <div className="table-wrap"><table><thead><tr><th>Attacker</th><th>Role rationale</th><th>Primary defender</th><th>Travel</th><th>Open reach</th><th>Contact cost</th><th>Paint denial</th><th>Relative zone score</th></tr></thead><tbody>
-                {displayed.assignments.map((row) => <tr key={row.player} className={row.active ? "active-row" : ""}><td><strong>{row.player}</strong>{row.shooter && <span className="tag">Shooter</span>}</td><td><strong className="assignment-role">{row.role}</strong><small className="assignment-reason">{row.reason}</small></td><td>{row.defender}</td><td>{row.distance_m.toFixed(1)} m</td><td>{row.max_reach_m.toFixed(1)} m</td><td>{row.contact_cost_m === null ? "—" : `${row.contact_cost_m.toFixed(1)} m`}</td><td>{row.paint_cost_m === null ? "—" : `${row.paint_cost_m.toFixed(1)} m`}</td><td>{row.zone_coverage === null ? "—" : `${Math.round(row.zone_coverage * 100)}%`}</td></tr>)}
+              <div className="table-wrap"><table><thead><tr><th>Attacker</th><th>Role rationale</th><th>Primary defender</th><th>Travel</th><th>Open reach</th><th>Contact cost</th><th>Paint denial</th><th title="Change in inside position on the matched defender, release to the plan's endpoints">Inside gained</th><th>Relative zone score</th></tr></thead><tbody>
+                {displayed.assignments.map((row) => <tr key={row.player} className={row.active ? "active-row" : ""}><td><strong>{row.player}</strong>{row.shooter && <span className="tag">Shooter</span>}</td><td><strong className="assignment-role">{row.role}</strong><small className="assignment-reason">{row.reason}</small></td><td>{row.defender}</td><td>{row.distance_m.toFixed(1)} m</td><td>{row.max_reach_m.toFixed(1)} m</td><td>{row.contact_cost_m === null ? "—" : `${row.contact_cost_m.toFixed(1)} m`}</td><td>{row.paint_cost_m === null ? "—" : `${row.paint_cost_m.toFixed(1)} m`}</td><td>{row.inside_gain_m == null ? "—" : `${row.inside_gain_m >= 0 ? "+" : "−"}${Math.abs(row.inside_gain_m).toFixed(1)} m`}</td><td>{row.zone_coverage === null ? "—" : `${Math.round(row.zone_coverage * 100)}%`}</td></tr>)}
               </tbody></table></div>
             </section>
             {validation && <section className="panel validation-panel" aria-label="Model validation">

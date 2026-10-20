@@ -123,9 +123,12 @@ Same script as above; it prints the release speeds and onsets first.
 ### The contest layer is hand-set, not fitted
 
 `simulated_offensive_rebound_probability` scores each player with
-`-distance/0.82`, a temperature of 0.48, a flat `+0.32` for defenders and
-`+0.10/-0.25` for active/inactive attackers, minus `0.4 × contact_cost`. Five
-free constants, none estimated. Combined with a defence that is always 0.42 m
+`-distance/0.82`, a temperature of 0.48, a flat `+0.32` for defenders, and
+three attacking state offsets, `+0.10` for attacking the rebound, `-0.25` for
+holding balance and `-2.50` for covering transition, minus `0.4 × contact_cost`.
+Six free constants, none estimated. The three-state split is a structural
+correction rather than tuning, because a player running back with their back to
+the ball is not contesting anything, but the magnitudes are still assertions. Combined with a defence that is always 0.42 m
 inside, the flat defensive bonus makes the defence win most cells near the rim
 regardless of the plan. This is the weakest link for the Methodology criterion,
 and it is the most fixable: the repository already contains a conditional-softmax
@@ -135,9 +138,12 @@ rebound, with everyone's position at rim time).
 ### Accumulation now pays, with diminishing returns
 
 Mean expected offensive rebound by number of rebounders across the first 24
-shots: 0.149 at zero, 0.199 at one, 0.238 at two, 0.239 at three, 0.229 at
-four, 0.222 at five. It rises from zero to two in 71% of shots, and three beats
-two in 54%. Attack coverage rises monotonically on average, 0.254 to 0.386,
+shots: 0.005 at zero, 0.160 at one, 0.219 at two, 0.230 at three, 0.227 at
+four, 0.225 at five. It rises from zero to two in 88% of shots, and three beats
+two in 58%. The zero case reaching essentially nil is itself a correction: while
+every non-rebounder carried the same mild contest penalty, retreating players
+won rebounds and sending nobody scored 15 to 23%, which made it the
+recommendation in 10 of 60 catalogue shots. It is now 1. Attack coverage rises monotonically on average, 0.254 to 0.386,
 because more bodies cover more ground. So crashing in numbers is rewarded up to
 roughly two or three, after which zone overlap and denied paint entry cancel
 the gain — which is the shape a coach would expect, and the reason the
@@ -156,6 +162,12 @@ Note the reading taken: "more attackers covering than defenders running" is
 implemented as *never fewer*, because the worked example given was that a
 single defender at midcourt requires at least one attacker back. A strict
 two-for-one rule is a one-line change to `max_rebounders`.
+
+### The dead space at the basket was reachable staging
+
+Before 2026-10-13, 16.7% of rebounder targets and 12.5% of defender targets sat inside the restricted-area arc, and about 2% sat behind the rim inside the lane. Those are not rebounding positions: a player under the basket cannot react to a ball coming off at an angle, and from 1.25 m out the 1.35 m coverage radius still reaches everything under the rim. Staging is now constrained to legal positions at the candidate stage.
+
+The cost is real and worth stating: about 29% of landing mass per shot lies inside that arc and about 17% behind the rim inside the lane, so excluding the dead space lowers modelled coverage. Two more plays out of 24 now report no coverage improvement over the observed positioning. That is the price of a constraint that makes the recommendation physically sensible, and it is also an argument for the pursuit model in P1: coverage measured at a staging point is a crude proxy for the ability to win a ball that is still in the air.
 
 ### Plan selection and the headline metric disagreed
 
@@ -289,3 +301,38 @@ pack. Add an export so it can leave the browser.
 Nothing in sections 3 and 4 has been implemented. Sections 1 and 2 record the
 state after the 2026-10-13 corrections to the coverage-driven plan selection,
 the coverage phase's ball position, and mid-playback phase seeking.
+
+## 6. Status after 2026-10-20
+
+Sections 1 to 5 are the review as written on 2026-10-13. This section records
+what has since been built and what it measured. Details live in
+`docs/METHODOLOGY.md`.
+
+| Proposal | Status | Result |
+|---|---|---|
+| P1 Pursuit | Done | The defender's endpoint is how far they get, from their own release velocity and with the measured 0.125 s extra lag, by the time their attacker arrives. Real crashers (closing more than 1 m on the rim) gain a mean +1.08 m of inside position on their matchup, sd 1.30, at least a metre in 48.4%; planned rebounders +1.29 m, sd 1.03, 55%. Not tuned to it. On the section 1 measure, the attacker now wins a metre in 17.5% of matchups (real 27.4%, previously 0.0%), and 24.2% change by under 0.25 m (real 15.0%, previously 60.0%). |
+| P2 Release velocity | Done | Velocity from the last 0.32 s of pre-release tracking; projected forward it correlates 0.66 / 0.62 with rim-time displacement. Reach coasts on it during the reaction time. |
+| P3 Fit the contest | Done | Conditional logit on distance, defender, approach and hoop side, 577 misses. Leave-one-game-out log loss 0.962 against 1.212 hand-set, top-one 69.2% against 62.7%, team Brier 0.136 against 0.148; removes an 8-point bias towards the defence. |
+| P4 Turn and sight | Turn done, sight open | Velocity across the route must be cancelled before accelerating along it. The ball-between-them sight term is not built. |
+| P5 Separation on screen | Done | "Inside gained" per rebounder in the assignment table. |
+| P6 Validate the policy | Done, correlational | With each game held out of surface and contest, real rim-time positions predict real outcomes: Brier 0.212 against 0.223, AUC 0.645, calibrated; attack coverage quartiles go from 20.7% to 45.1% offensive rebound. |
+| C1 Trade-off curve | Done | "How many to send" panel, clickable, transition-unsafe plans hatched. |
+| C2 Release position | Open | |
+| C3 Aggregate | Partly | Descriptive team and league findings in `docs/INSIGHTS.md`; no in-app aggregate view. |
+| C4 Pattern presets | Open | |
+| C5 Say when unsure | Open | |
+| C6 Export | Open | |
+
+Two corrections were found while doing this. Excluding transition-cover
+attackers from the contest is the one structural rule left: a short step
+towards half court cannot be told apart from holding, and without the rule a
+plan sending nobody scored as well as one sending two. And the shooter could
+still be named a rebounder while staying at the arc, because the assignment
+rewarded short travel even when it stopped far short of the zone; the
+objective now charges that shortfall, and the automatic plan only names
+rebounders who can reach within 4.5 m of the rim.
+
+The remaining realism gap is spread: the model has almost no losing duels
+(0% of planned crashers lose a metre of inside position, against 3.5% real),
+because a defender who reaches the contest point always wins it. A
+probabilistic duel at the contest point is the next step if this matters.

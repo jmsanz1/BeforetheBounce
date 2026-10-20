@@ -24,7 +24,7 @@ def test_model_plan_uses_fewest_count_within_one_point_of_maximum(monkeypatch):
     choice = pd.DataFrame({"offense": [1] * 5, "player_id": range(5)})
     probabilities = {0: .10, 1: .25, 2: .39, 3: .445, 4: .451, 5: .454}
 
-    def assignment(_choice, _surface, _time, crashers=0, selected_player_ids=None, retreat_player_ids=()):
+    def assignment(_choice, _surface, _time, crashers=0, selected_player_ids=None, retreat_player_ids=(), require_rebound_area=False):
         selected = set(selected_player_ids if selected_player_ids is not None else range(crashers))
         return pd.DataFrame({"player_id": range(5), "active": [i in selected for i in range(5)]})
 
@@ -49,7 +49,7 @@ def _tied_plan_fixture(monkeypatch, coverage_sequence):
     choice = pd.DataFrame({"offense": [1] * 5, "player_id": range(5)})
     remaining = list(coverage_sequence)
 
-    def assignment(_choice, _surface, _time, crashers=0, selected_player_ids=None, retreat_player_ids=()):
+    def assignment(_choice, _surface, _time, crashers=0, selected_player_ids=None, retreat_player_ids=(), require_rebound_area=False):
         selected = set(selected_player_ids if selected_player_ids is not None else range(crashers))
         return pd.DataFrame({"player_id": range(5), "active": [i in selected for i in range(5)]})
 
@@ -94,17 +94,19 @@ def test_transition_floor_caps_rebounders_at_the_number_not_running(monkeypatch)
     defenders = pd.DataFrame({
         "offense": [0] * 5,
         "player_id": range(5, 10),
+        "player": [f"D{i}" for i in range(5)],
         "x_m": [HOOP_X_M + 1.0, HOOP_X_M + 1.0, HOOP_X_M + 1.0, -4.0, -3.0],
         "y_m": [0.0, 1.0, -1.0, 1.0, -1.0],
     })
     attackers = pd.DataFrame({
         "offense": [1] * 5, "player_id": range(5),
+        "player": [f"A{i}" for i in range(5)],
         "x_m": [HOOP_X_M + 2.0] * 5, "y_m": [0.0] * 5,
     })
     choice = pd.concat([attackers, defenders], ignore_index=True)
     probabilities = {count: .10 + .05 * count for count in range(6)}
 
-    def assignment(_choice, _surface, _time, crashers=0, selected_player_ids=None, retreat_player_ids=()):
+    def assignment(_choice, _surface, _time, crashers=0, selected_player_ids=None, retreat_player_ids=(), require_rebound_area=False):
         selected = set(selected_player_ids if selected_player_ids is not None else range(crashers))
         return pd.DataFrame({"player_id": range(5), "active": [i in selected for i in range(5)]})
 

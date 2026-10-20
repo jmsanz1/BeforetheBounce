@@ -1,0 +1,55 @@
+{
+  "coefficients": {
+    "distance_m": -1.6006085303328665,
+    "defender": 0.4003373280785104,
+    "approach_m": 0.5667779198543926,
+    "hoop_side": -0.8363564640735814,
+    "friction_distance_m": 0.33
+  },
+  "evaluation": {
+    "shots": 577,
+    "games": 10,
+    "observed_offence_share": 0.28422876949740034,
+    "fitted_leave_one_game_out": {
+      "log_loss": 0.962340444488037,
+      "top_one": 0.6915077989601387,
+      "team_brier": 0.13635756849478237,
+      "mean_offence_probability": 0.28456102511655595
+    },
+    "handset": {
+      "log_loss": 1.21170566915065,
+      "top_one": 0.6273830155979203,
+      "team_brier": 0.14760831065686872,
+      "mean_offence_probability": 0.20609287151933933
+    },
+    "uniform_log_loss": 2.302585092994046,
+    "prevalence_team_brier": 0.203442776087394,
+    "calibration": [
+      {
+        "predicted": 0.02365914684084314,
+        "observed": 0.034482758620689655,
+        "shots": 116
+      },
+      {
+        "predicted": 0.09586846512271498,
+        "observed": 0.0782608695652174,
+        "shots": 115
+      },
+      {
+        "predicted": 0.20358407783133967,
+        "observed": 0.14782608695652175,
+        "shots": 115
+      },
+      {
+        "predicted": 0.3994529477603705,
+        "observed": 0.4260869565217391,
+        "shots": 115
+      },
+      {
+        "predicted": 0.6989061985047937,
+        "observed": 0.7327586206896551,
+        "shots": 116
+      }
+    ]
+  }
+}

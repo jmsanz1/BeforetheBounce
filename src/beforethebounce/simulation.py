@@ -5,6 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .contest import load_coefficients
+
 HOOP_X_M = -41.75 * 0.3048
 RIM_HEIGHT_M = 10.0 * 0.3048
 
@@ -133,4 +135,5 @@ def rebound_simulation_payload(
         "flightTime": float(available_time_s),
         "observedRimTimeS": rim_arrival,
         "orientation": orientation,
+        "contest": load_coefficients().to_payload(),
     }

@@ -10,6 +10,20 @@ const clamp = (value: number, low: number, high: number) => Math.max(low, Math.m
 const surname = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;
 const pct = (value: number) => `${Math.round(value * 100)}%`;
 const COURT_MARGIN = 0.15;
+// Mirrors clear_of_the_rim in the backend: nobody waits for a rebound under the
+// basket or behind it, so the live drag preview must not show it either.
+const RIM_KEEP_OUT = 1.25;
+const LANE_HALF_WIDTH = 2.45;
+function clearOfTheRim(point: Point): Point {
+  let [x, y] = point;
+  if (x < HOOP_X && Math.abs(y) < LANE_HALF_WIDTH) x = HOOP_X;
+  const offsetX = x - HOOP_X;
+  const gap = Math.hypot(offsetX, y);
+  if (gap >= RIM_KEEP_OUT) return [x, y];
+  if (gap <= 1e-6) return [HOOP_X + RIM_KEEP_OUT, y];
+  const scale = RIM_KEEP_OUT / gap;
+  return [HOOP_X + offsetX * scale, y * scale];
+}
 const STRATEGIES: { id: StrategyProfile; label: string; detail: string }[] = [
   { id: "aggressive", label: "Aggressive", detail: "5 crash · no safety" },
   { id: "balanced", label: "Balanced", detail: "2 crash · 2 back" },
@@ -20,7 +34,7 @@ function closeoutPosition(shooter: Point, preferred: Point, shooterGap: number, 
   const preferredInside = preferred[0] >= BASELINE + COURT_MARGIN
     && preferred[0] <= -COURT_MARGIN
     && Math.abs(preferred[1]) <= 7.62 - COURT_MARGIN;
-  if (preferredInside) return preferred;
+  if (preferredInside) return clearOfTheRim(preferred);
 
   const dx = HOOP_X - shooter[0];
   const dy = -shooter[1];
@@ -43,7 +57,7 @@ function closeoutPosition(shooter: Point, preferred: Point, shooterGap: number, 
     clamp(preferred[0], BASELINE + COURT_MARGIN, -COURT_MARGIN),
     clamp(preferred[1], -7.62 + COURT_MARGIN, 7.62 - COURT_MARGIN),
   ]];
-  return available.reduce((best, candidate) => {
+  return clearOfTheRim(available.reduce((best, candidate) => {
     const score = (point: Point) => {
       const shooterError = Math.hypot(point[0] - shooter[0], point[1] - shooter[1]) - shooterGap;
       const hoopError = Math.hypot(point[0] - HOOP_X, point[1]) - hoopGap;
@@ -51,7 +65,7 @@ function closeoutPosition(shooter: Point, preferred: Point, shooterGap: number, 
       return shooterError ** 2 + hoopError ** 2 + 0.0025 * directionError ** 2;
     };
     return score(candidate) < score(best) ? candidate : best;
-  });
+  }));
 }
 
 function followingDefenderPosition(attacker: Point, defender: Point, target: Point): Point {

@@ -519,3 +519,20 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 .no-improvement-note strong{color:#e9edf1;font-weight:700}
 .transition-floor-note{display:block;margin:10px 6px 0;padding:10px 14px;border-left:3px solid #65d69b;background:#121a18;border-radius:0 8px 8px 0;color:#a8c2b4;font-size:11px;line-height:1.5}
 .transition-floor-note strong{color:#e9edf1;font-weight:700}
+.plan-summary{margin:0 0 12px;padding:14px 18px;border:1px solid #39434f;border-left:3px solid #ff7445;border-radius:0 10px 10px 0;background:linear-gradient(135deg,#151b24,#11151c)}
+.plan-summary-action{margin:0;color:#f2f5f8;font:650 15px Manrope,system-ui;line-height:1.45}
+.plan-summary-reason{margin:7px 0 0;color:#9aa6b5;font-size:12px;line-height:1.5}
+@media(max-width:660px){.plan-summary{padding:12px 14px}.plan-summary-action{font-size:14px}}
+
+.decision-curve .decision-bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;align-items:end;padding:20px 26px 6px;height:190px}
+.decision-bar{position:relative;display:flex;flex-direction:column;align-items:stretch;height:100%;background:none;border:0;padding:0 8px;color:inherit;cursor:pointer;font:inherit;border-radius:8px}
+.decision-bar:hover,.decision-bar:focus-visible{background:rgba(255,255,255,.04);outline:none}
+.decision-value{height:18px;font:700 13px Manrope;color:#e9edf1;text-align:center}
+.decision-track{flex:1;display:flex;align-items:flex-end}
+.decision-fill{display:block;width:100%;background:#ff956e;opacity:.55;border-radius:4px 4px 0 0}
+.decision-bar.is-model .decision-fill,.decision-bar.is-shown .decision-fill{opacity:1}
+.decision-bar.is-unsafe .decision-fill{background:repeating-linear-gradient(45deg,#9aa5b4 0 3px,transparent 3px 7px);opacity:.7}
+.decision-count{margin-top:6px;text-align:center;font-weight:800;color:#aeb8c6;font-size:12px}
+.decision-tag{position:absolute;top:-2px;right:6px;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#ff956e;font-weight:800}
+.decision-axis{margin:0;padding:4px 26px 18px;color:#77818e;font-size:11px}
+@media(max-width:660px){.decision-curve .decision-bars{padding:16px 12px 6px}.decision-bar{padding:0 3px}.decision-axis{padding:4px 12px 16px}}

@@ -1,3 +1,5 @@
+import type { ContestCoefficients } from "./contest";
+
 export type Point = [number, number];
 export type TrackPoint = [number, number, number];
 
@@ -58,6 +60,7 @@ export interface Assignment {
   zone_coverage: number | null;
   transition_threat: string | null;
   transition_margin_m: number | null;
+  inside_gain_m?: number | null;
   reason: string;
 }
 
@@ -138,6 +141,7 @@ export interface DesignerSummary {
 
 export interface AnalysisPayload {
   observedRimTimeS?: number | null;
+  contest: ContestCoefficients;
   modelRecommendation?: {
     selectedRebounders: number;
     expectedOffensiveRebound: number;
@@ -145,15 +149,27 @@ export interface AnalysisPayload {
     nearMaxGap: number;
     coverageGap: number;
     leakingDefenders: number;
+    runningDefenders: string[];
     maximumRebounders: number;
     transitionFloorApplied: boolean;
+    unattendedRunners: string[];
+    coverCheckRejectedPlans: number;
     planAttackCoverage: number;
     planDefenceCoverage: number;
     holdAttackCoverage: number;
     maximumAttackCoverage: number;
     coverageDecidedPlan: boolean;
-    candidates: { rebounders: number; expectedOffensiveRebound: number; attackCoverage: number }[];
+    candidates: {
+      rebounders: number;
+      expectedOffensiveRebound: number;
+      attackCoverage: number;
+      unattendedRunners: string[];
+      rebounderIds: number[];
+      retreatIds: number[];
+      transitionSafe: boolean;
+    }[];
   } | null;
+  recommendationSummary?: { action: string; reason: string };
   conversion?: { baseline: number; recommended: number; gain: number };
   surface: [number, number, number, number, boolean][];
   attackers: Attacker[];

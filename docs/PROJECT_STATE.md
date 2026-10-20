@@ -1,61 +1,100 @@
 # Current project state
 
-Last updated: 2026-10-10.
-Verification: frontend build, 13 presentation tests, and all 47 Python tests passed. Browser QA confirmed Coverage in Playback and Still, role-dependent recalculation while remaining in Coverage, individual route selection, and equal 460 px desktop panels with no roster overflow.
+Last updated: 2026-10-20.
+Verification: frontend build, 14 presentation tests and all Python tests passed. Browser check of Real play with the new "How many to send" curve and the "Inside gained" column on the Mills plays.
 
 ## Product now
 
 Before the Bounce is a React/FastAPI app using SkillCorner ACB data to compare observed rebound movement with modelled recommendations. It is the Analytics Cup 2.0 basketball entry. The earlier Streamlit prototype has been retired and deleted; this repository is the only implementation.
 
-Real play has two synchronized courts and five stages: Build-up, Landing heatmap, Player routes, Heatmap coverage, Shot & rebound. One Still/Playback switch, Play/Pause, restart, speed, and shot clock control both courts. Still defaults to completed routes. Phase buttons work while paused or in Still; Coverage shows the completed spatial plan immediately. Selecting a player name pauses on that individual's routes in both courts. Route names are below the court, without on-court name boxes. The recommended defender remains visible beside the selected attacker.
+Real play has two synchronized courts and five stages: Build-up, Landing heatmap, Player routes, Heatmap coverage, Shot & rebound. One Still/Playback switch, Play/Pause, restart, speed, and shot clock control both courts. Phase buttons seek during playback. Selecting a player name pauses on that individual's routes in both courts.
 
-Coverage compares release positions on the left with planned positions on the right, using only release-time estimates. The phase shows the same landing heatmap with stronger contrast and no team-colour overlays. Coverage is total landing mass within 1.35 m of at least one team member, with no within-team double counting. Team totals can overlap. Individual attacker cues use the same definition; the assignment table's old relative zone score remains separate. Metric cards show attack/defence coverage, offensive/defensive rebound probabilities, and observed ball-to-rim time. Editing roles refreshes Coverage without returning to Build-up.
+Below the metric cards, "How many to send" plots expected offensive rebound for every rebounder count the model can fill, marks the model's choice, hatches plans that would leave the attack outnumbered, and applies a plan on click. The assignment table reports "Inside gained", each rebounder's change in inside position on their matched defender.
 
-Defenders follow their assigned attackers' final targets and take the hoop-side position for both Rebound and Get back, using the same close-out geometry as Play Designer. Hold preserves release positions. Defensive endpoint travel is capped one-to-one by attacker travel before model scoring, so an attacker who already owns inside position at release keeps it. Entering the restricted area is no longer free: a rebounder's release-time reach is charged up to 1.4 m for the paint metres of its route that a hoop-side defender can deny, on top of the existing 0.90 m corridor contact cost. Animation uses those same endpoints and matched progress, respecting the shooter's delay. Observed tracking is unchanged. The actual landing is only marked in the outcome phase.
+The model now has three estimated or measured layers where it had assertions:
 
-Plan selection breaks a probability tie on spatial coverage before applying the fewest-rebounders rule, and the interface says when no plan improves on the observed coverage. The automatic plan may not leave the attack outnumbered in transition: defenders already positioned to run are counted and at least that many attackers get back, which the interface states. Heatmap coverage draws the ball at the rim. Phase buttons seek during playback without stopping it; route and overview selections still pause.
+- **Fitted contest.** A conditional logit over the ten players (distance, defender, approach, hoop side) decides who wins a ball at each landing cell. It replaces the hand-set race everywhere, including the browser, which reads the coefficients from the payload. Transition-cover attackers are out of the contest.
+- **Momentum.** Every player has a release velocity from the last 0.32 s of pre-release tracking. Reach coasts on it during the reaction time and pays a turning cost for the component across the route.
+- **Pursuit.** A defender gets as far towards the contest point as they can run by the time their attacker arrives, from their own release velocity and 0.125 s later. This replaced the one-to-one travel cap.
 
-In Player routes, each observed marker now travels its own complete route during its own step instead of sharing one clock across the whole phase; attackers without a route in the sequence stay at release, matching the recommended court. Canvas captions, route-name banners, the outcome banner, the progress bar and player name labels are drawn outside the half-court camera, so the zoom no longer crops them.
+The automatic plan only names rebounders who can reach within 4.5 m of the rim and charges the distance left to the zone when reach runs out, which fixed the shooter-at-the-arc defect. Coverage, the transition rules, the rim keep-out and plan selection are unchanged from 2026-10-13.
 
-Player roles and the court workspace share a taller desktop row with all five role controls visible. Embedded half-court views crop unused canvas margins; full-court orientation and fullscreen scale are preserved. The shot clock is in the shared control bar and court titles are centred.
-
-Play Designer still offers aggressive (5 rebound), balanced (2 rebound, 2 retreat, 1 hold), and defensive (1 rebound, 4 retreat) profiles, draggable players, linked defenders, and expected possession value. Simulations offers random or chosen landings.
+Play Designer still offers aggressive, balanced and defensive profiles, draggable players, linked defenders, and expected possession value. A dragged player has zero release velocity.
 
 ## Stable decisions
 
-- React/FastAPI is the sole UI. The Streamlit prototype is gone; do not reintroduce Streamlit files or dependencies.
+- React/FastAPI is the sole UI. Do not reintroduce Streamlit.
 - Observed tracking is immutable; recommendations are modelled counterfactuals, not causal facts.
-- Recommendation inputs use only release-time data. Actual outcomes are descriptive comparison evidence.
-- Still defaults to completed routes; Playback resets to Build-up. Both courts share phase navigation.
-- All five attackers may rebound. Automatic Real play chooses the fewest rebounders within one percentage point of maximum expected OREB; manual roles override this choice.
-- The shooter starts after half a distance-based estimated ball-flight time. Observed rim time is descriptive only.
-- Coverage and probability are different measures. The 1.35 m coverage radius is an explicit descriptive convention, not a fitted catching radius.
-- No external player data or player-specific talent ratings are added.
+- Recommendation inputs use only release-time data, release velocity included. The contest is fitted on other shots' rim-time positions; they are training data, never inputs for the planned shot.
+- The contest coefficients are a checked-in file regenerated by `scripts/fit_contest.py`; the browser never keeps its own copy.
+- All five attackers may rebound. Automatic Real play chooses the fewest rebounders within one percentage point of maximum expected OREB, among those who can reach the rebounding area; manual roles override this choice.
+- Coverage and probability are different measures. The 1.35 m coverage radius is an explicit descriptive convention.
+- No external player data or player-specific talent ratings.
 
-## Evidence and limitations
+## Evidence
 
-- STALE: every previously reported per-play figure predates the 2026-10-10 inside-position and paint-resistance correction and must be re-measured before use. The earlier Mills corner example (approximately 44% modelled OREB, 59% attack coverage, 36% defence coverage, four recommended rebounders; 37%/53%/42% with Guerra on Hold) is not a current-model result. Spot checks after the correction show both the chosen rebounder count and modelled OREB moving for plays whose routes crossed the paint.
-- Calibration check of paint-entry resistance over the first eight catalogue shots, holding the inside-position fix constant: recommended rebounder routes ending inside the paint fell from 12 to 10, mean recommended rebounders from 2.00 to 1.88, mean rebounder travel from 0.88 m to 0.86 m, and mean modelled OREB from 0.211 to 0.210. The term shortens contested routes without dominating the plan. An earlier, larger-looking measurement of this same check (12 to 7, 2.00 to 1.38, 0.211 to 0.186) was produced while the route cost was also being charged as contest friction, and is void. Eight shots is a calibration sanity check, not a validation sample.
-- Across the first 24 catalogue shots the recommended plan is two rebounders in 16 plays, three in 4, four in 2, one in 1 and zero in 1. The single zero-rebounder plan is the documented artefact in `docs/METHODOLOGY.md`.
-- Choice-model validation remains 655 shots across 10 held-out games: log loss 2.242 vs 2.485 uniform, top-one 16.5% vs 8.3%, team Brier 0.217 vs 0.223. This validates a different layer, not the geometric counterfactual policy.
-- The historical 436-shot balanced opportunity report predates the defender correction. Its 98.50 vs 56.22 aggregates have NOT been rerun and are not current-model results.
-- Team coverage may total over 100% because both teams can contest the same mass. Rebound probabilities sum to 100%.
-- Ten public games cannot support player-specific talent or causal claims. Transition points conceded are not modelled.
-- The final recommended winner is deterministic at the recorded miss; probability cards integrate over the entire estimated surface.
+All figures below are current-model results unless marked otherwise.
 
-## Competition packaging
+- Descriptive findings, `docs/INSIGHTS.md`: a miss is a 2.18-point swing [1.91, 2.46]; bodies at the rim at arrival, odds ratio 1.64 per attacker [1.22, 2.17] against 1.24 at release; each extra crasher +10.0 pp OREB, +14.7 pp opponent transition, −0.04 opponent points [−0.17, 0.12], net +0.18 points per miss [0.04, 0.35], positive in 10/10 leave-one-game-out samples; inside position odds ratio 1.78; nearest team at release wins 67.4%, at rim 82.0%; weak side 50.2% [41.7, 56.3]; three-point misses median 2.06 m from the rim.
+- Contest, leave-one-game-out over 577 misses: log loss 0.962 (hand-set 1.212, uniform 2.303), top-one 69.2% (62.7%), team Brier 0.136 (0.148; prevalence 0.203). Mean offensive share 28.5% against 28.4% observed; the hand-set race said 20.6%.
+- Positioning layer against real outcomes, both surface and contest held out by game, 655 misses: Brier 0.212 against 0.223 prevalence, AUC 0.645, calibrated by fifth from 16.9%/17.6% to 46.0%/47.3%. Attack coverage quartiles: 20.7%, 34.1%, 33.7%, 45.1% offensive rebound; odds ratio 1.31 [1.17, 1.46] per 10 points of coverage.
+- Choice-model validation is unchanged: 655 shots, 10 held-out games, log loss 2.242 vs 2.485, top-one 16.5% vs 8.3%, team Brier 0.217 vs 0.223.
+- Balanced opportunity report, 436 observed defensive rebounds: 108.28 holding release positions against 133.37 under the plan, +25.09. The 2026-10-05 figures are void.
+- Ten public games cannot support player-specific talent or causal claims.
 
-The repository is packaged for the Analytics Cup 2.0 three-part submission: public GitHub repo with `LICENSE.md` (MIT), a README inside the 1,000-word and two-figure budget, and a one-minute YouTube pitch that still has to be recorded. `docs/COMPETITION.md` holds the verified requirements and the open items. `run.py` is the single entry point: it installs dependencies, clones the SkillCorner dataset into the Git-ignored `data/`, builds caches, builds the frontend and serves the API, skipping any completed step. Docker remains the zero-toolchain path. Frontend and Python dependency versions are pinned, `npm audit` is clean, and backend-facing strings and role labels are in English.
+## Correction checklist
+
+Every change requested since 2026-10-10, what it was, and where it is recorded.
+Keep appending here so a resumed session does not have to re-derive the thread.
+`Done` means implemented, measured and verified; `Open` means agreed but not built.
+
+| # | Request | Status | Recorded in |
+|---|---|---|---|
+| 1 | Defender must not concede free entry to the paint; slow the attacker's entry to the rim | Done 2026-10-10 | `METHODOLOGY.md` defender response; `L-2026-10-10-01` |
+| 2 | Observed marker must travel its whole route in Player routes | Done 2026-10-10 | `CHANGELOG.md`; `L-2026-10-04-01` verification |
+| 3 | Nothing cropped by the half-court zoom | Done 2026-10-10 | `L-2026-10-10-02` |
+| 4 | Package as the Analytics Cup 2.0 submission; drop Streamlit | Done 2026-10-10 | `COMPETITION.md`; `USAGE.md` |
+| 5 | Ball must be at the rim during Heatmap coverage | Done 2026-10-13 | `CHANGELOG.md` |
+| 6 | Recommended attack coverage never below the observed one; no improvement means no recommendation | Done 2026-10-13 | `METHODOLOGY.md` coordinated assignment; `DECISIONS.md` |
+| 7 | Phase buttons must work while the replay is playing | Done 2026-10-13 | `DECISIONS.md`; `L-2026-10-04-01` verification |
+| 8 | General model review with proposals for realism and for coaches | Done 2026-10-13 | `MODEL_REVIEW.md` |
+| 9 | The pair contest the position; the defender is not always inside; sometimes side by side | Done 2026-10-13 | `METHODOLOGY.md`; `DECISIONS.md` |
+| 10 | Crashing in numbers must pay | Done 2026-10-13 | `MODEL_REVIEW.md` section 2 |
+| 11 | Never outnumbered in transition; a crasher must not leave a runner behind | Done 2026-10-13 | `METHODOLOGY.md`; `L-2026-10-13-02` |
+| 12 | Nobody rebounds from under or behind the basket | Done 2026-10-13 | `METHODOLOGY.md`; `L-2026-10-13-01` |
+| 13 | A transition-cover player is not a rebounder; a defender turns to the ball when their matchup runs back | Done 2026-10-13 | `DECISIONS.md`; `METHODOLOGY.md` |
+| 14 | Two-line plain-language explanation of the recommendation | Done 2026-10-13, wording still to be retouched | `CHANGELOG.md`; `explain.py` |
+| 15 | C1: show the rebounders/probability/coverage trade-off curve instead of one answer | Done 2026-10-20 | `DecisionCurve.tsx`; `DECISIONS.md` |
+| 16 | C2: report the release-position delta, the only thing a coach controls in advance | Open | `MODEL_REVIEW.md` C2 |
+| 17 | P1: pursuit model, so separation has realistic spread | Done 2026-10-20; spread still narrower than real | `METHODOLOGY.md` defender response; `MODEL_REVIEW.md` section 6 |
+| 18 | P3: fit the contest constants instead of asserting them | Done 2026-10-20 | `contest.py`; `METHODOLOGY.md` fitted contest |
+| 19 | The shooter can be labelled a rebounder while staging at the arc | Done 2026-10-20 | `METHODOLOGY.md` reach with momentum; `DECISIONS.md` |
+| 20 | Record the one-minute video, make the repository public, submit on pretalx | Open | `COMPETITION.md` |
+| 21 | At least five relevant, verifiable findings from the existing rebounds, to sell the product | Done 2026-10-20: nine findings | `INSIGHTS.md`; `scripts/rebound_insights.py` |
+| 22 | P2: use release velocity in the reach envelope; P4 turning cost | Done 2026-10-20; P4 sight term open | `kinematics.py`; `METHODOLOGY.md` |
+| 23 | P5: show separation per attacker | Done 2026-10-20 | "Inside gained" column |
+| 24 | P6: validate the positioning policy against real outcomes | Done 2026-10-20, correlational | `scripts/validate_positioning.py`; `METHODOLOGY.md` validation |
+| 25 | Rerun the opportunity report with the current model | Done 2026-10-20 | `OPPORTUNITY_REPORT.md` |
+| 26 | Point 4 of the plan: separate the core into a library, online demo, README figures | Open, deliberately left for the end | `COMPETITION.md` |
+
+## Current measurements
+
+First 120 catalogue shots, `python scripts/plan_diagnostics.py --shots 120`:
+
+- Rebounder count: two in 59, one in 30, three in 25, four in 4, nobody in 2 (nobody can reach the rebounding area). Five is never chosen; the cap now comes from reachability rather than a modelling artefact.
+- Mean expected offensive rebound under the plan 0.279. The accumulation curve is now averaged only over shots where that many attackers can reach, so it is not comparable with earlier curves: 0.194 with one, 0.289 with two, 0.361 with three, 0.382 with four.
+- Separation, like for like: planned rebounders closing more than 1 m on the rim gain +1.29 m of inside position (sd 1.03), at least a metre in 55% of 80 pairs, lose a metre in 0%. Real crashers: +1.08 m (sd 1.30), 48.4%, 3.5% of 855 pairs.
+- Section 1 measure, `python scripts/measure_defence_realism.py --api http://127.0.0.1:8000`, first 24 shots: modelled separation change mean −0.15 m, sd 1.02, attacker gains a metre in 17.5% (real 27.4%, previously 0.0%), changes under 0.25 m in 24.2% (real 15.0%, previously 60.0%).
 
 ## Known limiting defect
 
-The rebounding position is now contested on release-time geometry, so the defence is no longer unbeatable: over the first 24 catalogue shots the attacker owns the inside at release in 8.3% of matchups and keeps it in 90% of those, and a level pair finishes alongside. What is still missing is separation. Real separation between release and the rim moves with a standard deviation of 1.77 m and the attacker wins at least a metre in 27.4% of matchups; on the model's plans the mean change is -0.38 m, the spread is 0.80 m and the attacker never wins a metre. Closing that needs the pursuit model in proposal P1, which is not implemented. `docs/MODEL_REVIEW.md` records the measurements, the caveats on that comparison, the ranked fixes and the coach-facing product gaps. Reproduce with `python scripts/measure_defence_realism.py --api http://127.0.0.1:8000`.
+The defence no longer answers every route, and the mean inside position won by a crasher matches real tracking. What remains is spread: a defender who reaches the contest point always wins it, so the model has almost no losing duels. The other open modelling gaps are the sight term of P4 and that transition is a hard constraint rather than a fitted cost; the descriptive finding that crashing did not measurably raise opponent points is the evidence for keeping it that way for now.
 
 ## Working state and next steps
 
-The requested implementation is local and uncommitted; no push or deployment was requested. Earlier route-selection changes were preserved. No implementation is deliberately left unfinished.
+All of the above is local and uncommitted until the end of this session's commit. No push or deployment was requested.
 
-Next work should follow the user's direction. Before citing current aggregate opportunity gains, rerun `scripts/rebound_opportunities.py --profile balanced --summary`. Competition narrative, final release capture, and whether Simulations adds distinct value remain later product decisions.
+Next, in the order agreed: C2 (coach the release position), then the packaging work in point 4 (library API, online demo, README figure), then the video. Open product question for the user: the automatic plan still lets a fourth rebounder go when the gain clears one percentage point; the descriptive data supports up to three crashers and has only six shots with four or more.
 
 ## Resume prompt
 

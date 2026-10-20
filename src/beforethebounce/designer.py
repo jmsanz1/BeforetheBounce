@@ -7,7 +7,9 @@ from itertools import permutations
 import numpy as np
 import pandas as pd
 
+from .contest import contest_features, load_coefficients, win_probabilities
 from .data import recompute_geometric_features
+from .landing import ROLE_TRANSITION, clear_of_the_rim
 
 HOOP_X_M = -41.75 * 0.3048
 BASELINE_M = -47.0 * 0.3048
@@ -50,6 +52,9 @@ def apply_manual_positions(
             raise ValueError("Las posiciones manuales deben permanecer dentro de la media pista.")
         mask = out["player_id"].eq(int(player_id))
         out.loc[mask, ["x_m", "y_m"]] = [x_value, y_value]
+        # A dragged player has no observed momentum at the new spot.
+        if {"vx_m_s", "vy_m_s"} <= set(out.columns):
+            out.loc[mask, ["vx_m_s", "vy_m_s"]] = 0.0
     return recompute_geometric_features(out)
 
 
@@ -257,6 +262,8 @@ def _proportional_closeout_geometry(
         target_gap,
         target_hoop_gap,
     )
+    # Never project a closeout under the basket or behind it.
+    defender_target = np.array(clear_of_the_rim(defender_target[0], defender_target[1]))
     return defender_target, {
         "original_gap": original_gap,
         "original_hoop_gap": original_hoop_gap,
@@ -334,6 +341,8 @@ def move_shooter_with_matched_defender(
     target_hoop_gap = geometry["target_hoop_gap"]
     out.loc[shooter_index, ["x_m", "y_m"]] = target
     out.loc[defender_index, ["x_m", "y_m"]] = defender_target
+    if {"vx_m_s", "vy_m_s"} <= set(out.columns):
+        out.loc[[shooter_index, defender_index], ["vx_m_s", "vy_m_s"]] = 0.0
     shooter_id = int(shooter["player_id"])
     out.loc[(out["offense"] == 1) & out["matchup_id"].eq(defender_id), "matchup_id"] = np.nan
     out.loc[(out["offense"] == 0) & out["matchup_id"].eq(shooter_id), "matchup_id"] = np.nan
@@ -406,21 +415,39 @@ def simulated_offensive_rebound_probability(
     recommendations: pd.DataFrame,
     defenders: pd.DataFrame,
 ) -> float:
-    """Integrate the same transparent rebound-race model used by the UI."""
+    """Integrate the fitted rebound contest over the landing surface.
+
+    Every player is scored at their plan endpoint, with their approach measured
+    from release, so a crasher and a hold player differ through the fitted
+    approach term rather than through hand-set state offsets. One structural
+    rule remains: an attacker assigned to transition cover has turned to run
+    back and takes no part in the contest. Their plan endpoint is only a short
+    step towards half court, so geometry alone would still let them win balls
+    behind them. See `contest.py` and `scripts/fit_contest.py`.
+    """
     landing = surface[["x_m", "y_m"]].to_numpy(dtype=float)
     mass = surface["mass"].to_numpy(dtype=float)
-    attack_points = recommendations[["x_target", "y_target"]].to_numpy(dtype=float)
-    defender_points = defenders[["x_target", "y_target"]].to_numpy(dtype=float)
-    friction = recommendations["contact_cost_m"].fillna(0.0).to_numpy(dtype=float)
-    active = recommendations["active"].to_numpy(dtype=bool)
-    attack_scores = -np.linalg.norm(attack_points[:, None, :] - landing[None, :, :], axis=2) / 0.82
-    attack_scores -= 0.4 * friction[:, None]
-    attack_scores += np.where(active, 0.10, -0.25)[:, None]
-    defender_scores = -np.linalg.norm(defender_points[:, None, :] - landing[None, :, :], axis=2) / 0.82 + 0.32
-    scores = np.vstack([attack_scores, defender_scores]) / 0.48
-    scores -= scores.max(axis=0, keepdims=True)
-    probabilities = np.exp(np.clip(scores, -40, 40))
-    probabilities /= probabilities.sum(axis=0, keepdims=True)
+    coefficients = load_coefficients()
+    start = np.vstack([
+        recommendations[["x_current", "y_current"]].to_numpy(dtype=float),
+        defenders[["x_current", "y_current"]].to_numpy(dtype=float),
+    ])
+    end = np.vstack([
+        recommendations[["x_target", "y_target"]].to_numpy(dtype=float),
+        defenders[["x_target", "y_target"]].to_numpy(dtype=float),
+    ])
+    defender = np.r_[np.zeros(len(recommendations)), np.ones(len(defenders))]
+    friction = np.r_[
+        recommendations["contact_cost_m"].fillna(0.0).to_numpy(dtype=float),
+        np.zeros(len(defenders)),
+    ]
+    roles = recommendations["role"].astype(str).to_numpy() if "role" in recommendations.columns else np.array([""] * len(recommendations))
+    out_of_contest = np.r_[roles == ROLE_TRANSITION, np.zeros(len(defenders), dtype=bool)]
+    probabilities = win_probabilities(
+        contest_features(start, end, defender, landing, friction, coefficients.friction_distance_m),
+        coefficients,
+        out_of_contest,
+    )
     return float(np.dot(mass, probabilities[: len(recommendations)].sum(axis=0)) / max(float(mass.sum()), 1e-12))
 
 

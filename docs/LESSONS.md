@@ -116,6 +116,26 @@ When a lesson becomes a permanent product boundary, promote it to `AGENTS.md` or
 - Verification: Step through Landing heatmap, Player routes, Heatmap coverage and Shot & rebound at desktop width and in fullscreen, and confirm no caption, banner or name is clipped.
 - Encoded in: `frontend/src/ReboundCanvas.tsx`
 
+### L-2026-10-13-01 — Constrain the feasible set, do not correct the answer
+
+- Area: landing assignment, staging geometry
+- Status: Encoded
+- Symptom: Forbidding staging under and behind the basket was first implemented by clamping the chosen target after the optimiser had selected it. The optimiser kept choosing an illegal zone and receiving a corrected, worse position, and modelled coverage fell further than the constraint required.
+- Cause: The constraint was applied to the output rather than to the candidate set, so the search was still optimising over positions it was not allowed to use.
+- Prevention: Apply a positional constraint to the candidates the optimiser scores, and keep the output clamp only as a safety net for interpolated points.
+- Verification: `tests/test_player_roles.py::test_plan_and_projected_defence_respect_the_rim_keep_out`, plus the per-shot share of targets inside the arc.
+- Encoded in: `src/beforethebounce/landing.py`
+
+### L-2026-10-13-02 — Check a safety rule per unit, not only in aggregate
+
+- Area: transition cover
+- Status: Encoded
+- Symptom: A count-based cap guaranteed that as many attackers got back as defenders were running, yet a plan could still send a crasher who was the only player behind a particular runner.
+- Cause: The rule was expressed as a total rather than as a per-defender obligation, so the aggregate was satisfied while an individual outlet stayed open.
+- Prevention: When a safety rule names a unit (a defender, a lane, a player), check it per unit and report the units that fail, rather than trusting a count.
+- Verification: `modelRecommendation.unattendedRunners` is empty for all but 1 of 60 catalogue shots, and the interface names the exception.
+- Encoded in: `src/beforethebounce/opportunities.py`
+
 ### L-2026-10-10-03 — A payload field can be a model input
 
 - Area: landing assignment, rebound probability
