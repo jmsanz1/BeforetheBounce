@@ -3,6 +3,7 @@ import { loadAnalysis, loadCatalog, loadDesigner, loadInsights, loadValidation }
 import DecisionCurve from "./DecisionCurve";
 import Evidence from "./Evidence";
 import PlayDesigner from "./PlayDesigner";
+import ReleaseAdvicePanel from "./ReleaseAdvicePanel";
 import ReboundCanvas, { type PlaybackCommand } from "./ReboundCanvas";
 import type { ComparisonPhase } from "./timeline";
 import { heatmapCoverage, observedCoverage, recommendedCoverage } from "./coverage";
@@ -309,6 +310,7 @@ export default function App() {
                 setManual({ shotId, roles: picked });
               }}
             /> : null}
+            {activeView === "real" && observed?.shot.id === shotId && <ReleaseAdvicePanel shotId={shotId} roles={roles} />}
             <section className="panel assignment-panel">
               <div className="section-heading"><div><span className="eyebrow">Why this plan</span><h2>Attacker assignments</h2></div><p>Every role states the spatial or transition reason behind it.</p></div>
               <div className="table-wrap"><table><thead><tr><th>Attacker</th><th>Role rationale</th><th>Primary defender</th><th>Travel</th><th>Open reach</th><th>Contact cost</th><th>Paint denial</th><th title="Change in inside position on the matched defender, release to the plan's endpoints">Inside gained</th><th>Relative zone score</th></tr></thead><tbody>

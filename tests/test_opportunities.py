@@ -34,7 +34,8 @@ def test_model_plan_uses_fewest_count_within_one_point_of_maximum(monkeypatch):
         "beforethebounce.opportunities.simulated_offensive_rebound_probability",
         lambda _surface, recommendation, _defenders: probabilities[int(recommendation.active.sum())],
     )
-    recommendation, _, detail = recommend_model_plan(choice, pd.DataFrame(), 1.7)
+    # The evidence cap is lifted so the materiality band is tested on its own.
+    recommendation, _, detail = recommend_model_plan(choice, pd.DataFrame(), 1.7, evidence_cap=5)
     assert int(recommendation.active.sum()) == 3
     assert detail["selectedRebounders"] == 3
     assert detail["maximumExpectedOffensiveRebound"] == pytest.approx(.454)
@@ -125,3 +126,34 @@ def test_transition_floor_caps_rebounders_at_the_number_not_running(monkeypatch)
     assert detail["maximumRebounders"] == 3
     assert detail["selectedRebounders"] <= 3
     assert detail["transitionFloorApplied"] is True
+
+
+def test_automatic_plan_stops_at_the_largest_crash_the_games_support(monkeypatch):
+    choice = pd.DataFrame({"offense": [1] * 5, "player_id": range(5)})
+    probabilities = {0: .10, 1: .20, 2: .30, 3: .36, 4: .42, 5: .47}
+
+    def assignment(_choice, _surface, _time, crashers=0, selected_player_ids=None, retreat_player_ids=(), require_rebound_area=False):
+        selected = set(selected_player_ids if selected_player_ids is not None else range(crashers))
+        return pd.DataFrame({"player_id": range(5), "active": [i in selected for i in range(5)]})
+
+    monkeypatch.setattr("beforethebounce.opportunities.assign_attacker_zones", assignment)
+    monkeypatch.setattr("beforethebounce.opportunities.project_defender_positions", lambda *args: pd.DataFrame())
+    monkeypatch.setattr(
+        "beforethebounce.opportunities.simulated_offensive_rebound_probability",
+        lambda _surface, recommendation, _defenders: probabilities[int(recommendation.active.sum())],
+    )
+    monkeypatch.setattr(
+        "beforethebounce.opportunities.team_heatmap_coverage",
+        lambda *args: {"attack": .2, "defence": .1},
+    )
+    _, _, detail = recommend_model_plan(choice, pd.DataFrame(), 1.7)
+    assert detail["selectedRebounders"] == 3
+    assert detail["evidenceCap"] == 3
+    assert detail["evidenceCapApplied"] is True
+    # Larger plans are still evaluated and offered, only not chosen automatically.
+    assert [item["withinEvidence"] for item in detail["candidates"]] == [True, True, True, True, False, False]
+    assert detail["candidates"][5]["expectedOffensiveRebound"] == pytest.approx(.47)
+
+    _, _, free = recommend_model_plan(choice, pd.DataFrame(), 1.7, evidence_cap=5)
+    assert free["selectedRebounders"] == 5
+    assert free["evidenceCapApplied"] is False

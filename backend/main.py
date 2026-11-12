@@ -50,6 +50,7 @@ from beforethebounce.designer import (  # noqa: E402
 )
 from beforethebounce.explain import describe_plan  # noqa: E402
 from beforethebounce.kinematics import release_velocities, with_release_velocities  # noqa: E402
+from beforethebounce.release import release_position_advice  # noqa: E402
 from beforethebounce.simulation import rebound_simulation_payload  # noqa: E402
 from beforethebounce.opportunities import conversion_estimate, defensive_rebound_shots, recommend_model_plan  # noqa: E402
 
@@ -610,6 +611,42 @@ def analysis(shot_id: str, crashers: int = Query(default=4, ge=0, le=5), rebound
         selected = tuple(sorted(int(value) for value in rebounders.split(",") if value.strip())) if rebounders is not None else None
         back = tuple(sorted(int(value) for value in retreat.split(",") if value.strip()))
         return _analysis(str(shot_id), crashers, selected, back)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Shot not found.") from exc
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@lru_cache(maxsize=128)
+def _release_advice(shot_id: str, rebounders: tuple[int, ...] | None, retreat: tuple[int, ...]) -> dict:
+    choices = _choices()
+    choice_set = choices[choices["shot_id"].astype(str) == str(shot_id)].copy()
+    if choice_set.empty:
+        raise KeyError(shot_id)
+    surface, _, available_time_s = estimate_landing_surface(choices, shot_id)
+    if rebounders is None and not retreat:
+        recommendations, defenders, _ = recommend_model_plan(choice_set, surface, available_time_s)
+    else:
+        recommendations = assign_attacker_zones(
+            choice_set, surface, available_time_s,
+            selected_player_ids=rebounders or (), retreat_player_ids=retreat,
+        )
+        defenders = project_defender_positions(choice_set, recommendations, surface)
+    probability = simulated_offensive_rebound_probability(surface, recommendations, defenders)
+    return release_position_advice(choice_set, surface, available_time_s, recommendations, probability)
+
+
+@app.get("/api/release-advice/{shot_id}")
+def release_advice(shot_id: str, rebounders: str | None = Query(default=None), retreat: str = Query(default="")) -> dict:
+    """What one step before the shot is worth to the displayed plan.
+
+    A modelled counterfactual on release positions, with the plan's roles held
+    fixed. Kept apart from `/api/analysis` so the replay never waits for it.
+    """
+    try:
+        selected = tuple(sorted(int(value) for value in rebounders.split(",") if value.strip())) if rebounders is not None else None
+        back = tuple(sorted(int(value) for value in retreat.split(",") if value.strip()))
+        return _release_advice(str(shot_id), selected, back)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Shot not found.") from exc
     except (FileNotFoundError, ValueError) as exc:

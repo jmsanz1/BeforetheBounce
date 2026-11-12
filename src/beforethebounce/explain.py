@@ -142,6 +142,13 @@ def _reason_line(recommendation: pd.DataFrame, detail: dict) -> str:
             f"{_join(running)} {'is' if len(running) == 1 else 'are'} already positioned to run, "
             f"so at least that many players stay back and the crash is capped at {cap}."
         )
+    if detail.get("evidenceCapApplied") and better:
+        worth = f"add {_points(gain)} in the model" if gain > 0.005 else "score higher in the model"
+        return (
+            f"A larger crash would {worth}, but the ten games hold only six misses with four "
+            f"attackers at the rim and none with five, too few to back it, so the automatic plan "
+            f"stops at {count}. Pick it on the curve below to see it."
+        )
     reachable = max((int(item["rebounders"]) for item in detail.get("candidates") or []), default=5)
     if better is None and count == reachable and reachable < cap:
         if count == 0:

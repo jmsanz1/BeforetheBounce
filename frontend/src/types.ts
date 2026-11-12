@@ -151,6 +151,8 @@ export interface AnalysisPayload {
     leakingDefenders: number;
     runningDefenders: string[];
     maximumRebounders: number;
+    evidenceCap: number;
+    evidenceCapApplied: boolean;
     transitionFloorApplied: boolean;
     unattendedRunners: string[];
     coverCheckRejectedPlans: number;
@@ -167,6 +169,7 @@ export interface AnalysisPayload {
       rebounderIds: number[];
       retreatIds: number[];
       transitionSafe: boolean;
+      withinEvidence: boolean;
     }[];
   } | null;
   recommendationSummary?: { action: string; reason: string };
@@ -214,6 +217,25 @@ interface ShareRow { label: string; share: number; shots: number }
 interface ChanceKind { points_per_chance: number; median_duration_s: number; shooting_foul_rate: number; chances: number }
 
 /** Descriptive findings from the event data (`backend/insights.json`); never model outputs. */
+export interface ReleaseAdvicePlayer {
+  playerId: number;
+  player: string;
+  from: Point;
+  to: Point;
+  direction: string;
+  probability: number;
+  gain: number;
+  material: boolean;
+}
+
+export interface ReleaseAdvice {
+  stepM: number;
+  minGain: number;
+  planProbability: number;
+  players: ReleaseAdvicePlayer[];
+  best: ReleaseAdvicePlayer | null;
+}
+
 export interface InsightsReport {
   scope: { games: number; missed_field_goals: number; source: string; interval: string };
   importance: Array<{ id: string } & Record<string, unknown>>;

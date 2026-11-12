@@ -317,7 +317,7 @@ what has since been built and what it measured. Details live in
 | P5 Separation on screen | Done | "Inside gained" per rebounder in the assignment table. |
 | P6 Validate the policy | Done, correlational | With each game held out of surface and contest, real rim-time positions predict real outcomes: Brier 0.205 against 0.216, AUC 0.643, calibrated; attack coverage quartiles go from 17.7% to 42.1% offensive rebound. |
 | C1 Trade-off curve | Done | "How many to send" panel, clickable, transition-unsafe plans hatched. |
-| C2 Release position | Open | |
+| C2 Release position | Done 2026-11-12 | One-metre step per planned rebounder with roles fixed, `release.py` and the "Where to start from" panel. A one-player sensitivity, not a joint optimum. |
 | C3 Aggregate | Partly | Descriptive team and league findings in `docs/INSIGHTS.md`; no in-app aggregate view. |
 | C4 Pattern presets | Open | |
 | C5 Say when unsure | Open | |

@@ -413,3 +413,29 @@ def test_recommendation_summary_says_when_only_some_attackers_can_reach():
                         "unattendedRunners": []} for k in range(3)],
     }
     assert "Only 2 attackers can reach the rebounding area" in describe_plan(plan, detail)["reason"]
+
+
+def test_recommendation_summary_says_when_the_evidence_cap_decided():
+    from beforethebounce.explain import describe_plan
+    from beforethebounce.landing import HOOP_X_M, ROLE_REBOUND, ROLE_TRANSITION
+
+    plan = pd.DataFrame([
+        _plan_row("Patty Mills", ROLE_REBOUND, HOOP_X_M + 1.6, 1.4),
+        _plan_row("Rokas Giedraitis", ROLE_REBOUND, HOOP_X_M + 1.6, -1.4),
+        _plan_row("Aaron Doornekamp", ROLE_REBOUND, HOOP_X_M + 2.2, 0.0),
+        _plan_row("Chuma Okeke", ROLE_TRANSITION, -4.0, 1.0),
+    ])
+    detail = {
+        "selectedRebounders": 3, "expectedOffensiveRebound": 0.36, "maximumRebounders": 5,
+        "nearMaxGap": 0.01, "planAttackCoverage": 0.4, "holdAttackCoverage": 0.1,
+        "runningDefenders": [], "unattendedRunners": [], "coverageDecidedPlan": False,
+        "evidenceCap": 3, "evidenceCapApplied": True,
+        "candidates": [
+            {"rebounders": 3, "expectedOffensiveRebound": 0.36, "attackCoverage": 0.4, "unattendedRunners": []},
+            {"rebounders": 4, "expectedOffensiveRebound": 0.42, "attackCoverage": 0.5, "unattendedRunners": []},
+        ],
+    }
+    reason = describe_plan(plan, detail)["reason"]
+    assert "6 points in the model" in reason
+    assert "stops at 3" in reason
+    assert "only six misses" in reason

@@ -5,6 +5,8 @@ This file records durable choices that future work should not silently reverse. 
 | Date | Decision | Reason |
 |---|---|---|
 | 2026-11-10 | The app opens on an evidence screen of observed findings; the decision lab is the second screen. The evidence screen never shows a model output, and its figures are read from a checked-in report, not typed into the interface. | The tool has to be justified before it is demonstrated, and observed evidence must not be confused with modelled counterfactuals. |
+| 2026-11-12 | The automatic Real-play plan sends at most three rebounders; four and five stay on the curve as manual choices, marked as beyond the observed evidence. | The ten games hold six misses with four crashers and none with five. A recommendation the data cannot speak to should be a coach's explicit choice, not the default. Resolves the open question of 2026-10-20. |
+| 2026-11-12 | Release-position advice moves only planned rebounders, one metre, one at a time, with roles fixed and release velocity kept. It is loaded from its own endpoint. | A step by a player who stays back acts only through the defender they drag, which is not coachable; keeping velocity isolates position; a separate request keeps the replay from waiting about a second for it. |
 | 2026-11-10 | Who won a rebound is the rebounding team, not the provider's `defensive` flag. | The flag mislabels team rebounds that go out to the defence; the possession change is the ground truth. |
 | 2026-09-29 | Use React/FastAPI as the only interface. | The Streamlit prototype was replaced by a deployable application with finer visual control. |
 | 2026-09-29 | Keep observed tracking immutable and separate. | A recommendation must never be mistaken for real player movement. |

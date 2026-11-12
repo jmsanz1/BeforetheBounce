@@ -16,6 +16,11 @@ NEAR_MAX_GAP = 0.01
 # One percentage point of materiality on both measures, so neither a negligible
 # probability gain nor a negligible coverage gain costs a transition player.
 COVERAGE_GAP = 0.01
+# The automatic plan never sends more rebounders than the observed games can
+# speak to: of the 655 cohort misses, 104 had three attackers within 4 m of the
+# rim when the ball arrived, six had four and none had five. Larger plans stay
+# on the trade-off curve and can be picked by hand.
+EVIDENCE_MAX_REBOUNDERS = 3
 
 
 def _plan_coverage(choice_set, surface, recommendation, defenders, available_time_s):
@@ -59,6 +64,7 @@ def recommend_model_plan(
     available_time_s,
     near_max_gap=NEAR_MAX_GAP,
     coverage_gap=COVERAGE_GAP,
+    evidence_cap=EVIDENCE_MAX_REBOUNDERS,
 ):
     """Choose the smallest plan that is materially best on probability and space.
 
@@ -71,6 +77,10 @@ def recommend_model_plan(
     the fewest-rebounders rule break the tie. Selecting on probability alone let
     a plan be displayed that covered less of the landing distribution than
     standing still, which is what a coach actually reads off the court.
+
+    The automatic choice also stops at `evidence_cap` rebounders, the largest
+    crash the observed games contain in any number. Plans beyond it are still
+    evaluated and returned as candidates, marked `withinEvidence: False`.
     """
     attacker_ids = tuple(sorted(
         choice_set.loc[choice_set["offense"].eq(1) & choice_set["player_id"].notna(), "player_id"].astype(int)
@@ -109,11 +119,17 @@ def recommend_model_plan(
     # Plans that leave a running defender unattended are not eligible at all.
     safe = [item for item in allowed if not item[5]]
     allowed = safe or allowed
-    maximum = max(item[1] for item in allowed)
-    band = [item for item in allowed if item[1] >= maximum - near_max_gap]
-    best_coverage = max(item[4]["attack"] for item in band)
-    pool = [item for item in band if item[4]["attack"] >= best_coverage - coverage_gap]
-    selected = min(pool, key=lambda item: item[0])
+
+    def choose(eligible):
+        top = max(item[1] for item in eligible)
+        tied = [item for item in eligible if item[1] >= top - near_max_gap]
+        widest = max(item[4]["attack"] for item in tied)
+        shortlist = [item for item in tied if item[4]["attack"] >= widest - coverage_gap]
+        return min(shortlist, key=lambda item: item[0]), top, tied, widest, shortlist
+
+    uncapped = choose(allowed)[0]
+    allowed = [item for item in allowed if item[0] <= evidence_cap] or allowed
+    selected, maximum, band, best_coverage, pool = choose(allowed)
     count, probability, recommendation, defenders, coverage, unattended = selected[:6]
     return recommendation, defenders, {
         "selectedRebounders": count,
@@ -124,6 +140,9 @@ def recommend_model_plan(
         "leakingDefenders": leaking,
         "runningDefenders": running_names,
         "maximumRebounders": max_rebounders,
+        "evidenceCap": evidence_cap,
+        # True when the model alone would have sent more than the games support.
+        "evidenceCapApplied": uncapped[0] > selected[0],
         "transitionFloorApplied": any(item[0] > max_rebounders for item in candidates),
         "unattendedRunners": unattended,
         "coverCheckRejectedPlans": sum(1 for item in allowed_or_all(candidates, max_rebounders) if item[5]),
@@ -143,6 +162,8 @@ def recommend_model_plan(
                 # Eligible for the automatic plan: inside the transition cap and
                 # leaving no running defender behind.
                 "transitionSafe": item[0] <= max_rebounders and not item[5],
+                # Inside the largest crash the observed games contain in number.
+                "withinEvidence": item[0] <= evidence_cap,
             }
             for item in candidates
         ],

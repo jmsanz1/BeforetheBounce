@@ -1,4 +1,4 @@
-import type { AnalysisPayload, InsightsReport, ShotCatalogItem, AttackerAction, StrategyProfile, ValidationReport } from "./types";
+import type { AnalysisPayload, InsightsReport, ReleaseAdvice, ShotCatalogItem, AttackerAction, StrategyProfile, ValidationReport } from "./types";
 
 async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal });
@@ -21,6 +21,16 @@ export function loadAnalysis(shotId: string, crashers: number, signal?: AbortSig
     params.set("retreat", Object.entries(roles).filter(([,action]) => action === "retreat").map(([id]) => id).sort().join(","));
   }
   return request<AnalysisPayload>(`/api/analysis/${encodeURIComponent(shotId)}?${params}`, signal);
+}
+
+export function loadReleaseAdvice(shotId: string, signal?: AbortSignal, roles?: Record<number, AttackerAction>) {
+  const params = new URLSearchParams();
+  if (roles) {
+    params.set("rebounders", Object.entries(roles).filter(([,action]) => action === "rebound").map(([id]) => id).sort().join(","));
+    params.set("retreat", Object.entries(roles).filter(([,action]) => action === "retreat").map(([id]) => id).sort().join(","));
+  }
+  const query = params.toString();
+  return request<ReleaseAdvice>(`/api/release-advice/${encodeURIComponent(shotId)}${query ? `?${query}` : ""}`, signal);
 }
 
 export function loadValidation(signal?: AbortSignal) {

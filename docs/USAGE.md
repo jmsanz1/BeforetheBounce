@@ -67,8 +67,9 @@ The top bar switches between two screens. **Why it matters** opens first; **Deci
 2. **Real play** compares the observed possession and the recommended positioning on two synchronized courts. One shared `Still / Playback` control drives both: Still opens on completed player routes, Playback resets to the beginning. The five phase buttons seek both courts to the same frame — Build-up, Landing heatmap, Player routes, Heatmap coverage, Shot & rebound — and they work while the replay is running: the comparison jumps to that phase and keeps playing, with no need to stop first. Heatmap coverage is the one phase that shows its completed state immediately, because the plan is the point. At release both courts zoom to the attacking half. Route steps spotlight one attacker and, on the recommended side, the matched defender. The comparison opens full screen.
 3. **Simulations** samples a random landing, or one you click on the court, and resolves a winner.
 4. **Play designer** moves any player, applies a coaching profile, and re-simulates.
-5. Override any attacker's role with **Rebound**, **Hold** or **Get back**. Roles are exclusive and all five attackers are eligible.
-6. Click a player's name to inspect that route and its matched defensive response. Role edits recompute coverage and the metric cards without leaving the phase.
+5. Override any attacker's role with **Rebound**, **Hold** or **Get back**. Roles are exclusive and all five attackers are eligible. The automatic plan never sends more than three, the largest crash the ten games contain in number; four and five are outlined on **How many to send** and apply on click.
+6. **Where to start from** holds the displayed roles fixed and reports, for each rebounder, the one-metre step from their release position that the model values most, or that none adds a point. It follows manual roles too.
+7. Click a player's name to inspect that route and its matched defensive response. Role edits recompute coverage and the metric cards without leaving the phase.
 
 Above the metric cards, two lines state the recommendation in plain language: the instruction, then the one constraint or margin that decided it. They are generated from the plan itself, so they always agree with the numbers below them, and they appear only for the automatic Real play recommendation, not for a plan you built yourself in Play Designer.
 
@@ -82,6 +83,7 @@ GET /api/catalog
 GET /api/validation
 GET /api/insights
 GET /api/analysis/{shot_id}?crashers=0..5
+GET /api/release-advice/{shot_id}?rebounders=id,id&retreat=id
 GET /api/analysis/{shot_id}?rebounders=id,id&retreat=id
 GET /api/designer/{shot_id}?x=-10.2&y=3.4&profile=balanced
 GET /api/designer/{shot_id}?x=-10.2&y=3.4&positions=id:x:y;id:x:y
