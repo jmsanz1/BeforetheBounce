@@ -145,3 +145,23 @@ When a lesson becomes a permanent product boundary, promote it to `AGENTS.md` or
 - Prevention: Before widening the meaning of a payload field, grep for every consumer, not only the renderer. Keep a cost that already shortens a route out of the term that also scores the race, and add a new field instead of overloading one.
 - Verification: Sweep `modelRecommendation.candidates` across catalogue shots and assert the probability curve is not monotonically decreasing in rebounder count for most plays.
 - Encoded in: `src/beforethebounce/landing.py`, `src/beforethebounce/designer.py`
+
+### L-2026-11-10-01 — Check an outcome flag against the possession it implies
+
+- Area: rebound labels, data preparation, descriptive findings
+- Status: Encoded
+- Symptom: 13 of the 655 cohort misses were counted as offensive rebounds although the defence got the ball. All are team rebounds with `defensive: false` whose `teamId` is the defending team and whose next chance is that team's inbound. The published offensive-rebound rate was 33.4% instead of 31.5%.
+- Cause: The label was read from the provider's `defensive` flag alone. The flag is reliable on player rebounds and unreliable on team rebounds; nothing cross-checked it against who had the ball next.
+- Prevention: Derive who won a rebound from the rebounding team (`teamId` against the shot's `offTeamId`) and, for any provider outcome flag, cross-tabulate it once against the next possession before building on it. One shared helper does this for the choice model's cache and for the descriptive findings.
+- Verification: `tests/test_insights.py::test_offensive_rebound_follows_the_rebounding_team_not_the_flag`.
+- Encoded in: `src/beforethebounce/data.py` (`is_offensive_rebound`), used by `insights.py`
+
+### L-2026-11-11-01 — Charge the opponent's next possession in both branches of a value
+
+- Area: descriptive findings, value of an offensive rebound, evidence screen, README
+- Status: Encoded
+- Symptom: The value of an offensive rebound was published as a "2.18-point swing": 1.17 points after an offensive rebound plus 1.02 conceded after a defensive one. It inflated the per-game worth of ten points of offensive-rebound rate to about 7 points and the net of an extra crasher to +0.20 points per miss.
+- Cause: The opponent's possession was charged only when the rebound was lost, although the opponent also gets the ball after the extra possession. A swing between two branches must subtract what both branches have in common.
+- Prevention: Express any possession value as the difference of two complete branches, each followed to the same point (the opponent's next possession), and state the branches in the finding's text. The corrected value is 1.12 points [0.88, 1.38]; 10 pp of OREB is about 3.7 points per game; an extra crasher nets +0.12 [0.01, 0.22].
+- Verification: `tests/test_insights.py::test_rebound_value_charges_the_opponents_next_possession_in_both_branches`.
+- Encoded in: `src/beforethebounce/insights.py` (`finding_value_of_offensive_rebound`), `backend/insights.json`, `docs/INSIGHTS.md` ("An offensive rebound is worth about 1.1 points"), `README.md`

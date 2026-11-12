@@ -60,7 +60,10 @@ For frontend development, `npm --prefix frontend run dev` in a second terminal. 
 
 ## Interface
 
-1. Choose three-pointers or all shots, a game, and a missed shot.
+The top bar switches between two screens. **Why it matters** opens first; **Decision lab** holds the three views below and has its own address, `/#lab`.
+
+0. **Why it matters** is a one-screen dashboard of what the ten games say before any model: six cards (rebounds in play, what one is worth, bodies in the zone, what it costs, rebounds given away, how it is won), each with one figure, one line and a small chart. **Details** on a card opens the full evidence with intervals; Escape or a click outside closes it. Hover a bar for its exact value and sample. Nothing on this screen is a model output.
+1. In the lab, choose three-pointers or all shots, a game, and a missed shot.
 2. **Real play** compares the observed possession and the recommended positioning on two synchronized courts. One shared `Still / Playback` control drives both: Still opens on completed player routes, Playback resets to the beginning. The five phase buttons seek both courts to the same frame — Build-up, Landing heatmap, Player routes, Heatmap coverage, Shot & rebound — and they work while the replay is running: the comparison jumps to that phase and keeps playing, with no need to stop first. Heatmap coverage is the one phase that shows its completed state immediately, because the plan is the point. At release both courts zoom to the attacking half. Route steps spotlight one attacker and, on the recommended side, the matched defender. The comparison opens full screen.
 3. **Simulations** samples a random landing, or one you click on the court, and resolves a winner.
 4. **Play designer** moves any player, applies a coaching profile, and re-simulates.
@@ -77,6 +80,7 @@ The recommendation always keeps the recorded shot and landing fixed. The modelle
 GET /api/health
 GET /api/catalog
 GET /api/validation
+GET /api/insights
 GET /api/analysis/{shot_id}?crashers=0..5
 GET /api/analysis/{shot_id}?rebounders=id,id&retreat=id
 GET /api/designer/{shot_id}?x=-10.2&y=3.4&profile=balanced
@@ -111,6 +115,7 @@ Estimates expected rebounds under the plan against a holding-at-release baseline
 ```bash
 python scripts/rebound_insights.py           # readable report
 python scripts/rebound_insights.py --json    # machine-readable
+python scripts/rebound_insights.py --output backend/insights.json   # refresh the evidence screen
 ```
 
 Reads only the Dynamic Events and runs in about half a minute. Every number in [INSIGHTS.md](INSIGHTS.md) comes from it, with game-cluster bootstrap intervals and a leave-one-game-out stability count.

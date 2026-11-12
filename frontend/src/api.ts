@@ -1,4 +1,4 @@
-import type { AnalysisPayload, ShotCatalogItem, AttackerAction, StrategyProfile, ValidationReport } from "./types";
+import type { AnalysisPayload, InsightsReport, ShotCatalogItem, AttackerAction, StrategyProfile, ValidationReport } from "./types";
 
 async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal });
@@ -25,6 +25,10 @@ export function loadAnalysis(shotId: string, crashers: number, signal?: AbortSig
 
 export function loadValidation(signal?: AbortSignal) {
   return request<ValidationReport>("/api/validation", signal);
+}
+
+export function loadInsights(signal?: AbortSignal) {
+  return request<InsightsReport>("/api/insights", signal);
 }
 
 export function loadDesigner(

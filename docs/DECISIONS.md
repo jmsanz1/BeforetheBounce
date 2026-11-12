@@ -4,6 +4,8 @@ This file records durable choices that future work should not silently reverse. 
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-11-10 | The app opens on an evidence screen of observed findings; the decision lab is the second screen. The evidence screen never shows a model output, and its figures are read from a checked-in report, not typed into the interface. | The tool has to be justified before it is demonstrated, and observed evidence must not be confused with modelled counterfactuals. |
+| 2026-11-10 | Who won a rebound is the rebounding team, not the provider's `defensive` flag. | The flag mislabels team rebounds that go out to the defence; the possession change is the ground truth. |
 | 2026-09-29 | Use React/FastAPI as the only interface. | The Streamlit prototype was replaced by a deployable application with finer visual control. |
 | 2026-09-29 | Keep observed tracking immutable and separate. | A recommendation must never be mistaken for real player movement. |
 | 2026-09-29 | Support aggressive, balanced, and defensive risk profiles. | Coaches need explicit trade-offs rather than one supposedly universal optimum. |

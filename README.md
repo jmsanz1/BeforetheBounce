@@ -37,12 +37,12 @@ It installs the package, clones the dataset into `data/`, builds the caches and 
 
 ## What the data says
 
-Before any model, from the 655 observed misses ([docs/INSIGHTS.md](docs/INSIGHTS.md), game-cluster bootstrap intervals):
+Before any model, on the app's opening screen, from the ten public games ([docs/INSIGHTS.md](docs/INSIGHTS.md), game-cluster bootstrap intervals):
 
-- A miss is a **2.2-point swing** [1.9, 2.5]: 1.15 points after an offensive rebound against 1.03 conceded after a defensive one.
-- Counted **when the ball reaches the rim**, each extra attacker within 3 m multiplies the odds of the offensive rebound by 1.64 [1.22, 2.17]; counted at release, by only 1.24. The rebound is won during the flight.
-- Each extra crasher costs **+15 points of opponent transition rate but no measurable opponent points**, and nets +0.18 points per miss [0.04, 0.35].
-- The **weak-side maxim fails**: misses from the side are secured on the opposite side 50% of the time [42, 56].
+- **35% of chances end in a missed field goal**, and winning the rebound is worth **1.1 points** [0.9, 1.4]. Second-chance points exceed the margin in 8/10 games.
+- Each extra attacker within 3 m **when the ball reaches the rim** multiplies offensive-rebound odds by 1.66 [1.22, 2.23]; counted at release, only 1.26.
+- Each extra crasher nets **+0.12 points per miss** [0.01, 0.22]. Quick baskets conceded depend on who stays back, not how many crash: 21% with nobody beyond the arc, 8% with one.
+- The **weak-side maxim fails**: side misses are secured on the opposite side 50% [42, 56].
 
 ## Validation
 
@@ -50,13 +50,13 @@ Leave-one-game-out evaluation of the rebound-winner choice model, 655 shots acro
 
 | Metric | Model | Baseline |
 |---|---:|---:|
-| Choice log loss | 2.242 | 2.485 uniform |
+| Choice log loss | 2.249 | 2.485 uniform |
 | Top-one rebound winner | 16.5% | 8.3% uniform |
-| Team-OREB Brier score | 0.217 | 0.223 prevalence |
+| Team-OREB Brier score | 0.209 | 0.216 prevalence |
 
 Reproduce with `python scripts/validate.py` (add `--json` for the machine-readable report).
 
-Modest gains on a small sample. The positioning layer is checked separately (`python scripts/validate_positioning.py`): with each game held out of both the landing surface and the fitted contest, real rim-time positions predict the outcome with Brier 0.212 against 0.223, calibrated from 17% to 47%, and the offence wins 21% of misses in the lowest quartile of attack coverage against 45% in the highest. The quantities the plan optimises track real rebounds; that does not prove a recommended move would have won one.
+Modest gains on a small sample. The positioning layer is checked separately (`python scripts/validate_positioning.py`): with each game held out of both the landing surface and the fitted contest, real rim-time positions predict the outcome with Brier 0.205 against 0.216, calibrated from 16% to 43%, and the offence wins 18% of misses in the lowest quartile of attack coverage against 42% in the highest. The quantities the plan optimises track real rebounds; that does not prove a recommended move would have won one.
 
 ## Method, in one paragraph
 

@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { loadAnalysis, loadCatalog, loadDesigner, loadValidation } from "./api";
+import { loadAnalysis, loadCatalog, loadDesigner, loadInsights, loadValidation } from "./api";
 import DecisionCurve from "./DecisionCurve";
+import Evidence from "./Evidence";
 import PlayDesigner from "./PlayDesigner";
 import ReboundCanvas, { type PlaybackCommand } from "./ReboundCanvas";
 import type { ComparisonPhase } from "./timeline";
 import { heatmapCoverage, observedCoverage, recommendedCoverage } from "./coverage";
-import type { AnalysisPayload, ShotCatalogItem, AttackerAction, Point, StrategyProfile, ValidationReport } from "./types";
+import type { AnalysisPayload, InsightsReport, ShotCatalogItem, AttackerAction, Point, StrategyProfile, ValidationReport } from "./types";
 
 const DEFAULT_CRASHERS = 4;
+// The evidence screen opens first; the lab keeps its own address so a demo can link straight to it.
+const pageFromHash = (): "evidence" | "lab" => window.location.hash === "#lab" ? "lab" : "evidence";
 const clock = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
 const surname = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;
 
@@ -24,6 +27,9 @@ export default function App() {
   const [scope, setScope] = useState<"triples" | "all">("triples");
   const [gameId, setGameId] = useState<number | null>(null);
   const [shotId, setShotId] = useState("");
+  const [page, setPage] = useState<"evidence" | "lab">(pageFromHash);
+  const [insights, setInsights] = useState<InsightsReport | null>(null);
+  const [insightsError, setInsightsError] = useState("");
   const [activeView, setActiveView] = useState<"real" | "simulations" | "designer">("real");
   const [comparisonPresentation, setComparisonPresentation] = useState<"still" | "playback">("playback");
   const [comparisonCommand, setComparisonCommand] = useState<PlaybackCommand>({ id: 0, action: "restart" });
@@ -73,6 +79,23 @@ export default function App() {
     loadValidation(controller.signal).then(setValidation).catch(() => undefined);
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadInsights(controller.signal).then(setInsights).catch((reason: Error) => { if (reason.name !== "AbortError") setInsightsError(reason.message); });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const syncPage = () => setPage(pageFromHash());
+    window.addEventListener("hashchange", syncPage);
+    return () => window.removeEventListener("hashchange", syncPage);
+  }, []);
+  const openPage = (next: "evidence" | "lab") => {
+    window.history.replaceState(null, "", next === "lab" ? "#lab" : "#evidence");
+    setPage(next);
+    window.scrollTo({ top: 0 });
+  };
 
   useEffect(() => {
     const updateFullscreen = () => setComparisonFullscreen(document.fullscreenElement === realPlayRef.current);
@@ -169,10 +192,12 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="brand" href="#top" aria-label="Before the Bounce home"><span className="brand-mark">B</span><span><b>Before the Bounce</b><small>Rebound decision lab</small></span></a>
+        <a className="brand" href="#evidence" aria-label="Before the Bounce home"><span className="brand-mark">B</span><span><b>Before the Bounce</b><small>Rebound decision lab</small></span></a>
+        <nav className="page-nav" aria-label="Screen"><div role="tablist"><button type="button" role="tab" aria-selected={page === "evidence"} className={page === "evidence" ? "active" : ""} onClick={() => openPage("evidence")}>Why it matters</button><button type="button" role="tab" aria-selected={page === "lab"} className={page === "lab" ? "active" : ""} onClick={() => openPage("lab")}>Decision lab</button></div></nav>
       </header>
 
       <main id="top">
+        {page === "evidence" ? (insights ? <Evidence report={insights} onOpenLab={() => openPage("lab")} /> : insightsError ? <div className="error-banner"><strong>Could not load the findings.</strong><span>{insightsError}</span></div> : <Skeleton />) : <>
         <section className="hero">
           <div><span className="eyebrow">From tracking to decision</span><h1>Own the space <em>before</em> the bounce.</h1><p>We estimate where a missed shot will land, identify which attackers can reach distinct rebound zones and model how the defence closes those routes.</p></div>
           {selected && <div className="hero-shot"><span>Selected play</span><strong>{selected.shooter}</strong><small>{gameNames.get(selected.gameId)} · {selected.region.replaceAll("_", " ")}</small></div>}
@@ -306,6 +331,7 @@ export default function App() {
             <section className="method-note"><span>{activeView === "designer" ? "Designed release" : "Selected event"}</span><strong>{displayed.shot.shooter} · Q{displayed.shot.period} {clock(displayed.shot.gameClock)} · {displayed.shot.distanceM.toFixed(1)} m</strong><p>{activeView === "designer" ? "The selected game is excluded from local estimates. Expected points combine shot value and modeled second-chance value." : "The selected shot is excluded from its own landing estimate. Recommendations are model-based counterfactuals, not causal claims."}</p></section>
           </>
         )}
+        </>}
       </main>
       <footer><span>Before the Bounce</span><span>SkillCorner Open Data · Liga Endesa ACB 2025/26</span></footer>
     </div>

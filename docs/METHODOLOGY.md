@@ -127,14 +127,14 @@ Leave-one-game-out evaluation holds out each complete game, fits on the remainde
 
 `scripts/validate_positioning.py` scores the two layers the recommendation is built on against what actually happened, with every game held out of both. For each of the 655 misses it builds the landing surface from the other nine games, fits the contest on the other nine games, places the ten real players at their rim-time positions and integrates the contest over the held-out surface. The real landing spot is used only to score.
 
-- The predicted offensive-rebound probability has a Brier score of 0.212 against 0.223 for the training-fold prevalence, AUC 0.645, a mean of 30.9% against 33.4% observed, and is calibrated by fifth: 16.9% predicted / 17.6% observed up to 46.0% / 47.3%.
-- Attack heatmap coverage, the interface's headline measure, is associated with real outcomes: the offence won 20.7% of misses in the lowest coverage quartile (mean 15% coverage) and 45.1% in the highest (56%), an odds ratio of 1.31 [1.17, 1.46] per 10 points of coverage.
+- The predicted offensive-rebound probability has a Brier score of 0.205 against 0.216 for the training-fold prevalence, AUC 0.643, a mean of 30.9% against 31.5% observed, and is calibrated by fifth: 16.9% predicted / 16.0% observed up to 46.0% / 42.7%.
+- Attack heatmap coverage, the interface's headline measure, is associated with real outcomes: the offence won 17.7% of misses in the lowest coverage quartile (mean 15% coverage) and 42.1% in the highest (56%), an odds ratio of 1.32 [1.15, 1.51] per 10 points of coverage.
 
 This is correlational: it shows that the quantities the plan optimises track real rebounds out of game, not that a recommended move would have won a particular one.
 
 ### Descriptive findings
 
-`docs/INSIGHTS.md` and `scripts/rebound_insights.py` report what the observed rebounds say, independently of any model: the value of a miss, bodies at the rim at arrival, the transition cost of crashing, inside position, the flight as the decision window, the weak-side maxim and rebound length.
+`docs/INSIGHTS.md` and `scripts/rebound_insights.py` report what the observed rebounds say, independently of any model. The first part argues why the rebound matters: how much of the game ends in a miss, what a second chance is worth, who is in the rebounding zone, what exposes a team to a quick basket, and how many defensive rebounds go unchallenged. The second describes how it is won: the value of a miss, bodies at the rim at arrival, the transition cost of crashing, inside position, the flight as the decision window, the weak-side maxim and rebound length.
 
 The dataset is small and teams are mostly seen in a single game. Therefore:
 

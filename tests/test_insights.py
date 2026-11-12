@@ -2,10 +2,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from beforethebounce.data import is_offensive_rebound
 from beforethebounce.insights import (
     _add_shot_features,
     _logistic_slope,
     _rest_of_possession_points,
+    _value_points,
+    finding_frequency,
+    finding_potential,
+    finding_quick_strike,
     finding_weak_side,
 )
 
@@ -47,6 +52,81 @@ def test_shot_features_count_bodies_and_inside_position_at_rim_time():
     assert row["attackers_near_rim_at_release"] == 1
     assert row["defenders_near_rim_at_rim"] == 2
     assert row["attackers_owning_inside"] == 1
+
+
+def test_offensive_rebound_follows_the_rebounding_team_not_the_flag():
+    shot = {"offTeamId": 7}
+    # A team rebound flagged `defensive: false` that went out to the defence.
+    assert not is_offensive_rebound({"defensive": False, "teamId": 9}, shot)
+    assert is_offensive_rebound({"defensive": False, "teamId": 7}, shot)
+    assert is_offensive_rebound({"defensive": False, "teamId": None}, shot)
+
+
+def _lost_miss(game, crashers, back, delay, points):
+    return {"game_id": game, "offensive_rebound": False, "crashers": crashers, "attackers_back": back,
+            "defenders_back": 0, "shooter_back": back == 1 and crashers == 2, "deepest_attacker_m": 4.0 + 3.0 * back,
+            "next_shot_delay_s": delay, "next_chance_points": points, "next_transition": delay < 8}
+
+
+def test_quick_strike_counts_only_scores_inside_the_window():
+    shots = pd.DataFrame([
+        _lost_miss(1, 3, 0, 4.0, 2.0),      # nobody back: quick basket
+        _lost_miss(1, 3, 0, 5.0, 0.0),      # quick shot, missed
+        _lost_miss(2, 2, 1, 15.0, 3.0),     # scored, but not quickly
+        _lost_miss(2, 1, 2, np.nan, 0.0),   # no shot at all
+        {**_lost_miss(2, 2, 1, 3.0, 2.0), "offensive_rebound": True},  # not a defensive rebound
+    ])
+    result = finding_quick_strike(shots)
+    assert result["defensive_rebounds"] == 4
+    assert result["quick_score_rate"] == pytest.approx(0.25)
+    nobody_back = result["by_attackers_back"][0]
+    assert nobody_back["label"] == "0" and nobody_back["shots"] == 2
+    assert nobody_back["quick_shot_rate"] == pytest.approx(1.0)
+    assert nobody_back["quick_score_rate"] == pytest.approx(0.5)
+    assert nobody_back["quick_points"] == pytest.approx(1.0)
+    cell = next(row for row in result["grid"] if row["crashers"] == "3+" and row["back"] == "0")
+    assert cell["shots"] == 2 and cell["quick_score_rate"] == pytest.approx(0.5)
+    assert result["by_deepest_attacker"][0]["label"] == "inside the arc"
+    assert [row["shots"] for row in result["one_back_by_who"]] == [0, 1]
+
+
+def test_rebound_value_charges_the_opponents_next_possession_in_both_branches():
+    shots = pd.DataFrame({
+        "game_id": [1, 1, 2, 2],
+        "offensive_rebound": [True, True, False, False],
+        "next_possession_points": [2.0, 0.0, 2.0, 0.0],
+        "opponent_next_possession_points": [1.0, 1.0, 2.0, 0.0],
+    })
+    # Won: (2 - 1 + 0 - 1) / 2 = 0. Lost: (-2 - 0) / 2 = -1. Value = 1, not the 2 a double count gives.
+    assert _value_points(shots) == pytest.approx(1.0)
+
+
+def test_potential_splits_lost_rebounds_by_how_they_were_lost():
+    shots = pd.DataFrame({
+        "game_id": [1, 1, 1, 1],
+        "offensive_rebound": [True, False, False, False],
+        "player_rebound": [True, True, True, False],
+        "nearest_attacker_at_rebound_m": [0.5, 1.0, 3.5, np.nan],
+    })
+    result = finding_potential(shots)
+    assert result["counts"] == {"won": 1, "lost_contested": 1, "lost_uncontested": 1, "lost_out_of_play": 1}
+    assert result["per_team_game"]["won"] == pytest.approx(0.5)
+
+
+def test_frequency_compares_second_chance_points_with_the_margin():
+    chances = pd.DataFrame({"game_id": [1, 1, 2, 2], "outcome": ["FGX", "FGM", "FGX3", "TO"]})
+    team_games = pd.DataFrame([
+        {"game_id": 1, "team_id": 1, "points": 80, "misses": 40, "offensive_rebounds": 16, "second_chance_points": 9},
+        {"game_id": 1, "team_id": 2, "points": 76, "misses": 40, "offensive_rebounds": 8, "second_chance_points": 3},
+        {"game_id": 2, "team_id": 3, "points": 90, "misses": 30, "offensive_rebounds": 6, "second_chance_points": 4},
+        {"game_id": 2, "team_id": 4, "points": 70, "misses": 30, "offensive_rebounds": 12, "second_chance_points": 6},
+    ])
+    result = finding_frequency(chances, team_games)
+    assert result["missed_field_goal_share_of_chances"] == pytest.approx(0.5)
+    assert result["rebound_opportunities_per_game"] == pytest.approx(70.0)
+    assert result["second_chance_share_of_points"] == pytest.approx(22 / 316)
+    assert result["games_second_chance_points_exceed_margin"] == (1, 2)
+    assert result["games_higher_rate_team_won"] == (1, 2)
 
 
 def test_weak_side_ignores_central_rebounds_and_central_shots():

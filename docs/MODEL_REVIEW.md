@@ -315,7 +315,7 @@ what has since been built and what it measured. Details live in
 | P3 Fit the contest | Done | Conditional logit on distance, defender, approach and hoop side, 577 misses. Leave-one-game-out log loss 0.962 against 1.212 hand-set, top-one 69.2% against 62.7%, team Brier 0.136 against 0.148; removes an 8-point bias towards the defence. |
 | P4 Turn and sight | Turn done, sight open | Velocity across the route must be cancelled before accelerating along it. The ball-between-them sight term is not built. |
 | P5 Separation on screen | Done | "Inside gained" per rebounder in the assignment table. |
-| P6 Validate the policy | Done, correlational | With each game held out of surface and contest, real rim-time positions predict real outcomes: Brier 0.212 against 0.223, AUC 0.645, calibrated; attack coverage quartiles go from 20.7% to 45.1% offensive rebound. |
+| P6 Validate the policy | Done, correlational | With each game held out of surface and contest, real rim-time positions predict real outcomes: Brier 0.205 against 0.216, AUC 0.643, calibrated; attack coverage quartiles go from 17.7% to 42.1% offensive rebound. |
 | C1 Trade-off curve | Done | "How many to send" panel, clickable, transition-unsafe plans hatched. |
 | C2 Release position | Open | |
 | C3 Aggregate | Partly | Descriptive team and league findings in `docs/INSIGHTS.md`; no in-app aggregate view. |

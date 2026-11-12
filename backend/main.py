@@ -568,6 +568,16 @@ def validation() -> dict:
     return json.loads((PROJECT_ROOT / "backend" / "validation.json").read_text(encoding="utf-8"))
 
 
+@app.get("/api/insights")
+def insights() -> dict:
+    """Return the checked-in descriptive findings behind the evidence screen.
+
+    Regenerate with `python scripts/rebound_insights.py --output backend/insights.json`.
+    These are observed associations from the event data, never model outputs.
+    """
+    return json.loads((PROJECT_ROOT / "backend" / "insights.json").read_text(encoding="utf-8"))
+
+
 @app.get("/api/catalog")
 def catalog() -> dict:
     try:

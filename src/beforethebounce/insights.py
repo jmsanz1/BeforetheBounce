@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .data import FT_TO_M, HOOP_X_FT, validate_data_root
+from .data import FT_TO_M, HOOP_X_FT, is_offensive_rebound, validate_data_root
 
 HOOP_FT = np.array([HOOP_X_FT, 0.0])
 NEAR_RIM_M = 3.0
@@ -29,6 +29,21 @@ INSIDE_MARGIN_M = 0.35
 CENTRAL_BAND_M = 0.3
 LONG_REBOUND_M = 4.0
 BOOTSTRAP_DRAWS = 2000
+FPS = 25.0
+# An attacker is "back" when they are beyond the top of the three-point arc,
+# measured along the court from the hoop towards midcourt.
+BACK_DEPTH_M = 6.75
+QUICK_STRIKE_S = 8.0
+PUTBACK_S = 2.0
+UNCONTESTED_M = 2.0
+SECOND_CHANCE_STARTS = ("FGORB",)
+CLOSE_SHOT_M = 3.0
+SHOT_CLASSES = ("close", "mid", "three")
+# The rebounding zone depends on the shot: the radius around the rim that holds
+# three in four secured rebounds of that type in these games (close shots
+# 1.8 m, mid-range twos 3.0 m, threes 3.0 m), rounded to the metre.
+ZONE_RADIUS_M = {"close": 2.0, "mid": 3.0, "three": 3.0}
+DEPTH_BANDS_M = (BACK_DEPTH_M, 9.0)
 
 
 def _rim_distance_m(location) -> float:
@@ -67,6 +82,30 @@ def _rest_of_possession_points(events: dict, points: dict[str, int]) -> dict[str
     return remaining
 
 
+def _opponent_next_possession_points(events: dict, points: dict[str, int]) -> dict[str, float]:
+    """For every possession, the points of the opponent's next possession.
+
+    Winning or losing a rebound both end with the opponent getting the ball:
+    straight away after a defensive rebound, after the extra possession after
+    an offensive one. Charging the opponent's next possession in both branches
+    is what keeps the value of a rebound from counting the opponent's
+    possession twice.
+    """
+    possession_points: dict[str, int] = defaultdict(int)
+    for chance in events["chances"]:
+        possession_points[chance["possessionId"]] += points[chance["id"]]
+    ordered = sorted(events["possessions"], key=lambda item: (item["period"], item["startFrame"]))
+    out: dict[str, float] = {}
+    for index, possession in enumerate(ordered):
+        for later in ordered[index + 1:]:
+            if later["period"] != possession["period"]:
+                break
+            if int(later["offTeamId"]) != int(possession["offTeamId"]):
+                out[possession["id"]] = float(possession_points[later["id"]])
+                break
+    return out
+
+
 def load_rebound_events(data_root: str | Path, min_quality: int = 3) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return one row per missed field goal and one row per player on court.
 
@@ -93,6 +132,10 @@ def load_rebound_events(data_root: str | Path, min_quality: int = 3) -> tuple[pd
         for player in events["chance_players"]:
             on_court[player["chanceId"]].append(player)
         rebounds = {rebound["shotId"]: rebound for rebound in events["rebounds"] if rebound.get("fgReb")}
+        opponent_next = _opponent_next_possession_points(events, points)
+        first_shot: dict[str, dict] = {}
+        for attempt in sorted(events["shots"], key=lambda item: item["startFrame"]):
+            first_shot.setdefault(attempt["chanceId"], attempt)
         for shot in events["shots"]:
             rebound = rebounds.get(shot["id"])
             chance = chances.get(shot["chanceId"])
@@ -108,7 +151,16 @@ def load_rebound_events(data_root: str | Path, min_quality: int = 3) -> tuple[pd
                 or any(player.get("shotLoc") is None or player.get("rimLoc") is None for player in court)
             ):
                 continue
+            offensive = is_offensive_rebound(rebound, shot)
             following = chances.get(rebound.get("nextChanceId"))
+            # The next chance must belong to the team that got the ball; a
+            # handful of `nextChanceId` links point at the wrong chance.
+            if following is not None and (int(following["offTeamId"]) == int(shot["offTeamId"])) != offensive:
+                following = None
+            next_shot = first_shot.get(following["id"]) if following else None
+            delay = (next_shot["startFrame"] - rebound["frame"]) / FPS if next_shot and rebound.get("frame") is not None else np.nan
+            if not np.isfinite(delay) or delay < 0:
+                delay, next_shot = np.nan, None
             rebound_xy = rebound.get("location") or [np.nan, np.nan]
             shots.append(
                 {
@@ -121,13 +173,17 @@ def load_rebound_events(data_root: str | Path, min_quality: int = 3) -> tuple[pd
                     "shot_x_ft": float(shot["location"][0]),
                     "shot_y_ft": float(shot["location"][1]),
                     "shot_distance_m": float(shot["distance"]) * FT_TO_M,
-                    "offensive_rebound": not bool(rebound["defensive"]),
+                    "offensive_rebound": offensive,
                     "player_rebound": bool(rebound.get("rebounded")),
                     "rebounder_id": int(rebound["rebounderId"]) if rebound.get("rebounderId") is not None else -1,
                     "rebound_x_ft": float(rebound_xy[0]),
                     "rebound_y_ft": float(rebound_xy[1]),
                     "next_transition": bool(following["transition"]) if following else np.nan,
                     "next_possession_points": float(remaining[following["id"]]) if following else np.nan,
+                    "next_chance_points": float(points[following["id"]]) if following else np.nan,
+                    "next_shot_delay_s": float(delay),
+                    "next_shot_region": next_shot.get("region") if next_shot else None,
+                    "opponent_next_possession_points": opponent_next.get(shot["possessionId"], np.nan),
                 }
             )
             for player in court:
@@ -145,11 +201,70 @@ def load_rebound_events(data_root: str | Path, min_quality: int = 3) -> tuple[pd
                         "rim_rim_m": _rim_distance_m(player["rimLoc"]),
                         "release_to_rebound_m": _gap_m(player["shotLoc"], *rebound_xy),
                         "rim_to_rebound_m": _gap_m(player["rimLoc"], *rebound_xy),
+                        "rim_depth_m": (float(player["rimLoc"][0]) - HOOP_X_FT) * FT_TO_M,
+                        "at_rebound_to_rebound_m": _gap_m(player.get("reboundLoc"), *rebound_xy),
                     }
                 )
     shot_frame = pd.DataFrame(shots)
     player_frame = pd.DataFrame(players)
     return _add_shot_features(shot_frame, player_frame), player_frame
+
+
+def load_game_context(data_root: str | Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return one row per chance and one row per team-game, from every chance.
+
+    This is the denominator the rebound cohort sits in: how much of the game
+    ends in a miss, what a second chance is worth next to an ordinary one, and
+    how second-chance points compare with the final margin. Points come from
+    `shots` and `free_throws`, as the data's known-issues note recommends.
+    """
+    root = validate_data_root(data_root)
+    chance_rows: list[dict] = []
+    team_rows: list[dict] = []
+    for game_dir in sorted((root / "matches").iterdir()):
+        if not game_dir.is_dir() or not game_dir.name.isdigit():
+            continue
+        game_id = int(game_dir.name)
+        with (game_dir / f"{game_id}_dynamic_events.json").open(encoding="utf-8") as handle:
+            events = json.load(handle)
+        points = _chance_points(events)
+        shooting_fouls = {foul["chanceId"] for foul in events["fouls"] if foul.get("shooting")}
+        for chance in events["chances"]:
+            chance_rows.append(
+                {
+                    "game_id": game_id,
+                    "team_id": int(chance["offTeamId"]),
+                    "possession_id": chance["possessionId"],
+                    "start_frame": int(chance["startFrame"]),
+                    "start": chance["startType"],
+                    "outcome": chance["outcome"],
+                    "transition": bool(chance["transition"]),
+                    "usable": int(chance["qualityIndex"]) >= 3,
+                    "points": int(points[chance["id"]]),
+                    "duration_s": (chance["endFrame"] - chance["startFrame"]) / FPS,
+                    "shooting_foul": chance["id"] in shooting_fouls,
+                }
+            )
+        shot_by_id = {shot["id"]: shot for shot in events["shots"]}
+        totals: dict[int, dict] = defaultdict(lambda: {"points": 0, "misses": 0, "offensive_rebounds": 0, "second_chance_points": 0})
+        for shot in events["shots"]:
+            if shot.get("outcome"):
+                totals[int(shot["offTeamId"])]["points"] += 3 if shot.get("three") else 2
+        for free_throw in events["free_throws"]:
+            if free_throw.get("outcome"):
+                totals[int(free_throw["offTeamId"])]["points"] += 1
+        for rebound in events["rebounds"]:
+            shot = shot_by_id.get(rebound["shotId"])
+            if not rebound.get("fgReb") or shot is None:
+                continue
+            team = totals[int(shot["offTeamId"])]
+            team["misses"] += 1
+            team["offensive_rebounds"] += int(is_offensive_rebound(rebound, shot))
+        for chance in events["chances"]:
+            if chance["startType"] in SECOND_CHANCE_STARTS:
+                totals[int(chance["offTeamId"])]["second_chance_points"] += int(points[chance["id"]])
+        team_rows.extend({"game_id": game_id, "team_id": team_id, **values} for team_id, values in totals.items())
+    return pd.DataFrame(chance_rows), pd.DataFrame(team_rows)
 
 
 def _add_shot_features(shots: pd.DataFrame, players: pd.DataFrame) -> pd.DataFrame:
@@ -160,6 +275,30 @@ def _add_shot_features(shots: pd.DataFrame, players: pd.DataFrame) -> pd.DataFra
     out["attackers_near_rim_at_rim"] = attackers[attackers["rim_rim_m"] < NEAR_RIM_M].groupby("shot_id").size()
     out["defenders_near_rim_at_rim"] = defenders[defenders["rim_rim_m"] < NEAR_RIM_M].groupby("shot_id").size()
     out["crashers"] = attackers[attackers["rim_rim_m"] < CRASH_RADIUS_M].groupby("shot_id").size()
+    out["attackers_in_zone_at_release"] = attackers[attackers["release_rim_m"] < NEAR_RIM_M].groupby("shot_id").size()
+    out["defenders_in_zone_at_release"] = defenders[defenders["release_rim_m"] < NEAR_RIM_M].groupby("shot_id").size()
+    if {"three", "shot_distance_m", "shooter_id"} <= set(out.columns):
+        out["shot_class"] = np.where(out["three"], "three", np.where(out["shot_distance_m"] < CLOSE_SHOT_M, "close", "mid"))
+        shooter = attackers["shot_id"].map(out["shooter_id"])
+        radius = attackers["shot_id"].map(out["shot_class"].map(ZONE_RADIUS_M))
+        # Teammates of the shooter in the shot type's rebounding zone when the
+        # ball reaches the rim. The shooter is left out: on a missed layup they
+        # are under the rim whether or not anyone decided to crash.
+        helpers = attackers[(attackers["player_id"] != shooter) & (attackers["rim_rim_m"] < radius)]
+        out["helpers_in_zone"] = helpers.groupby("shot_id").size()
+        if "rim_depth_m" in players:
+            back = attackers[attackers["rim_depth_m"] > BACK_DEPTH_M]
+            out["shooter_back"] = back[back["player_id"] == shooter.loc[back.index]].groupby("shot_id").size().reindex(out.index, fill_value=0) > 0
+    if "rim_depth_m" in players:
+        out["attackers_back"] = attackers[attackers["rim_depth_m"] > BACK_DEPTH_M].groupby("shot_id").size()
+        out["defenders_back"] = defenders[defenders["rim_depth_m"] > BACK_DEPTH_M].groupby("shot_id").size()
+        out["deepest_attacker_m"] = attackers.groupby("shot_id")["rim_depth_m"].max()
+    if "at_rebound_to_rebound_m" in players:
+        # Distance from the secured rebound to the nearest player of each team
+        # at that moment. For the team that lost the rebound this is how close
+        # they came to it; the rebounder's own team is never the one compared.
+        out["nearest_attacker_at_rebound_m"] = attackers.groupby("shot_id")["at_rebound_to_rebound_m"].min()
+        out["nearest_defender_at_rebound_m"] = defenders.groupby("shot_id")["at_rebound_to_rebound_m"].min()
 
     rim_distance = players.set_index(["shot_id", "player_id"])["rim_rim_m"]
     matchup_distance = [
@@ -177,7 +316,10 @@ def _add_shot_features(shots: pd.DataFrame, players: pd.DataFrame) -> pd.DataFra
         "defenders_near_rim_at_rim",
         "crashers",
         "attackers_owning_inside",
+        "attackers_in_zone_at_release",
+        "defenders_in_zone_at_release",
     ]
+    count_columns += [column for column in ("attackers_back", "defenders_back", "helpers_in_zone") if column in out]
     out[count_columns] = out[count_columns].fillna(0).astype(int)
     out["rebound_rim_m"] = np.hypot(out["rebound_x_ft"] - HOOP_FT[0], out["rebound_y_ft"]) * FT_TO_M
     return out.reset_index()
@@ -255,27 +397,40 @@ def _adjusted_linear_slope(x: np.ndarray, y: np.ndarray, controls: np.ndarray) -
 # ------------------------------------------------------------------ findings
 
 
+def _net_points(sample: pd.DataFrame) -> np.ndarray:
+    """Points for the shooting team, minus the opponent's next possession.
+
+    Both outcomes end with the opponent getting the ball, so both are charged
+    the opponent's next possession: straight away after a defensive rebound,
+    after the extra possession after an offensive one. Charging it only on the
+    defensive branch would count the opponent's possession twice.
+    """
+    own = np.where(sample["offensive_rebound"], sample["next_possession_points"], 0.0)
+    return own - sample["opponent_next_possession_points"].to_numpy(dtype=float)
+
+
+def _value_points(sample: pd.DataFrame) -> float:
+    frame = sample.assign(net=_net_points(sample)).dropna(subset=["net"])
+    return float(frame.loc[frame["offensive_rebound"], "net"].mean() - frame.loc[~frame["offensive_rebound"], "net"].mean())
+
+
 def finding_value_of_offensive_rebound(shots: pd.DataFrame) -> dict:
-    after_oreb = shots[shots["offensive_rebound"]]["next_possession_points"].dropna()
-    after_dreb = shots[~shots["offensive_rebound"]]["next_possession_points"].dropna()
-
-    def swing(sample: pd.DataFrame) -> float:
-        own = sample[sample["offensive_rebound"]]["next_possession_points"].mean()
-        other = sample[~sample["offensive_rebound"]]["next_possession_points"].mean()
-        return own + other
-
+    won = shots[shots["offensive_rebound"]]
+    lost = shots[~shots["offensive_rebound"]]
+    value = _value_points(shots)
     misses_per_team_game = len(shots) / (2 * shots["game_id"].nunique())
-    oreb_rate = float(shots["offensive_rebound"].mean())
     return {
         "id": "value",
-        "points_after_offensive_rebound": float(after_oreb.mean()),
-        "points_after_defensive_rebound": float(after_dreb.mean()),
-        "swing_points": float(after_oreb.mean() + after_dreb.mean()),
-        "swing_ci": _cluster_bootstrap(shots, swing),
-        "offensive_rebound_rate": oreb_rate,
+        "points_after_offensive_rebound": float(won["next_possession_points"].mean()),
+        "opponent_points_after_extra_possession": float(won["opponent_next_possession_points"].mean()),
+        "points_after_defensive_rebound": float(lost["opponent_next_possession_points"].mean()),
+        "value_points": value,
+        "value_ci": _cluster_bootstrap(shots, _value_points),
+        "value_stable_games": _leave_one_game_out(shots, lambda s: _value_points(s) > 0),
+        "offensive_rebound_rate": float(shots["offensive_rebound"].mean()),
         "offensive_rebound_rate_ci": _cluster_bootstrap(shots, lambda s: s["offensive_rebound"].mean()),
         "misses_per_team_game": float(misses_per_team_game),
-        "points_per_team_game_per_10pp": float(0.10 * misses_per_team_game * (after_oreb.mean() + after_dreb.mean())),
+        "points_per_team_game_per_10pp": float(0.10 * misses_per_team_game * value),
         "shots": int(len(shots)),
     }
 
@@ -326,15 +481,12 @@ def finding_crash_cost(shots: pd.DataFrame) -> dict:
         return _linear_slope(sample["crashers"].clip(upper=3).to_numpy(dtype=float), sample["offensive_rebound"].to_numpy(dtype=float))
 
     def net_slope(sample: pd.DataFrame) -> float:
-        # Expected points per miss: an offensive rebound earns the rest of the
-        # possession, a defensive one concedes the opponent's next possession.
-        values = np.where(sample["offensive_rebound"], sample["next_possession_points"], -sample["next_possession_points"])
-        frame = sample.assign(net=values).dropna(subset=["net"])
+        # Points per miss net of the opponent's next possession (`_net_points`).
+        frame = sample.assign(net=_net_points(sample)).dropna(subset=["net"])
         return _linear_slope(frame["crashers"].clip(upper=3).to_numpy(dtype=float), frame["net"].to_numpy(dtype=float))
 
     def adjusted_net_slope(sample: pd.DataFrame) -> float:
-        values = np.where(sample["offensive_rebound"], sample["next_possession_points"], -sample["next_possession_points"])
-        frame = sample.assign(net=values).dropna(subset=["net"])
+        frame = sample.assign(net=_net_points(sample)).dropna(subset=["net"])
         return _adjusted_linear_slope(
             frame["crashers"].clip(upper=3).to_numpy(dtype=float), frame["net"].to_numpy(dtype=float), _controls(frame)
         )
@@ -480,8 +632,324 @@ def finding_team_style(shots: pd.DataFrame) -> dict:
     }
 
 
-def all_findings(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
+# ------------------------------------------------- why the rebound matters
+
+
+def finding_frequency(chances: pd.DataFrame, team_games: pd.DataFrame) -> dict:
+    """How much of the game is a rebound, and how its points compare with the margin."""
+    missed = chances.assign(missed=chances["outcome"].isin(["FGX", "FGX3"]).astype(float))
+    games = []
+    for game_id, pair in team_games.groupby("game_id"):
+        if len(pair) != 2:
+            continue
+        ordered = pair.sort_values("points")
+        loser, winner = ordered.iloc[0], ordered.iloc[1]
+        games.append(
+            {
+                "game_id": int(game_id),
+                "margin": int(winner["points"] - loser["points"]),
+                "second_chance_points": int(pair["second_chance_points"].sum()),
+                "winner_rate": float(winner["offensive_rebounds"] / winner["misses"]),
+                "loser_rate": float(loser["offensive_rebounds"] / loser["misses"]),
+            }
+        )
+    game_frame = pd.DataFrame(games)
     return {
+        "id": "frequency",
+        "chances": int(len(chances)),
+        "missed_field_goal_share_of_chances": float(missed["missed"].mean()),
+        "missed_field_goal_share_ci": _cluster_bootstrap(missed, lambda s: s["missed"].mean()),
+        "rebound_opportunities_per_game": float(team_games.groupby("game_id")["misses"].sum().mean()),
+        "second_chance_points_per_team_game": float(team_games["second_chance_points"].mean()),
+        "second_chance_share_of_points": float(team_games["second_chance_points"].sum() / team_games["points"].sum()),
+        "second_chance_share_ci": _cluster_bootstrap(team_games, lambda s: s["second_chance_points"].sum() / s["points"].sum()),
+        "median_margin": float(game_frame["margin"].median()),
+        "games_second_chance_points_exceed_margin": (
+            int((game_frame["second_chance_points"] > game_frame["margin"]).sum()),
+            int(len(game_frame)),
+        ),
+        "games_higher_rate_team_won": (int((game_frame["winner_rate"] > game_frame["loser_rate"]).sum()), int(len(game_frame))),
+        "games": games,
+    }
+
+
+def _chance_kind(chances: pd.DataFrame) -> pd.Series:
+    second = chances["start"].isin(SECOND_CHANCE_STARTS)
+    return pd.Series(np.where(second, "second_chance", np.where(chances["transition"], "transition", "half_court")), index=chances.index)
+
+
+def finding_second_chance(chances: pd.DataFrame, shots: pd.DataFrame) -> dict:
+    """What a chance that starts with an offensive rebound is worth, and how fast it comes."""
+    usable = chances[chances["usable"]].assign(kind=lambda frame: _chance_kind(frame))
+    by_kind = {
+        kind: {
+            "points_per_chance": float(group["points"].mean()),
+            "median_duration_s": float(group["duration_s"].median()),
+            "shooting_foul_rate": float(group["shooting_foul"].mean()),
+            "chances": int(len(group)),
+        }
+        for kind, group in usable.groupby("kind")
+    }
+
+    def gap(sample: pd.DataFrame) -> float:
+        means = sample.groupby("kind")["points"].mean()
+        return means.get("second_chance", np.nan) - means.get("half_court", np.nan)
+
+    won = shots[shots["offensive_rebound"]]
+    took_shot = won.dropna(subset=["next_shot_delay_s"])
+    putback = took_shot[took_shot["next_shot_delay_s"] <= PUTBACK_S]
+    # Possession-level points, to see whether a defensive rebound hands the
+    # opponent a better possession than an ordinary one.
+    first = chances.sort_values("start_frame").groupby(["game_id", "possession_id"])
+    possessions = pd.DataFrame({"start": first["start"].first(), "points": first["points"].sum()})
+    after_dreb = possessions[possessions["start"] == "FGDRB"]["points"]
+    return {
+        "id": "second_chance",
+        "points_per_possession": float(possessions["points"].mean()),
+        "points_per_possession_after_defensive_rebound": float(after_dreb.mean()),
+        "possessions": int(len(possessions)),
+        "by_kind": by_kind,
+        "second_chance_minus_half_court": float(gap(usable)),
+        "second_chance_minus_half_court_ci": _cluster_bootstrap(usable, gap),
+        "putback_window_s": PUTBACK_S,
+        "putback_share_of_offensive_rebounds": float(len(putback) / len(won)),
+        "putback_points_per_chance": float(putback["next_chance_points"].mean()),
+        "median_delay_to_shot_s": float(took_shot["next_shot_delay_s"].median()),
+        "restricted_area_share_of_shots": float((took_shot["next_shot_region"] == "ra").mean()),
+        "offensive_rebounds": int(len(won)),
+    }
+
+
+def finding_zone_presence(shots: pd.DataFrame) -> dict:
+    """Who is in the rebounding zone, at release and when the ball arrives."""
+    balance = shots["attackers_near_rim_at_rim"] - shots["defenders_near_rim_at_rim"]
+    frame = shots.assign(balance=balance)
+
+    def slope(sample: pd.DataFrame) -> float:
+        return _logistic_slope(sample["balance"].to_numpy(), sample["offensive_rebound"].to_numpy(dtype=float), _controls(sample))
+
+    low, high = _cluster_bootstrap(frame, slope)
+    levels = frame.assign(level=frame["balance"].clip(lower=-3, upper=1)).groupby("level")["offensive_rebound"]
+    labels = {-3: "3+ fewer", -2: "2 fewer", -1: "1 fewer", 0: "level", 1: "more"}
+    return {
+        "id": "presence",
+        "radius_m": NEAR_RIM_M,
+        "attackers_at_release": float(shots["attackers_in_zone_at_release"].mean()),
+        "attackers_at_rim": float(shots["attackers_near_rim_at_rim"].mean()),
+        "defenders_at_release": float(shots["defenders_in_zone_at_release"].mean()),
+        "defenders_at_rim": float(shots["defenders_near_rim_at_rim"].mean()),
+        "attacker_distribution": [
+            {"label": row["label"], "share": row["shots"] / len(shots), "shots": row["shots"]}
+            for row in _rates(shots, "attackers_near_rim_at_rim", 3)
+        ],
+        "outnumbered_share": float((balance < 0).mean()),
+        "outnumbered_share_ci": _cluster_bootstrap(frame, lambda s: (s["balance"] < 0).mean()),
+        "by_balance": [
+            {"label": labels[int(level)], "rate": float(group.mean()), "shots": int(len(group))} for level, group in levels
+        ],
+        "odds_ratio_per_body_of_balance": float(np.exp(slope(frame))),
+        "odds_ratio_ci": (float(np.exp(low)), float(np.exp(high))),
+        "stable_games": _leave_one_game_out(frame, lambda s: slope(s) > 0),
+    }
+
+
+def finding_potential(shots: pd.DataFrame) -> dict:
+    """Per team and game: the misses, what the offence won, and how the rest was lost."""
+    team_games = 2 * shots["game_id"].nunique()
+    lost = shots[~shots["offensive_rebound"]]
+    by_player = lost[lost["player_rebound"]]
+    free = by_player["nearest_attacker_at_rebound_m"] > UNCONTESTED_M
+    counts = {
+        "won": int(shots["offensive_rebound"].sum()),
+        "lost_contested": int((~free).sum()),
+        "lost_uncontested": int(free.sum()),
+        "lost_out_of_play": int((~lost["player_rebound"]).sum()),
+    }
+    return {
+        "id": "potential",
+        "radius_m": UNCONTESTED_M,
+        "team_games": int(team_games),
+        "misses_per_team_game": float(len(shots) / team_games),
+        "per_team_game": {key: float(value / team_games) for key, value in counts.items()},
+        "counts": counts,
+    }
+
+
+def finding_helpers_in_zone(shots: pd.DataFrame) -> dict:
+    """Each teammate of the shooter in the shot type's rebounding zone, in percentage points."""
+    frame = shots.dropna(subset=["helpers_in_zone", "shot_class"])
+
+    def class_controls(sample: pd.DataFrame) -> np.ndarray:
+        return np.column_stack([(sample["shot_class"] == name).to_numpy(dtype=float) for name in SHOT_CLASSES[1:]])
+
+    def slope(sample: pd.DataFrame) -> float:
+        return _adjusted_linear_slope(
+            sample["helpers_in_zone"].clip(upper=3).to_numpy(dtype=float), sample["offensive_rebound"].to_numpy(dtype=float), class_controls(sample)
+        )
+
+    secured = shots[shots["offensive_rebound"] & shots["player_rebound"]]
+    by_class = []
+    for name in SHOT_CLASSES:
+        group = frame[frame["shot_class"] == name]
+        own = secured[secured["shot_class"] == name]
+        by_class.append(
+            {
+                "label": name,
+                "radius_m": ZONE_RADIUS_M[name],
+                "rebound_p75_m": float(group["rebound_rim_m"].quantile(0.75)),
+                "rates": _rates(group, "helpers_in_zone", 2),
+                "pp_per_helper": float(100 * _linear_slope(group["helpers_in_zone"].clip(upper=3).to_numpy(dtype=float), group["offensive_rebound"].to_numpy(dtype=float))),
+                "shooter_share_of_offensive_rebounds": float((own["rebounder_id"] == own["shooter_id"]).mean()) if len(own) else np.nan,
+                "shots": int(len(group)),
+            }
+        )
+    return {
+        "id": "helpers",
+        "zone_radius_m": dict(ZONE_RADIUS_M),
+        "close_shot_m": CLOSE_SHOT_M,
+        "rates": _rates(frame, "helpers_in_zone", 2),
+        "pp_per_helper": float(100 * slope(frame)),
+        "pp_per_helper_ci": tuple(100 * v for v in _cluster_bootstrap(frame, slope)),
+        "stable_games": _leave_one_game_out(frame, lambda s: slope(s) > 0),
+        "by_class": by_class,
+    }
+
+
+def _after_defensive_rebound(shots: pd.DataFrame) -> pd.DataFrame:
+    """Defensive rebounds with a known next chance, and whether it was a quick strike."""
+    lost = shots[~shots["offensive_rebound"]].dropna(subset=["next_chance_points"])
+    quick_shot = lost["next_shot_delay_s"] <= QUICK_STRIKE_S
+    return lost.assign(
+        quick_shot=quick_shot.astype(float),
+        quick_score=(quick_shot & (lost["next_chance_points"] > 0)).astype(float),
+        quick_points=np.where(quick_shot, lost["next_chance_points"], 0.0),
+        crash_level=lost["crashers"].clip(lower=1, upper=3),
+        back_level=lost["attackers_back"].clip(upper=2),
+    )
+
+
+def _joint_slopes(sample: pd.DataFrame, outcome: str) -> np.ndarray:
+    """Coefficients of crashers and of attackers back, each holding the other fixed."""
+    design = np.column_stack(
+        [np.ones(len(sample)), sample["crash_level"].to_numpy(dtype=float), sample["back_level"].to_numpy(dtype=float)]
+    )
+    coefficients, *_ = np.linalg.lstsq(design, sample[outcome].to_numpy(dtype=float), rcond=None)
+    return coefficients[1:]
+
+
+def finding_quick_strike(shots: pd.DataFrame) -> dict:
+    """After a defensive rebound, what exposes the offence to a quick basket?"""
+    lost = _after_defensive_rebound(shots)
+
+    def table(column: str, labels: dict[int, str]) -> list[dict]:
+        return [
+            {
+                "label": labels[int(level)],
+                "opponent_transition_rate": float(group["next_transition"].astype(float).mean()),
+                "quick_shot_rate": float(group["quick_shot"].mean()),
+                "quick_score_rate": float(group["quick_score"].mean()),
+                "quick_points": float(group["quick_points"].mean()),
+                "shots": int(len(group)),
+            }
+            for level, group in lost.groupby(column)
+        ]
+
+    def crash_slope(sample: pd.DataFrame) -> float:
+        return _joint_slopes(_after_defensive_rebound(sample), "quick_score")[0]
+
+    def back_slope(sample: pd.DataFrame) -> float:
+        return _joint_slopes(_after_defensive_rebound(sample), "quick_score")[1]
+
+    def rate(group: pd.DataFrame, label: str) -> dict:
+        return {"label": label, "quick_score_rate": float(group["quick_score"].mean()), "quick_points": float(group["quick_points"].mean()), "shots": int(len(group))}
+
+    # Same crashers, different cover: the grid separates the two choices.
+    grid = [
+        {"crashers": {1: "0-1", 2: "2", 3: "3+"}[int(crash)], "back": {0: "0", 1: "1", 2: "2+"}[int(back_level)], **rate(group, "")}
+        for (crash, back_level), group in lost.groupby(["crash_level", "back_level"])
+    ]
+    # Cover counted against the defenders already beyond the arc.
+    surplus = (lost["attackers_back"] - lost["defenders_back"]).clip(lower=0, upper=2)
+    by_surplus = [rate(group, {0: "level or fewer", 1: "one more", 2: "two or more"}[int(level)]) for level, group in lost.groupby(surplus)]
+    # When exactly one player is back, does it matter who it is?
+    one_back = lost[lost["attackers_back"] == 1]
+    by_who = [rate(one_back[one_back["shooter_back"] == flag], label) for flag, label in ((False, "another player"), (True, "the shooter"))]
+    # How deep the deepest attacker is, in bands along the court.
+    bands = pd.cut(lost["deepest_attacker_m"], [-np.inf, *DEPTH_BANDS_M, np.inf], labels=["inside the arc", "arc to 9 m", "beyond 9 m"])
+    by_depth = [rate(group, str(label)) for label, group in lost.groupby(bands, observed=True)]
+
+    crash, back = _joint_slopes(lost, "quick_score")
+    return {
+        "id": "quick_strike",
+        "grid": grid,
+        "by_surplus_over_defenders_back": by_surplus,
+        "one_back_by_who": by_who,
+        "by_deepest_attacker": by_depth,
+        "depth_bands_m": DEPTH_BANDS_M,
+        "window_s": QUICK_STRIKE_S,
+        "back_depth_m": BACK_DEPTH_M,
+        "quick_score_rate": float(lost["quick_score"].mean()),
+        "by_crashers": table("crash_level", {1: "0-1", 2: "2", 3: "3+"}),
+        "by_attackers_back": table("back_level", {0: "0", 1: "1", 2: "2+"}),
+        "quick_score_pp_per_crasher": float(crash * 100),
+        "quick_score_pp_per_crasher_ci": tuple(v * 100 for v in _cluster_bootstrap(shots, crash_slope)),
+        "quick_score_pp_per_attacker_back": float(back * 100),
+        "quick_score_pp_per_attacker_back_ci": tuple(v * 100 for v in _cluster_bootstrap(shots, back_slope)),
+        "attacker_back_stable_games": _leave_one_game_out(shots, lambda s: back_slope(s) < 0),
+        "defensive_rebounds": int(len(lost)),
+    }
+
+
+def finding_uncontested(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
+    """How many rebounds the defence takes with no attacker near, and how much attackers move."""
+    secured = shots[shots["player_rebound"]]
+    defensive = secured[~secured["offensive_rebound"]].dropna(subset=["nearest_attacker_at_rebound_m"])
+    offensive = secured[secured["offensive_rebound"]].dropna(subset=["nearest_defender_at_rebound_m"])
+    free = defensive.assign(free=(defensive["nearest_attacker_at_rebound_m"] > UNCONTESTED_M).astype(float))
+
+    attackers = players[players["offense"]].merge(shots[["shot_id", "shooter_id"]], on="shot_id")
+    closed = attackers["release_rim_m"] - attackers["rim_rim_m"]
+    in_range = attackers[(attackers["release_rim_m"] >= NEAR_RIM_M) & (attackers["release_rim_m"] < 2 * NEAR_RIM_M)]
+    in_range = in_range[in_range["player_id"] != in_range["shooter_id"]]
+    lengths = pd.cut(free["rebound_rim_m"], [-np.inf, 1.5, 3.0, 5.0, np.inf], labels=["under 1.5 m", "1.5-3 m", "3-5 m", "over 5 m"])
+    return {
+        "id": "uncontested",
+        "by_shot_class": [
+            {"label": name, "share": float(group["free"].mean()), "shots": int(len(group))}
+            for name, group in ((name, free[free["shot_class"] == name]) for name in SHOT_CLASSES)
+        ] if "shot_class" in free else [],
+        "by_rebound_length": [
+            {"label": str(label), "share": float(group["free"].mean()), "shots": int(len(group))}
+            for label, group in free.groupby(lengths, observed=True)
+        ],
+        "radius_m": UNCONTESTED_M,
+        "uncontested_defensive_share": float(free["free"].mean()),
+        "uncontested_defensive_ci": _cluster_bootstrap(free, lambda s: s["free"].mean()),
+        "uncontested_offensive_share": float((offensive["nearest_defender_at_rebound_m"] > UNCONTESTED_M).mean()),
+        "defensive_rebounds": int(len(defensive)),
+        "offensive_rebounds": int(len(offensive)),
+        "attackers_closing_under_half_metre": float((closed < 0.5).mean()),
+        "attackers_closing_over_one_metre": float((closed > 1.0).mean()),
+        "in_range_band_m": (NEAR_RIM_M, 2 * NEAR_RIM_M),
+        "in_range_attackers_per_miss": float(len(in_range) / len(shots)),
+        "in_range_reached_zone": float((in_range["rim_rim_m"] < NEAR_RIM_M).mean()),
+    }
+
+
+def all_findings(
+    shots: pd.DataFrame, players: pd.DataFrame, chances: pd.DataFrame | None = None, team_games: pd.DataFrame | None = None
+) -> dict:
+    importance = [
+        finding_potential(shots),
+        finding_helpers_in_zone(shots),
+        finding_zone_presence(shots),
+        finding_quick_strike(shots),
+        finding_uncontested(shots, players),
+    ]
+    if chances is not None and team_games is not None:
+        importance = [finding_frequency(chances, team_games), finding_second_chance(chances, shots), *importance]
+    return {
+        "importance": importance,
         "scope": {
             "games": int(shots["game_id"].nunique()),
             "missed_field_goals": int(len(shots)),

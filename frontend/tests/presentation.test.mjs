@@ -157,3 +157,28 @@ test('browser contest matches the Python contest on the same inputs', () => {
   assert.ok(Math.abs(shares[0] - 0.7275407913628835) < 1e-9);
   assert.equal(contestProbabilities([{ ...players[0], outOfContest: true }, players[1]], cell, c)[0], 0);
 });
+
+import { axisMax, barShare, findingById, interval, percent, signed } from '../src/evidenceMath.ts';
+
+test('evidence bars share a readable axis and never vanish or overflow', () => {
+  assert.equal(axisMax([0.213, 0.083, 0.043], 0.05), 0.25);
+  assert.equal(axisMax([0.25], 0.05), 0.25);
+  assert.equal(axisMax([], 5), 5);
+  assert.equal(barShare(0.125, 0.25), 0.5);
+  assert.equal(barShare(0, 0.25), 0.01);
+  assert.equal(barShare(9, 0.25), 1);
+  assert.equal(barShare(0, 20, 0), 0);
+});
+
+test('evidence figures are printed from the report, with sign and interval', () => {
+  assert.equal(percent(0.354), '35%');
+  assert.equal(percent(0.089, 1), '8.9%');
+  assert.equal(interval([0.332, 0.378], 100, 0, '%'), '[33%, 38%]');
+  assert.equal(signed(-8.2), '−8.2');
+  assert.equal(signed(-0.0001, 2), '0.00');
+  assert.equal(signed(1.44), '+1.4');
+  assert.equal(findingById([{ id: 'presence', radius_m: 3 }], 'presence').radius_m, 3);
+  assert.equal(findingById([], 'presence'), undefined);
+});
+
+

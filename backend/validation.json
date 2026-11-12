@@ -3,23 +3,23 @@
   "games": 10,
   "shots": 655,
   "weighted": {
-    "choiceLogLoss": 2.2423867678,
+    "choiceLogLoss": 2.2487809997,
     "topOneAccuracy": 0.1648854962,
-    "teamOrbBrier": 0.2174465699,
+    "teamOrbBrier": 0.2090629444,
     "uniformChoiceLogLoss": 2.4849066498,
     "uniformTopOneAccuracy": 0.0833333333,
-    "baselineTeamOrbBrier": 0.2228985936
+    "baselineTeamOrbBrier": 0.2159178946
   },
   "perGame": [
-    {"gameId": 114086, "shots": 57, "choiceLogLoss": 2.2279413663, "topOneAccuracy": 0.1754385965, "teamOrbBrier": 0.2183701761},
-    {"gameId": 114099, "shots": 82, "choiceLogLoss": 2.3211639428, "topOneAccuracy": 0.1707317073, "teamOrbBrier": 0.1984516465},
-    {"gameId": 114169, "shots": 79, "choiceLogLoss": 2.2241752961, "topOneAccuracy": 0.2025316456, "teamOrbBrier": 0.2060754283},
-    {"gameId": 114234, "shots": 57, "choiceLogLoss": 2.3588688570, "topOneAccuracy": 0.1228070175, "teamOrbBrier": 0.2223784374},
-    {"gameId": 114243, "shots": 78, "choiceLogLoss": 2.3080463460, "topOneAccuracy": 0.1538461538, "teamOrbBrier": 0.2220329570},
-    {"gameId": 178442, "shots": 64, "choiceLogLoss": 2.2758278169, "topOneAccuracy": 0.1093750000, "teamOrbBrier": 0.2223752400},
-    {"gameId": 179612, "shots": 62, "choiceLogLoss": 2.1987089304, "topOneAccuracy": 0.0806451613, "teamOrbBrier": 0.2331000128},
-    {"gameId": 184439, "shots": 65, "choiceLogLoss": 2.1095131062, "topOneAccuracy": 0.2307692308, "teamOrbBrier": 0.2106255818},
-    {"gameId": 188630, "shots": 54, "choiceLogLoss": 2.0835086780, "topOneAccuracy": 0.2222222222, "teamOrbBrier": 0.2056009957},
-    {"gameId": 191313, "shots": 57, "choiceLogLoss": 2.2744120879, "topOneAccuracy": 0.1754385965, "teamOrbBrier": 0.2448409665}
+    {"gameId": 114086, "shots": 57, "choiceLogLoss": 2.2133106226, "topOneAccuracy": 0.1754385965, "teamOrbBrier": 0.2184494224},
+    {"gameId": 114099, "shots": 82, "choiceLogLoss": 2.2858124482, "topOneAccuracy": 0.1707317073, "teamOrbBrier": 0.1967821184},
+    {"gameId": 114169, "shots": 79, "choiceLogLoss": 2.2372658749, "topOneAccuracy": 0.2025316456, "teamOrbBrier": 0.2047226245},
+    {"gameId": 114234, "shots": 57, "choiceLogLoss": 2.3686170741, "topOneAccuracy": 0.1228070175, "teamOrbBrier": 0.2232880429},
+    {"gameId": 114243, "shots": 78, "choiceLogLoss": 2.3022457692, "topOneAccuracy": 0.1538461538, "teamOrbBrier": 0.2226719159},
+    {"gameId": 178442, "shots": 64, "choiceLogLoss": 2.3019555960, "topOneAccuracy": 0.1093750000, "teamOrbBrier": 0.1995729594},
+    {"gameId": 179612, "shots": 62, "choiceLogLoss": 2.2318155660, "topOneAccuracy": 0.0806451613, "teamOrbBrier": 0.2040997613},
+    {"gameId": 184439, "shots": 65, "choiceLogLoss": 2.1225194660, "topOneAccuracy": 0.2307692308, "teamOrbBrier": 0.1935887874},
+    {"gameId": 188630, "shots": 54, "choiceLogLoss": 2.1103021804, "topOneAccuracy": 0.2222222222, "teamOrbBrier": 0.1907336934},
+    {"gameId": 191313, "shots": 57, "choiceLogLoss": 2.2878609638, "topOneAccuracy": 0.1754385965, "teamOrbBrier": 0.2415757426}
   ]
 }

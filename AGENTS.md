@@ -28,6 +28,7 @@ Before the Bounce is a React/FastAPI application for exploring observed basketba
 - `frontend/src/App.tsx`: application state, API loading, and page composition.
 - `frontend/src/ReboundCanvas.tsx`: observed replay and probabilistic simulation.
 - `frontend/src/PlayDesigner.tsx`: draggable counterfactual and coaching profiles.
+- `frontend/src/Evidence.tsx`: opening screen of observed findings, read from `backend/insights.json`.
 - `backend/main.py`: read-only FastAPI endpoints.
 - `src/beforethebounce/`: data preparation, models, landing surfaces, and assignments.
 

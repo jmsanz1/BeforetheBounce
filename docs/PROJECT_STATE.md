@@ -1,11 +1,13 @@
 # Current project state
 
-Last updated: 2026-10-20.
-Verification: frontend build, 14 presentation tests and all Python tests passed. Browser check of Real play with the new "How many to send" curve and the "Inside gained" column on the Mills plays.
+Last updated: 2026-11-12.
+Verification: on 2026-11-12, frontend build, 16 presentation tests and all Python tests passed; `scripts/rebound_insights.py` regenerates `backend/insights.json` identically, and every field the evidence types declare is present in it. The last browser check of the evidence screen dates from 2026-11-10, before the 2026-11-11 dashboard rework.
 
 ## Product now
 
 Before the Bounce is a React/FastAPI app using SkillCorner ACB data to compare observed rebound movement with modelled recommendations. It is the Analytics Cup 2.0 basketball entry. The earlier Streamlit prototype has been retired and deleted; this repository is the only implementation.
+
+The app has two screens, switched from the top bar. **Why it matters** opens first and shows the observed findings of `docs/INSIGHTS.md` as a one-screen dashboard of six KPI cards with a Details dialog each, read from `backend/insights.json`. **Decision lab** (`/#lab`) holds Real play, Simulations and Play Designer, unchanged.
 
 Real play has two synchronized courts and five stages: Build-up, Landing heatmap, Player routes, Heatmap coverage, Shot & rebound. One Still/Playback switch, Play/Pause, restart, speed, and shot clock control both courts. Phase buttons seek during playback. Selecting a player name pauses on that individual's routes in both courts.
 
@@ -35,11 +37,14 @@ Play Designer still offers aggressive, balanced and defensive profiles, draggabl
 
 All figures below are current-model results unless marked otherwise.
 
-- Descriptive findings, `docs/INSIGHTS.md`: a miss is a 2.18-point swing [1.91, 2.46]; bodies at the rim at arrival, odds ratio 1.64 per attacker [1.22, 2.17] against 1.24 at release; each extra crasher +10.0 pp OREB, +14.7 pp opponent transition, −0.04 opponent points [−0.17, 0.12], net +0.18 points per miss [0.04, 0.35], positive in 10/10 leave-one-game-out samples; inside position odds ratio 1.78; nearest team at release wins 67.4%, at rim 82.0%; weak side 50.2% [41.7, 56.3]; three-point misses median 2.06 m from the rim.
+- Corrected 2026-11-11: an offensive rebound is worth 1.12 points [0.88, 1.38] net of the opponent's next possession in both branches. The earlier "2.18-point swing" double-counted the opponent's possession and is void wherever it still appears; +10 pp of offensive-rebound rate is about 3.7 points per game, and an extra crasher nets +0.12 points per miss [0.01, 0.22].
+- Added 2026-11-11: per team and game 10.3 of 32.8 misses won back, 6.3 lost with no attacker within 2 m; +10.2 pp of offensive rebound per teammate of the shooter in a shot-sized zone [5.2, 15.1] (close 2 m, others 3 m); with one player back, quick scores 7.3% if a teammate, 13.5% if the shooter (37 cases); uncontested defensive rebounds 19% under 1.5 m, 56% at 3–5 m.
+- Why the rebound matters, `docs/INSIGHTS.md` part one: 35.4% of chances end in a missed field goal [33.2, 37.8]; second-chance points are 8.9% of all points and exceed the final margin in 8/10 games, although the higher-OREB team won only 4/10; a second chance is worth 0.84 points, the same as a first half-court chance, in 2.9 s against 14.3 s; the defence outnumbers the attack within 3 m of the rim on 66.3% of misses; quick scores conceded after a defensive rebound are 21.3% with no attacker back, 8.3% with one, 4.3% with two or more, −8.2 pp per attacker back [−13.2, −3.1] against −1.4 pp per crasher [−6.7, 4.4]; 31.1% of defensive rebounds are secured with no attacker within 2 m.
+- How it is won, part two, regenerated 2026-11-10 with the corrected rebound label (observed OREB 31.5%, not 33.4%): bodies at the rim at arrival, odds ratio 1.66 per attacker [1.22, 2.23] against 1.26 at release; each extra crasher +9.6 pp OREB, +14.4 pp opponent transition, −0.06 opponent points [−0.19, 0.10], net +0.12 points per miss [0.01, 0.22], positive in 10/10 leave-one-game-out samples; inside position odds ratio 1.99; nearest team at release wins 67.4%, at rim 82.0%; weak side 50.2% [41.7, 56.3]; three-point misses median 2.06 m from the rim.
 - Contest, leave-one-game-out over 577 misses: log loss 0.962 (hand-set 1.212, uniform 2.303), top-one 69.2% (62.7%), team Brier 0.136 (0.148; prevalence 0.203). Mean offensive share 28.5% against 28.4% observed; the hand-set race said 20.6%.
-- Positioning layer against real outcomes, both surface and contest held out by game, 655 misses: Brier 0.212 against 0.223 prevalence, AUC 0.645, calibrated by fifth from 16.9%/17.6% to 46.0%/47.3%. Attack coverage quartiles: 20.7%, 34.1%, 33.7%, 45.1% offensive rebound; odds ratio 1.31 [1.17, 1.46] per 10 points of coverage.
-- Choice-model validation is unchanged: 655 shots, 10 held-out games, log loss 2.242 vs 2.485, top-one 16.5% vs 8.3%, team Brier 0.217 vs 0.223.
-- Balanced opportunity report, 436 observed defensive rebounds: 108.28 holding release positions against 133.37 under the plan, +25.09. The 2026-10-05 figures are void.
+- Positioning layer against real outcomes, both surface and contest held out by game, 655 misses, rerun 2026-11-10 with the corrected label: Brier 0.205 against 0.216 prevalence, AUC 0.643, calibrated by fifth from 16.9%/16.0% to 46.0%/42.7%. Attack coverage quartiles: 17.7%, 33.5%, 32.5%, 42.1% offensive rebound; odds ratio 1.32 [1.15, 1.51] per 10 points of coverage.
+- Choice-model validation, rerun 2026-11-10 on the corrected label: 655 shots, 10 held-out games, log loss 2.249 vs 2.485, top-one 16.5% vs 8.3%, team Brier 0.209 vs 0.216.
+- Balanced opportunity report, rerun 2026-11-10, 449 observed defensive rebounds: 111.12 holding release positions against 138.00 under the plan, +26.89. Earlier figures are void.
 - Ten public games cannot support player-specific talent or causal claims.
 
 ## Correction checklist
@@ -76,6 +81,11 @@ Keep appending here so a resumed session does not have to re-derive the thread.
 | 24 | P6: validate the positioning policy against real outcomes | Done 2026-10-20, correlational | `scripts/validate_positioning.py`; `METHODOLOGY.md` validation |
 | 25 | Rerun the opportunity report with the current model | Done 2026-10-20 | `OPPORTUNITY_REPORT.md` |
 | 26 | Point 4 of the plan: separate the core into a library, online demo, README figures | Open, deliberately left for the end | `COMPETITION.md` |
+| 27 | Justify the project: show from the data that the offensive rebound matters, with advanced KPIs (zone presence, its outcome, the quick basket after a defensive rebound) | Done 2026-11-10: five findings, A to E | `INSIGHTS.md` part one; `insights.py` |
+| 28 | 13 team rebounds are labelled offensive by the `defensive` flag although the defence got the ball | Done 2026-11-10, a minor correction (2% of misses, no finding changed direction): one shared label, caches rebuilt, validations and opportunity report rerun; contest coefficients and plan diagnostics unchanged | `L-2026-11-10-01` |
+| 30 | Evidence screen as a one-screen dashboard of short KPI cards with a Details view; KPIs reworked: own rebounds in play, value of a rebound, teammates in a shot-sized zone, who stays back, rebounds given away by shot type, inside position | Done 2026-11-11 | `Evidence.tsx`; `INSIGHTS.md` |
+| 29 | Final version of the app: a screen with the statistics that explain why the analysis matters, with charts, ahead of the demo screens | Done 2026-11-10 | `Evidence.tsx`; `DECISIONS.md`; `USAGE.md` |
+| 31 | The "2.18-point swing" double-counted the opponent's possession; value an offensive rebound net of the opponent's next possession in both branches | Done 2026-11-11: 1.12 points [0.88, 1.38]; README, evidence screen and INSIGHTS updated | `L-2026-11-11-01` |
 
 ## Current measurements
 
@@ -92,7 +102,7 @@ The defence no longer answers every route, and the mean inside position won by a
 
 ## Working state and next steps
 
-All of the above is local and uncommitted until the end of this session's commit. No push or deployment was requested.
+The 2026-10-20 work is committed on `rebound-insights-and-fitted-model`. The 2026-11-10 and 2026-11-11 work (part one of `INSIGHTS.md`, the evidence screen and its dashboard rework, the label correction, the value correction, regenerated numbers) is local and uncommitted; it was checked complete on 2026-11-12 and is ready to commit. `measure_defence_realism.py` was not rerun; its section 1 figures date from 2026-10-20. No push or deployment was requested.
 
 Next, in the order agreed: C2 (coach the release position), then the packaging work in point 4 (library API, online demo, README figure), then the video. Open product question for the user: the automatic plan still lets a fourth rebounder go when the gain clears one percentage point; the descriptive data supports up to three crashers and has only six shots with four or more.
 

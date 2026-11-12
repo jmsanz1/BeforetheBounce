@@ -119,6 +119,19 @@ def _roster_map(game: dict) -> dict[int, dict]:
     return players
 
 
+def is_offensive_rebound(rebound: dict, shot: dict) -> bool:
+    """Who got the ball, from the rebounding team rather than the `defensive` flag.
+
+    The flag is right on player rebounds and unreliable on team rebounds: 13 of
+    the 655 cohort misses carry `defensive: false` although the ball went out
+    to the defending team, which starts the next possession. `teamId` agrees
+    with the possession change on every one of them.
+    """
+    if rebound.get("teamId") is None:
+        return not bool(rebound["defensive"])
+    return int(rebound["teamId"]) == int(shot["offTeamId"])
+
+
 def _player_row(
     game_id: int,
     shot: dict,
@@ -165,7 +178,7 @@ def _player_row(
         "actual_rebounder": roster.get(int(rebounder_id), {}).get("player", "Rebote de equipo")
         if rebounder_id is not None
         else "Rebote de equipo",
-        "actual_offensive_rebound": float(not bool(rebound["defensive"])),
+        "actual_offensive_rebound": float(is_offensive_rebound(rebound, shot)),
         "rebound_time_s": (
             (int(rebound["frame"]) - int(shot["startFrame"])) / 25.0
             if rebound.get("frame") is not None
@@ -365,8 +378,9 @@ def build_choice_dataset(data_root: str | Path, min_quality: int = 3) -> pd.Data
             candidate_rows = _add_geometry_to_rows(candidate_rows)
             base = candidate_rows[0]
             is_team = not bool(rebound.get("rebounded"))
-            candidate_rows.append(_team_row(base, offensive=True, won=is_team and not rebound["defensive"]))
-            candidate_rows.append(_team_row(base, offensive=False, won=is_team and rebound["defensive"]))
+            offensive = is_offensive_rebound(rebound, shot)
+            candidate_rows.append(_team_row(base, offensive=True, won=is_team and offensive))
+            candidate_rows.append(_team_row(base, offensive=False, won=is_team and not offensive))
             if sum(row["won"] for row in candidate_rows) != 1:
                 continue
             rows.extend(candidate_rows)

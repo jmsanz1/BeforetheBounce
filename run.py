@@ -70,6 +70,31 @@ def python_dependencies_present() -> bool:
     return True
 
 
+def project_virtualenv_python() -> Path | None:
+    """The project's own `.venv` interpreter, if one exists and is not this one."""
+    for relative in ("Scripts/python.exe", "bin/python"):
+        candidate = PROJECT_ROOT / ".venv" / relative
+        if candidate.is_file() and candidate.resolve() != Path(sys.executable).resolve():
+            return candidate
+    return None
+
+
+def rerun_in_project_virtualenv() -> None:
+    """Hand over to `.venv` when this interpreter lacks the dependencies.
+
+    Without this, a terminal whose `python` is the system interpreter would
+    install into it, or fail on `--skip-install`, although the project already
+    has a prepared environment next to this script.
+    """
+    if python_dependencies_present():
+        return
+    interpreter = project_virtualenv_python()
+    if interpreter is None:
+        return
+    print(f"\n==> Using the project environment at {interpreter.parent.parent}", flush=True)
+    raise SystemExit(subprocess.run([str(interpreter), str(Path(__file__).resolve()), *sys.argv[1:]]).returncode)
+
+
 def install_python_dependencies() -> None:
     if python_dependencies_present():
         print("    already installed")
@@ -193,8 +218,14 @@ def main() -> None:
     parser.add_argument("--skip-frontend", action="store_true", help="assume frontend/dist is current")
     parser.add_argument("--setup-only", action="store_true", help="prepare everything but do not serve")
     args = parser.parse_args()
+    rerun_in_project_virtualenv()
 
     if args.skip_install:
+        if not python_dependencies_present():
+            raise SystemExit(
+                "\n--skip-install was given, but this Python cannot import the dependencies.\n"
+                "Run `python run.py` without it, or use the interpreter of your virtual environment."
+            )
         print("\n==> Skipping dependency install")
     else:
         step("Python dependencies")
