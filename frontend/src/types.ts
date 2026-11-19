@@ -173,8 +173,9 @@ export interface AnalysisPayload {
     }[];
   } | null;
   recommendationSummary?: { action: string; reason: string };
+  longRebounds?: LongReboundSplit;
   conversion?: { baseline: number; recommended: number; gain: number };
-  surface: [number, number, number, number, boolean][];
+  surface: [number, number, number, number, boolean, number?][];
   attackers: Attacker[];
   defenders: Defender[];
   ballTrack: TrackPoint[];
@@ -359,4 +360,14 @@ export interface InsideFinding { margin_m: number; rates: RateRow[]; odds_ratio_
 export interface FlightFinding {
   release: { nearest_team_wins: number; nearest_player_wins: number };
   rim: { nearest_team_wins: number; nearest_player_wins: number };
+}
+
+export interface LongReboundSplit {
+  longM: number;
+  longShare: number;
+  longCatchS: number | null;
+  shortCatchS: number | null;
+  attackLong: number | null;
+  attackShort: number | null;
+  bestLong: { player: string; share: number } | null;
 }

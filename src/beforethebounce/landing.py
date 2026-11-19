@@ -7,6 +7,7 @@ from itertools import combinations, permutations
 import numpy as np
 import pandas as pd
 
+from .contest import with_catch_time
 from .kinematics import (
     DEFENDER_EXTRA_REACTION_S,
     REACTION_S,
@@ -108,6 +109,7 @@ def estimate_landing_surface(
         available_time_s = float(times[order][np.searchsorted(cumulative_time_weight, 0.25)])
     else:
         available_time_s = 2.0
+    surface = with_catch_time(surface, float(target["shot_distance_m"]))
     return surface, effective_samples, available_time_s
 
 
@@ -184,6 +186,7 @@ def estimate_landing_surface_at(
         available_time_s = float(times[order][np.searchsorted(cumulative_time_weight, 0.25)])
     else:
         available_time_s = 2.0
+    surface = with_catch_time(surface, float(np.hypot(float(shot_x_m) - HOOP_X_M, float(shot_y_m))))
     evidence: dict[str, float | int] = {
         "cell_x_m": float(cell_x),
         "cell_y_m": float(cell_y),

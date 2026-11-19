@@ -1,7 +1,7 @@
 # Current project state
 
-Last updated: 2026-11-12.
-Verification: on 2026-11-12, frontend build, 17 presentation tests and all Python tests passed; `scripts/rebound_insights.py` regenerates `backend/insights.json` identically. Browser check the same day through the page's DOM (the test window was too short for a useful screenshot): the six evidence cards and their Details dialogs open and close with no broken figure, the decision lab loads, and the release-advice panel fills in with the plan's own probability, with no application console errors. A visual pass at full window size is still worth doing before recording the video.
+Last updated: 2026-11-19.
+Verification: on 2026-11-19, frontend build, 19 presentation tests and all Python tests passed; `scripts/rebound_insights.py` regenerates `backend/insights.json` identically; `fit_contest.py`, `validate_positioning.py`, `plan_diagnostics.py --shots 120` and the balanced opportunity report were rerun. Browser check of the lab the same day through the page's DOM: the long-rebound note, plan summary and release advice render with no application console errors. A visual pass at full window size is still worth doing before recording the video.
 
 ## Product now
 
@@ -20,6 +20,8 @@ The model now has three estimated or measured layers where it had assertions:
 - **Pursuit.** A defender gets as far towards the contest point as they can run by the time their attacker arrives, from their own release velocity and 0.125 s later. This replaced the one-to-one travel cap.
 
 The automatic plan only names rebounders who can reach within 4.5 m of the rim and charges the distance left to the zone when reach runs out, which fixed the shooter-at-the-arc defect. Coverage, the transition rules, the rim keep-out and plan selection are unchanged from 2026-10-13.
+
+Under the plan summary, a "Long rebounds" note gives the share of likely misses that come down beyond 2.5 m, how long they stay off the rim, the attack's modelled share of long and short balls, and the attacker best placed for a long one. The contest weighs distance by that time off the rim.
 
 "Where to start from", below the curve, is proposal C2: with the displayed roles fixed it moves each planned rebounder one metre from their release position, lets the matched defender follow, and reports the step the model values most, from `GET /api/release-advice/{shot_id}`.
 
@@ -43,10 +45,10 @@ All figures below are current-model results unless marked otherwise.
 - Added 2026-11-11: per team and game 10.3 of 32.8 misses won back, 6.3 lost with no attacker within 2 m; +10.2 pp of offensive rebound per teammate of the shooter in a shot-sized zone [5.2, 15.1] (close 2 m, others 3 m); with one player back, quick scores 7.3% if a teammate, 13.5% if the shooter (37 cases); uncontested defensive rebounds 19% under 1.5 m, 56% at 3–5 m.
 - Why the rebound matters, `docs/INSIGHTS.md` part one: 35.4% of chances end in a missed field goal [33.2, 37.8]; second-chance points are 8.9% of all points and exceed the final margin in 8/10 games, although the higher-OREB team won only 4/10; a second chance is worth 0.84 points, the same as a first half-court chance, in 2.9 s against 14.3 s; the defence outnumbers the attack within 3 m of the rim on 66.3% of misses; quick scores conceded after a defensive rebound are 21.3% with no attacker back, 8.3% with one, 4.3% with two or more, −8.2 pp per attacker back [−13.2, −3.1] against −1.4 pp per crasher [−6.7, 4.4]; 31.1% of defensive rebounds are secured with no attacker within 2 m.
 - How it is won, part two, regenerated 2026-11-10 with the corrected rebound label (observed OREB 31.5%, not 33.4%): bodies at the rim at arrival, odds ratio 1.66 per attacker [1.22, 2.23] against 1.26 at release; each extra crasher +9.6 pp OREB, +14.4 pp opponent transition, −0.06 opponent points [−0.19, 0.10], net +0.12 points per miss [0.01, 0.22], positive in 10/10 leave-one-game-out samples; inside position odds ratio 1.99; nearest team at release wins 67.4%, at rim 82.0%; weak side 50.2% [41.7, 56.3]; three-point misses median 2.06 m from the rim.
-- Contest, leave-one-game-out over 577 misses: log loss 0.962 (hand-set 1.212, uniform 2.303), top-one 69.2% (62.7%), team Brier 0.136 (0.148; prevalence 0.203). Mean offensive share 28.5% against 28.4% observed; the hand-set race said 20.6%.
-- Positioning layer against real outcomes, both surface and contest held out by game, 655 misses, rerun 2026-11-10 with the corrected label: Brier 0.205 against 0.216 prevalence, AUC 0.643, calibrated by fifth from 16.9%/16.0% to 46.0%/42.7%. Attack coverage quartiles: 17.7%, 33.5%, 32.5%, 42.1% offensive rebound; odds ratio 1.32 [1.15, 1.51] per 10 points of coverage.
+- Contest, leave-one-game-out over 577 misses, with the time-off-the-rim term added 2026-11-19: log loss 0.944 (0.962 without the term, hand-set 1.212, uniform 2.303), 1.088 against 1.124 on the 159 rebounds beyond 2.5 m, better in 7 of 10 held-out games; top-one 68.5% (69.2% without, hand-set 62.7%), team Brier 0.135 (0.136; prevalence 0.203). Catch time 0.56 s + 0.125 s per metre from the rim + 0.021 s per metre of shot; ball height after the rim barely varies (median 3.45–3.59 m) and is not used.
+- Positioning layer against real outcomes, both surface and contest held out by game, 655 misses, rerun 2026-11-19: Brier 0.204 against 0.216 prevalence, AUC 0.646, calibrated by fifth from 16.8%/16.0% to 46.1%/44.3%. Attack coverage quartiles: 17.7%, 33.5%, 32.5%, 42.1% offensive rebound; odds ratio 1.32 [1.15, 1.51] per 10 points of coverage.
 - Choice-model validation, rerun 2026-11-10 on the corrected label: 655 shots, 10 held-out games, log loss 2.249 vs 2.485, top-one 16.5% vs 8.3%, team Brier 0.209 vs 0.216.
-- Balanced opportunity report, rerun 2026-11-10, 449 observed defensive rebounds: 111.12 holding release positions against 138.00 under the plan, +26.89. Earlier figures are void.
+- Balanced opportunity report, rerun 2026-11-19, 449 observed defensive rebounds: 111.87 holding release positions against 137.34 under the plan, +25.47. Earlier figures are void.
 - Ten public games cannot support player-specific talent or causal claims.
 
 ## Correction checklist
@@ -87,6 +89,7 @@ Keep appending here so a resumed session does not have to re-derive the thread.
 | 28 | 13 team rebounds are labelled offensive by the `defensive` flag although the defence got the ball | Done 2026-11-10, a minor correction (2% of misses, no finding changed direction): one shared label, caches rebuilt, validations and opportunity report rerun; contest coefficients and plan diagnostics unchanged | `L-2026-11-10-01` |
 | 30 | Evidence screen as a one-screen dashboard of short KPI cards with a Details view; KPIs reworked: own rebounds in play, value of a rebound, teammates in a shot-sized zone, who stays back, rebounds given away by shot type, inside position | Done 2026-11-11 | `Evidence.tsx`; `INSIGHTS.md` |
 | 29 | Final version of the app: a screen with the statistics that explain why the analysis matters, with charts, ahead of the demo screens | Done 2026-11-10 | `Evidence.tsx`; `DECISIONS.md`; `USAGE.md` |
+| 33 | A long rebound stays up longer and should favour the player outside; measure the ball's height or time off the rim | Done 2026-11-19: rim-to-catch time enters the contest, height measured and not needed; "Long rebounds" note in the lab | `METHODOLOGY.md` time off the rim; `DECISIONS.md` |
 | 32 | Open question of 2026-10-20: should the automatic plan send a fourth rebounder? Left to Claude's judgement | Done 2026-11-12: capped at three, larger plans remain manual | `DECISIONS.md`; `METHODOLOGY.md` coordinated assignment |
 | 31 | The "2.18-point swing" double-counted the opponent's possession; value an offensive rebound net of the opponent's next possession in both branches | Done 2026-11-11: 1.12 points [0.88, 1.38]; README, evidence screen and INSIGHTS updated | `L-2026-11-11-01` |
 
@@ -94,9 +97,9 @@ Keep appending here so a resumed session does not have to re-derive the thread.
 
 First 120 catalogue shots, `python scripts/plan_diagnostics.py --shots 120`:
 
-- Rerun 2026-11-12 with the three-rebounder cap. Rebounder count: two in 60, one in 30, three in 28, nobody in 2 (nobody can reach the rebounding area). Plans of four fell from four to none.
-- Mean expected offensive rebound under the plan 0.278. The accumulation curve is now averaged only over shots where that many attackers can reach, so it is not comparable with earlier curves: 0.194 with one, 0.289 with two, 0.361 with three, 0.382 with four.
-- Separation, like for like: planned rebounders closing more than 1 m on the rim gain +1.28 m of inside position (sd 1.03), at least a metre in 55% of 76 pairs, lose a metre in 0%. Real crashers: +1.08 m (sd 1.30), 48.4%, 3.5% of 855 pairs.
+- Rerun 2026-11-19 with the time-off-the-rim term and the three-rebounder cap. Rebounder count: two in 57, one in 33, three in 28, nobody in 2 (nobody can reach the rebounding area).
+- Mean expected offensive rebound under the plan 0.275. The accumulation curve is averaged only over shots where that many attackers can reach: 0.194 with one, 0.287 with two, 0.358 with three, 0.376 with four.
+- Separation, like for like: planned rebounders closing more than 1 m on the rim gain +1.25 m of inside position (sd 1.07), at least a metre in 53% of 74 pairs, lose a metre in 0%. Real crashers: +1.08 m (sd 1.30), 48.4%, 3.5% of 855 pairs.
 - Section 1 measure, `python scripts/measure_defence_realism.py --api http://127.0.0.1:8000`, first 24 shots: modelled separation change mean −0.15 m, sd 1.02, attacker gains a metre in 17.5% (real 27.4%, previously 0.0%), changes under 0.25 m in 24.2% (real 15.0%, previously 60.0%).
 
 ## Known limiting defect

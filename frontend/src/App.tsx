@@ -4,6 +4,7 @@ import DecisionCurve from "./DecisionCurve";
 import Evidence from "./Evidence";
 import PlayDesigner from "./PlayDesigner";
 import ReleaseAdvicePanel from "./ReleaseAdvicePanel";
+import { longReboundLines } from "./longRebounds";
 import ReboundCanvas, { type PlaybackCommand } from "./ReboundCanvas";
 import type { ComparisonPhase } from "./timeline";
 import { heatmapCoverage, observedCoverage, recommendedCoverage } from "./coverage";
@@ -289,6 +290,10 @@ export default function App() {
               <p className="plan-summary-action">{displayed.recommendationSummary.action}</p>
               <p className="plan-summary-reason">{displayed.recommendationSummary.reason}</p>
             </section>}
+            {(() => {
+              const lines = longReboundLines(displayed.longRebounds);
+              return lines && <p className="long-rebound-note" role="note"><strong>Long rebounds.</strong> {lines.lead} {lines.detail}</p>;
+            })()}
             <section className={`metric-strip ${busy ? "is-refreshing" : ""}`}>
               <Metric label="Offensive rebound chance" value={offensiveRebound == null ? "—" : `${Math.round(100 * offensiveRebound)}%`} detail={roles ? "Selected roles · model estimate" : "Recommended plan · model estimate"} />
               <Metric label={activeView === "designer" ? "Estimated ball to rim" : "Observed ball to rim"} value={`${(activeView === "designer" ? displayed.metrics.estimatedRimArrivalS : displayed.observedRimTimeS ?? displayed.metrics.estimatedRimArrivalS).toFixed(2)} s`} accent="#66d1ff" />

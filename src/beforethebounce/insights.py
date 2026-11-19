@@ -175,6 +175,11 @@ def load_rebound_events(data_root: str | Path, min_quality: int = 3) -> tuple[pd
                     "shot_distance_m": float(shot["distance"]) * FT_TO_M,
                     "offensive_rebound": offensive,
                     "player_rebound": bool(rebound.get("rebounded")),
+                    # Seconds from the ball reaching the rim (the shot's end
+                    # frame) to the rebound being secured.
+                    "catch_s": (rebound["frame"] - shot["endFrame"]) / FPS
+                    if rebound.get("frame") is not None and shot.get("endFrame") is not None
+                    else np.nan,
                     "rebounder_id": int(rebound["rebounderId"]) if rebound.get("rebounderId") is not None else -1,
                     "rebound_x_ft": float(rebound_xy[0]),
                     "rebound_y_ft": float(rebound_xy[1]),

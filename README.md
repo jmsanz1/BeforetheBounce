@@ -56,7 +56,7 @@ Leave-one-game-out evaluation of the rebound-winner choice model, 655 shots acro
 
 Reproduce with `python scripts/validate.py` (add `--json` for the machine-readable report).
 
-Modest gains on a small sample. The positioning layer is checked separately (`python scripts/validate_positioning.py`): with each game held out of both the landing surface and the fitted contest, real rim-time positions predict the outcome with Brier 0.205 against 0.216, calibrated from 16% to 43%, and the offence wins 18% of misses in the lowest quartile of attack coverage against 42% in the highest. The quantities the plan optimises track real rebounds; that does not prove a recommended move would have won one.
+Modest gains on a small sample. The positioning layer is checked separately (`python scripts/validate_positioning.py`): with each game held out of both the landing surface and the fitted contest, real rim-time positions predict the outcome with Brier 0.204 against 0.216, calibrated from 16% to 44%, and the offence wins 18% of misses in the lowest quartile of attack coverage against 42% in the highest. The quantities the plan optimises track real rebounds; that does not prove a recommended move would have won one.
 
 ## Method, in one paragraph
 

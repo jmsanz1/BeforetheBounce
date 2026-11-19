@@ -140,7 +140,7 @@ test('matched defenders follow every role with the same progress and shooter del
   assert.equal(JSON.stringify(data), before);
 });
 
-import { contestProbabilities, contestUtility } from '../src/contest.ts';
+import { catchTime, contestProbabilities, contestUtility } from '../src/contest.ts';
 
 test('browser contest matches the Python contest on the same inputs', () => {
   // Reference values from beforethebounce.contest with the same coefficients.
@@ -156,6 +156,24 @@ test('browser contest matches the Python contest on the same inputs', () => {
   const shares = contestProbabilities(players, cell, c);
   assert.ok(Math.abs(shares[0] - 0.7275407913628835) < 1e-9);
   assert.equal(contestProbabilities([{ ...players[0], outOfContest: true }, players[1]], cell, c)[0], 0);
+});
+
+test('browser contest gives distance less weight the longer the ball is off the rim, as Python does', () => {
+  // Reference values from beforethebounce.contest, ContestCoefficients(-2.9, 0.4, 0.57, -0.84, 1.3, 0.33, 0.55, 0.125, 0.02), 7 m shot.
+  const c = { distance: -2.9, defender: 0.4, approach: 0.57, hoopSide: -0.84, distanceTime: 1.3, frictionDistance: 0.33,
+    catchIntercept: 0.55, catchPerCell: 0.125, catchPerShot: 0.02, shotDistance: 7 };
+  const h = -12.7254;
+  const players = [
+    { start: [h + 6, 0], end: [h + 3, 0], defender: false, friction: 1 },
+    { start: [h + 1, 0.5], end: [h + 1, 0.5], defender: true },
+  ];
+  const cell = [h + 2, 1];
+  assert.ok(Math.abs(catchTime(cell, c) - 0.9695084971874738) < 1e-9);
+  assert.ok(Math.abs(contestUtility(players[0], cell, c) - -1.3158120243131193) < 1e-9);
+  assert.ok(Math.abs(contestUtility(players[1], cell, c) - -2.2731720794660393) < 1e-9);
+  assert.ok(Math.abs(contestProbabilities(players, cell, c)[0] - 0.7225929329702999) < 1e-9);
+  // A ball that comes down farther out stays up longer.
+  assert.ok(catchTime([h + 5, 0], c) > catchTime([h + 1.5, 0], c));
 });
 
 import { axisMax, barShare, findingById, interval, percent, signed } from '../src/evidenceMath.ts';
@@ -195,4 +213,16 @@ test('release advice is worded as a modelled counterfactual and stays silent und
   assert.match(adviceLine(still, 1), /^Already well placed/);
   assert.match(adviceHeadline({ ...advice, best: null }), /^No single step of a metre/);
   assert.match(adviceHeadline({ ...advice, players: [], best: null }), /no rebounder/);
+});
+
+import { longReboundLines } from '../src/longRebounds.ts';
+
+test('long-rebound note reports the split from the payload and stays quiet when there is none', () => {
+  const split = { longM: 2.5, longShare: 0.412, longCatchS: 1.202, shortCatchS: 0.914, attackLong: 0.11, attackShort: 0.569, bestLong: { player: 'Khalifa Diop', share: 0.11 } };
+  const lines = longReboundLines(split);
+  assert.equal(lines.lead, '41% of likely misses come down more than 2.5 m from the rim, staying off the rim about 1.2 s against 0.9 s for the short ones.');
+  assert.equal(lines.detail, 'In the model, this plan wins 11% of the long rebounds and 57% of the short ones. Best placed for a long ball: Khalifa Diop (11%).');
+  assert.equal(longReboundLines(undefined), null);
+  assert.equal(longReboundLines({ ...split, longShare: 0.02 }), null);
+  assert.ok(!longReboundLines({ ...split, bestLong: null }).detail.includes('Best placed'));
 });

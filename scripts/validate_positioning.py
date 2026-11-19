@@ -38,10 +38,10 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from backend.main import _choices  # noqa: E402
 from beforethebounce.contest import (  # noqa: E402
-    ContestCoefficients,
+    contest_data,
     contest_features,
-    fit_conditional_logit,
-    training_tensor,
+    fit_contest,
+    with_catch_time,
     win_probabilities,
 )
 from beforethebounce.data import default_data_root  # noqa: E402
@@ -64,11 +64,8 @@ def main() -> None:
     shots, players = load_rebound_events(default_data_root(PROJECT_ROOT))
     choices = _choices()
     shooters = choices[choices["shooter"] == 1].set_index("shot_id")
-    x, y, games, _ = training_tensor(shots, players)
-    coefficients = {
-        game: ContestCoefficients(*map(float, fit_conditional_logit(x[games != game], y[games != game])))
-        for game in np.unique(games)
-    }
+    data = contest_data(shots, players)
+    coefficients = {game: fit_contest(data, data.games != game) for game in np.unique(data.games)}
     by_shot = {shot_id: frame.sort_values("player_id") for shot_id, frame in players.groupby("shot_id")}
     rows = []
     for shot in shots.itertuples():
@@ -87,7 +84,11 @@ def main() -> None:
         start = court[["release_x_m", "release_y_m"]].to_numpy(dtype=float)
         rim = court[["rim_x_m", "rim_y_m"]].to_numpy(dtype=float)
         offence = court["offense"].astype(bool).to_numpy()
-        share = win_probabilities(contest_features(start, rim, (~offence).astype(float), cells), coefficients[shot.game_id])
+        c = coefficients[shot.game_id]
+        catch = with_catch_time(surface, float(context["shot_distance_m"]), c)["catch_s"].to_numpy(dtype=float)
+        share = win_probabilities(
+            contest_features(start, rim, (~offence).astype(float), cells, catch_s=catch), c
+        )
         attack = float(mass @ share[offence].sum(axis=0))
         near = np.linalg.norm(cells[:, None, :] - rim[None, offence, :], axis=2) <= COVERAGE_RADIUS_M
         coverage = float(mass[near.any(axis=1)].sum())

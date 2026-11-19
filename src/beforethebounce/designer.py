@@ -7,7 +7,7 @@ from itertools import permutations
 import numpy as np
 import pandas as pd
 
-from .contest import contest_features, load_coefficients, win_probabilities
+from .contest import LONG_REBOUND_M, contest_features, load_coefficients, win_probabilities
 from .data import recompute_geometric_features
 from .landing import ROLE_TRANSITION, clear_of_the_rim
 
@@ -425,8 +425,14 @@ def simulated_offensive_rebound_probability(
     step towards half court, so geometry alone would still let them win balls
     behind them. See `contest.py` and `scripts/fit_contest.py`.
     """
-    landing = surface[["x_m", "y_m"]].to_numpy(dtype=float)
+    probabilities = _contest_shares(surface, recommendations, defenders)
     mass = surface["mass"].to_numpy(dtype=float)
+    return float(np.dot(mass, probabilities[: len(recommendations)].sum(axis=0)) / max(float(mass.sum()), 1e-12))
+
+
+def _contest_shares(surface: pd.DataFrame, recommendations: pd.DataFrame, defenders: pd.DataFrame) -> np.ndarray:
+    """Win probability of every player at every landing cell: (attackers + defenders, cells)."""
+    landing = surface[["x_m", "y_m"]].to_numpy(dtype=float)
     coefficients = load_coefficients()
     start = np.vstack([
         recommendations[["x_current", "y_current"]].to_numpy(dtype=float),
@@ -444,11 +450,55 @@ def simulated_offensive_rebound_probability(
     roles = recommendations["role"].astype(str).to_numpy() if "role" in recommendations.columns else np.array([""] * len(recommendations))
     out_of_contest = np.r_[roles == ROLE_TRANSITION, np.zeros(len(defenders), dtype=bool)]
     probabilities = win_probabilities(
-        contest_features(start, end, defender, landing, friction, coefficients.friction_distance_m),
+        contest_features(
+            start, end, defender, landing, friction, coefficients.friction_distance_m,
+            surface["catch_s"].to_numpy(dtype=float) if "catch_s" in surface.columns else None,
+        ),
         coefficients,
         out_of_contest,
     )
-    return float(np.dot(mass, probabilities[: len(recommendations)].sum(axis=0)) / max(float(mass.sum()), 1e-12))
+    return probabilities
+
+
+def long_rebound_split(
+    surface: pd.DataFrame,
+    recommendations: pd.DataFrame,
+    defenders: pd.DataFrame,
+    long_m: float = LONG_REBOUND_M,
+) -> dict:
+    """How much of the landing mass comes down long, and who wins it under this plan.
+
+    A long rebound is one that comes down more than `long_m` from the rim. It
+    stays off the rim longer, so a head start counts for less there, which is
+    where the fitted catch-time term changes the contest.
+    """
+    mass = surface["mass"].to_numpy(dtype=float)
+    mass = mass / max(float(mass.sum()), 1e-12)
+    cell_rim = np.hypot(surface["x_m"].to_numpy(dtype=float) - HOOP_X_M, surface["y_m"].to_numpy(dtype=float))
+    long = cell_rim > long_m
+    shares = _contest_shares(surface, recommendations, defenders)
+    attackers = shares[: len(recommendations)]
+    long_mass, short_mass = float(mass[long].sum()), float(mass[~long].sum())
+
+    def attack_share(mask: np.ndarray, total: float) -> float | None:
+        return float(mass[mask] @ attackers[:, mask].sum(axis=0) / total) if total > 1e-9 else None
+
+    best = None
+    if long_mass > 1e-9 and len(recommendations):
+        per_player = attackers[:, long] @ mass[long] / long_mass
+        index = int(per_player.argmax())
+        if per_player[index] > 0.0:
+            best = {"player": str(recommendations.iloc[index]["player"]), "share": float(per_player[index])}
+    catch = surface["catch_s"].to_numpy(dtype=float) if "catch_s" in surface.columns else np.zeros(len(surface))
+    return {
+        "longM": float(long_m),
+        "longShare": long_mass,
+        "longCatchS": float(mass[long] @ catch[long] / long_mass) if long_mass > 1e-9 else None,
+        "shortCatchS": float(mass[~long] @ catch[~long] / short_mass) if short_mass > 1e-9 else None,
+        "attackLong": attack_share(long, long_mass),
+        "attackShort": attack_share(~long, short_mass),
+        "bestLong": best,
+    }
 
 
 def second_chance_points(chances: pd.DataFrame, exclude_game_id: int) -> tuple[float, int]:

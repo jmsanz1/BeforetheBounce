@@ -16,7 +16,13 @@ the cell:
   covering transition" offsets: a crasher approaches, a hold player does not,
   and a player running back moves away;
 - `hoop_side`: 1 when the player is nearer the rim than the cell is, i.e. the
-  ball is coming down over their head or behind them.
+  ball is coming down over their head or behind them;
+- `distance_time`: the distance multiplied by the seconds the ball spends
+  between the rim and the catch at that cell. A long rebound stays in the air
+  longer, so a player who starts farther away has time to close the gap and
+  distance counts for less. The seconds come from a small fitted catch-time
+  model (`catch_time_s`) that uses only the cell's distance from the rim and
+  the shot distance, both known before the ball is caught.
 
 In the app the same features are evaluated at each plan's projected endpoint,
 with `approach_m` measured from release to that endpoint. Route friction is the
@@ -38,11 +44,15 @@ import pandas as pd
 from .data import FT_TO_M, HOOP_X_FT
 
 HOOP_X_M = HOOP_X_FT * FT_TO_M
-FEATURES = ("distance_m", "defender", "approach_m", "hoop_side")
+FEATURES = ("distance_m", "defender", "approach_m", "hoop_side", "distance_time")
+# A rim-to-catch time outside this window is a tracking or event-timing error.
+CATCH_WINDOW_S = (0.05, 4.0)
 # Same exchange rate as the former hand-set race: 0.4 score units per metre of
 # friction against 1/0.82 per metre of distance.
 FRICTION_DISTANCE_M = 0.33
 COEFFICIENTS_PATH = Path(__file__).with_name("contest_coefficients.json")
+# Rebounds that come down farther than this from the rim are reported apart.
+LONG_REBOUND_M = 2.5
 
 
 @dataclass(frozen=True)
@@ -51,7 +61,13 @@ class ContestCoefficients:
     defender: float
     approach_m: float
     hoop_side: float
+    distance_time: float = 0.0
     friction_distance_m: float = FRICTION_DISTANCE_M
+    # Seconds from the rim to the catch = intercept + per metre of the cell's
+    # distance from the rim + per metre of shot distance.
+    catch_intercept_s: float = 0.0
+    catch_per_cell_m_s: float = 0.0
+    catch_per_shot_m_s: float = 0.0
 
     def vector(self) -> np.ndarray:
         return np.array([getattr(self, name) for name in FEATURES], dtype=float)
@@ -63,8 +79,30 @@ class ContestCoefficients:
             "defender": self.defender,
             "approach": self.approach_m,
             "hoopSide": self.hoop_side,
+            "distanceTime": self.distance_time,
             "frictionDistance": self.friction_distance_m,
+            "catchIntercept": self.catch_intercept_s,
+            "catchPerCell": self.catch_per_cell_m_s,
+            "catchPerShot": self.catch_per_shot_m_s,
         }
+
+    def catch_time_s(self, cell_rim_m, shot_distance_m) -> np.ndarray:
+        """Expected seconds between the ball reaching the rim and the catch."""
+        return np.maximum(
+            0.0,
+            self.catch_intercept_s
+            + self.catch_per_cell_m_s * np.asarray(cell_rim_m, dtype=float)
+            + self.catch_per_shot_m_s * float(shot_distance_m),
+        )
+
+
+def with_catch_time(surface: pd.DataFrame, shot_distance_m: float, coefficients: "ContestCoefficients | None" = None) -> pd.DataFrame:
+    """Add `catch_s`, the expected rim-to-catch seconds, to every landing cell."""
+    coefficients = coefficients or load_coefficients()
+    out = surface.copy()
+    cell_rim = np.hypot(out["x_m"].to_numpy(dtype=float) - HOOP_X_M, out["y_m"].to_numpy(dtype=float))
+    out["catch_s"] = coefficients.catch_time_s(cell_rim, shot_distance_m)
+    return out
 
 
 def contest_features(
@@ -74,12 +112,15 @@ def contest_features(
     cells: np.ndarray,
     friction_m: np.ndarray | None = None,
     friction_distance_m: float = FRICTION_DISTANCE_M,
+    catch_s: np.ndarray | None = None,
 ) -> np.ndarray:
     """Feature tensor of shape (players, cells, features).
 
     `start` is each player's release position, `end` their position when the
     contest is decided (observed rim position when fitting, plan endpoint in
     the app). Friction, when given, lengthens the effective distance only.
+    `catch_s` is the rim-to-catch time of each cell; without it the
+    distance-time term is zero.
     """
     start = np.asarray(start, dtype=float)
     end = np.asarray(end, dtype=float)
@@ -94,7 +135,8 @@ def contest_features(
     if friction_m is not None:
         distance = distance + friction_distance_m * np.nan_to_num(np.asarray(friction_m, dtype=float))[:, None]
     defender_column = np.broadcast_to(np.asarray(defender, dtype=float)[:, None], distance.shape)
-    return np.stack([distance, defender_column, approach, hoop_side], axis=2)
+    seconds = np.zeros(len(cells)) if catch_s is None else np.asarray(catch_s, dtype=float).reshape(-1)
+    return np.stack([distance, defender_column, approach, hoop_side, distance * seconds[None, :]], axis=2)
 
 
 def win_probabilities(
@@ -118,15 +160,44 @@ def win_probabilities(
 # --------------------------------------------------------------------- fitting
 
 
-def training_tensor(shots: pd.DataFrame, players: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Return (X, y, game ids, offence mask) from `insights.load_rebound_events`.
+@dataclass
+class ContestData:
+    """Training rows for the contest, before the catch-time term is attached.
+
+    `x` holds the four geometric features for the ten players of each miss.
+    The fifth depends on a catch-time model, which has to be fitted inside each
+    cross-validation fold, so `tensor` adds it.
+    """
+
+    x: np.ndarray
+    y: np.ndarray
+    games: np.ndarray
+    offence: np.ndarray
+    cell_rim_m: np.ndarray
+    shot_distance_m: np.ndarray
+    catch_s: np.ndarray
+
+    def fit_catch_time(self, mask: np.ndarray | None = None) -> tuple[float, float, float]:
+        """Least squares of rim-to-catch seconds on cell and shot distance."""
+        mask = np.ones(len(self.y), dtype=bool) if mask is None else np.asarray(mask, dtype=bool)
+        valid = mask & np.isfinite(self.catch_s)
+        design = np.c_[np.ones(valid.sum()), self.cell_rim_m[valid], self.shot_distance_m[valid]]
+        return tuple(float(v) for v in np.linalg.lstsq(design, self.catch_s[valid], rcond=None)[0])
+
+    def tensor(self, catch: tuple[float, float, float]) -> np.ndarray:
+        seconds = np.maximum(0.0, catch[0] + catch[1] * self.cell_rim_m + catch[2] * self.shot_distance_m)
+        return np.concatenate([self.x, (self.x[..., 0] * seconds[:, None])[..., None]], axis=2)
+
+
+def contest_data(shots: pd.DataFrame, players: pd.DataFrame) -> ContestData:
+    """Training rows from `insights.load_rebound_events`.
 
     Only rebounds secured by a player at a known spot are used: a team rebound
     has no winner among the ten.
     """
     usable = shots[shots["player_rebound"] & shots["rebound_x_ft"].notna()]
     by_shot = {shot_id: frame for shot_id, frame in players.groupby("shot_id")}
-    xs, ys, games, offence = [], [], [], []
+    xs, ys, games, offence, cell_rim, shot_distance, catch = [], [], [], [], [], [], []
     for shot in usable.itertuples():
         court = by_shot.get(shot.shot_id)
         if court is None or len(court) != 10:
@@ -141,12 +212,34 @@ def training_tensor(shots: pd.DataFrame, players: pd.DataFrame) -> tuple[np.ndar
             court[["rim_x_m", "rim_y_m"]].to_numpy(),
             (~court["offense"].astype(bool)).to_numpy(dtype=float),
             cell,
-        )[:, 0, :]
+        )[:, 0, :4]
         xs.append(features)
         ys.append(won)
         games.append(shot.game_id)
         offence.append(court["offense"].astype(bool).to_numpy())
-    return np.array(xs), np.array(ys), np.array(games), np.array(offence)
+        cell_rim.append(float(np.hypot(cell[0, 0] - HOOP_X_M, cell[0, 1])))
+        shot_distance.append(float(shot.shot_distance_m))
+        seconds = float(getattr(shot, "catch_s", np.nan))
+        catch.append(seconds if CATCH_WINDOW_S[0] <= seconds <= CATCH_WINDOW_S[1] else np.nan)
+    return ContestData(
+        np.array(xs), np.array(ys), np.array(games), np.array(offence),
+        np.array(cell_rim), np.array(shot_distance), np.array(catch, dtype=float),
+    )
+
+
+def fit_contest(data: ContestData, mask: np.ndarray | None = None) -> ContestCoefficients:
+    """Fit the catch-time model and the conditional logit on the rows in `mask`."""
+    mask = np.ones(len(data.y), dtype=bool) if mask is None else np.asarray(mask, dtype=bool)
+    catch = data.fit_catch_time(mask)
+    beta = fit_conditional_logit(data.tensor(catch)[mask], data.y[mask])
+    return ContestCoefficients(
+        *map(float, beta),
+        catch_intercept_s=catch[0], catch_per_cell_m_s=catch[1], catch_per_shot_m_s=catch[2],
+    )
+
+
+def catch_parameters(c: ContestCoefficients) -> tuple[float, float, float]:
+    return c.catch_intercept_s, c.catch_per_cell_m_s, c.catch_per_shot_m_s
 
 
 def fit_conditional_logit(x: np.ndarray, y: np.ndarray, l2: float = 1e-3, iterations: int = 100) -> np.ndarray:
@@ -191,45 +284,66 @@ def handset_utility(x: np.ndarray) -> np.ndarray:
     return (-distance / 0.82 + state) / 0.48
 
 
-def evaluate(x: np.ndarray, y: np.ndarray, games: np.ndarray, offence: np.ndarray) -> dict:
-    """Leave-one-game-out comparison of the fitted race with the hand-set one."""
-    fitted = np.zeros_like(y)
-    for game in np.unique(games):
-        train, test = games != game, games == game
-        fitted[test] = _probabilities(x[test], fit_conditional_logit(x[train], y[train]))
-    handset = handset_utility(x)
+def _held_out(data: ContestData, with_catch_time: bool = True) -> np.ndarray:
+    """Leave-one-game-out probabilities, with or without the catch-time term."""
+    held = np.zeros_like(data.y)
+    for game in np.unique(data.games):
+        train, test = data.games != game, data.games == game
+        if with_catch_time:
+            c = fit_contest(data, train)
+            held[test] = _probabilities(data.tensor(catch_parameters(c))[test], c.vector())
+        else:
+            held[test] = _probabilities(data.x[test], fit_conditional_logit(data.x[train], data.y[train]))
+    return held
+
+
+def evaluate(data: ContestData) -> dict:
+    """Leave-one-game-out comparison with the contest without catch time and the hand-set race."""
+    fitted = _held_out(data)
+    without_catch = _held_out(data, with_catch_time=False)
+    handset = handset_utility(data.x)
     handset = np.exp(handset - handset.max(axis=1, keepdims=True))
     handset /= handset.sum(axis=1, keepdims=True)
+    y, offence = data.y, data.offence
     actual_offence = (y * offence).sum(axis=1)
+    long = data.cell_rim_m > LONG_REBOUND_M
+
+    def losses(p: np.ndarray) -> np.ndarray:
+        return -np.log(np.clip((p * y).sum(axis=1), 1e-12, 1))
 
     def metrics(p: np.ndarray) -> dict[str, float]:
         team = (p * offence).sum(axis=1)
+        loss = losses(p)
         return {
-            "log_loss": float(-np.log(np.clip((p * y).sum(axis=1), 1e-12, 1)).mean()),
+            "log_loss": float(loss.mean()),
+            "log_loss_long": float(loss[long].mean()),
             "top_one": float((p.argmax(axis=1) == y.argmax(axis=1)).mean()),
             "team_brier": float(((team - actual_offence) ** 2).mean()),
             "mean_offence_probability": float(team.mean()),
         }
 
+    gain = losses(without_catch) - losses(fitted)
+    improved = sum(float(gain[data.games == game].mean()) > 0 for game in np.unique(data.games))
     return {
         "shots": int(len(y)),
-        "games": int(len(np.unique(games))),
+        "games": int(len(np.unique(data.games))),
+        "long_rebounds": int(long.sum()),
+        "long_rebound_m": LONG_REBOUND_M,
         "observed_offence_share": float(actual_offence.mean()),
         "fitted_leave_one_game_out": metrics(fitted),
+        "without_catch_time": metrics(without_catch),
+        "catch_time_games_improved": int(improved),
         "handset": metrics(handset),
         "uniform_log_loss": float(np.log(y.shape[1])),
         "prevalence_team_brier": float(((actual_offence - actual_offence.mean()) ** 2).mean()),
     }
 
 
-def calibration_table(x: np.ndarray, y: np.ndarray, games: np.ndarray, offence: np.ndarray, bins: int = 5) -> list[dict]:
+def calibration_table(data: ContestData, bins: int = 5) -> list[dict]:
     """Held-out team probability against the observed offensive share, by quantile."""
-    held = np.zeros_like(y)
-    for game in np.unique(games):
-        train, test = games != game, games == game
-        held[test] = _probabilities(x[test], fit_conditional_logit(x[train], y[train]))
-    predicted = (held * offence).sum(axis=1)
-    actual = (y * offence).sum(axis=1)
+    held = _held_out(data)
+    predicted = (held * data.offence).sum(axis=1)
+    actual = (data.y * data.offence).sum(axis=1)
     edges = np.quantile(predicted, np.linspace(0, 1, bins + 1))
     rows = []
     for low, high in zip(edges[:-1], edges[1:]):
@@ -238,8 +352,7 @@ def calibration_table(x: np.ndarray, y: np.ndarray, games: np.ndarray, offence: 
     return rows
 
 
-def save_coefficients(beta: np.ndarray, report: dict, path: Path = COEFFICIENTS_PATH) -> None:
-    coefficients = ContestCoefficients(*map(float, beta))
+def save_coefficients(coefficients: ContestCoefficients, report: dict, path: Path = COEFFICIENTS_PATH) -> None:
     path.write_text(json.dumps({"coefficients": asdict(coefficients), "evaluation": report}, indent=2) + "\n", encoding="utf-8")
 
 

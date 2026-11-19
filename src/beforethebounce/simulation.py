@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .contest import load_coefficients
+from .contest import HOOP_X_M as CONTEST_HOOP_X_M, load_coefficients
 
 HOOP_X_M = -41.75 * 0.3048
 RIM_HEIGHT_M = 10.0 * 0.3048
@@ -102,7 +102,8 @@ def rebound_simulation_payload(
     return {
         "surface": [
             [round(float(row.x_m), 3), round(float(row.y_m), 3), float(row.mass),
-             round(float(row.relative_probability), 4), bool(row.likely)]
+             round(float(row.relative_probability), 4), bool(row.likely),
+             round(float(getattr(row, "catch_s", 0.0)), 4)]
             for row in surface.itertuples()
         ],
         "attackers": [
@@ -135,5 +136,10 @@ def rebound_simulation_payload(
         "flightTime": float(available_time_s),
         "observedRimTimeS": rim_arrival,
         "orientation": orientation,
-        "contest": load_coefficients().to_payload(),
+        "contest": {
+            **load_coefficients().to_payload(),
+            # The browser scores landings off the grid too, so it needs the
+            # shot distance to compute each spot's rim-to-catch time.
+            "shotDistance": float(np.hypot(float(shooter["x_current"]) - CONTEST_HOOP_X_M, float(shooter["y_current"]))),
+        },
     }

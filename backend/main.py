@@ -45,6 +45,7 @@ from beforethebounce.designer import (  # noqa: E402
     move_shooter_with_matched_defender,
     positions_with_following_defenders,
     proportion_support_interval,
+    long_rebound_split,
     second_chance_points,
     simulated_offensive_rebound_probability,
 )
@@ -235,6 +236,7 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
     )
     payload["conversion"] = conversion_estimate(choice_set, surface, available_time_s, recommendations, defenders)
     payload["modelRecommendation"] = model_recommendation
+    payload["longRebounds"] = long_rebound_split(surface, recommendations, defenders)
     payload["recommendationSummary"] = describe_plan(
         recommendations,
         model_recommendation or {},
