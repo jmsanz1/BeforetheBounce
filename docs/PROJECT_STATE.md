@@ -115,6 +115,8 @@ Next, in the order agreed: the packaging work in point 4 (library API, online de
 
 Pending for the Decision lab (agreed 2026-11-23, not built): a "Strategy grid" details dialog. Rows are hot-zone bodies (attack minus defense: −2, −1, 0, +1), columns are attackers back (0, 1, 2), with a shot-type selector (all, close, mid-range, three). Each cell shows extra offensive rebounds and net extra points a game against today, using the headline model (`_match_one_back_gain` design). Net = extra rebounds × 1.12 plus transition points saved, where saved = lost rebounds in the scenario × (today's transition points per lost miss 0.28 − the rate for that back level: 0.51 / 0.27 / 0.18). The +1 row is extrapolation (25 misses) and per-shot-type cells are indicative. The "three in, one back" idea (`finding_crash_splits`) also belongs in the lab redesign.
 
+Not yet analyzed (noted 2026-11-23): whether crashing and its payoff change by quarter or with a close score. The headline model does not control for score, game time or who is on court; its "What it is not" note says so.
+
 ## Resume prompt
 
 Read `AGENTS.md` and `docs/PROJECT_STATE.md`, inspect the working tree, and load only task-relevant documentation. Continue in BeforetheBounce, preserving observed tracking and existing local changes.
