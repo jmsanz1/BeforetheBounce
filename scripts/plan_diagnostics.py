@@ -1,4 +1,4 @@
-"""Summarise the automatic plan over the first catalogue shots, without the API.
+"""Summarize the automatic plan over the first catalog shots, without the API.
 
 Prints the figures that docs/PROJECT_STATE.md tracks between model changes:
 the rebounder-count distribution, the accumulation curve (expected offensive

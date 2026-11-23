@@ -88,14 +88,17 @@ def _render_importance(f: dict) -> list[str]:
         f"   within {p['radius_m']:.0f} m of the rim: attackers {p['attackers_at_release']:.2f} at release, {p['attackers_at_rim']:.2f} at the rim;"
         f" defenders {p['defenders_at_release']:.2f} and {p['defenders_at_rim']:.2f}",
         "   attackers in the zone at the rim: " + ", ".join(f"{r['label']}: {_pct(r['share'])}" for r in p["attacker_distribution"]),
-        f"   the defence outnumbers the attack in the zone on {_pct(p['outnumbered_share'])} {_ci(p['outnumbered_share_ci'], 100, 1, '%')} of misses",
+        f"   the defense outnumbers the attack in the zone on {_pct(p['outnumbered_share'])} {_ci(p['outnumbered_share_ci'], 100, 1, '%')} of misses",
         "   OREB rate by attackers relative to defenders: "
         + ", ".join(f"{r['label']}: {_pct(r['rate'])} (n={r['shots']})" for r in p["by_balance"]),
         f"   adjusted odds ratio per body of balance {p['odds_ratio_per_body_of_balance']:.2f} {_ci(p['odds_ratio_ci'])},"
         f" positive in {p['stable_games'][0]}/{p['stable_games'][1]}",
     ]
     k = f["quick_strike"]
-    lines += [f"D. The quick basket after a defensive rebound (opponent shot within {k['window_s']:.0f} s; n={k['defensive_rebounds']})"]
+    lines += [
+        f"D. The transition basket after a defensive rebound (chances SkillCorner tags as transition, first shot at a median"
+        f" {k['tag_shot_delay_median_s']:.1f} s, 90% within {k['tag_shot_delay_p90_s']:.1f} s; n={k['defensive_rebounds']})"
+    ]
     for title, key in (("crashers", "by_crashers"), (f"attackers back beyond {k['back_depth_m']:.2f} m", "by_attackers_back")):
         lines += [
             f"   {r['label']} {title}: transition {_pct(r['opponent_transition_rate'])}, quick shot {_pct(r['quick_shot_rate'])},"
@@ -206,7 +209,7 @@ def render(report: dict) -> str:
             f" beyond {ln['long_threshold_m']:.0f} m {_pct(ln[label]['beyond_long'])} (n={ln[label]['shots']})"
             for label in ("three", "two")
         ],
-        f"   long rebounds won by the offence {_pct(ln['long_offensive_rate'])} (n={ln['long_shots']})",
+        f"   long rebounds won by the offense {_pct(ln['long_offensive_rate'])} (n={ln['long_shots']})",
     ]
     s = f["shooter"]
     lines += ["8. The shooter", f"   shooter share of player OREBs {_pct(s['shooter_share_of_offensive_rebounds'])} (n={s['offensive_rebounds']})"]

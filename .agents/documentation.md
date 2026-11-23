@@ -6,7 +6,7 @@ Keep public documentation and project memory accurate without changing implement
 
 ## Sources of truth
 
-- Code and tests establish implemented behaviour.
+- Code and tests establish implemented behavior.
 - `docs/PROJECT_STATE.md` describes the present, not the complete history.
 - `CHANGELOG.md` records meaningful product and methodology milestones.
 - `docs/DECISIONS.md` stores durable choices and their reasons.

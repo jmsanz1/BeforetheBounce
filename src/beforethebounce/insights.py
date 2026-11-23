@@ -33,7 +33,6 @@ FPS = 25.0
 # An attacker is "back" when they are beyond the top of the three-point arc,
 # measured along the court from the hoop towards midcourt.
 BACK_DEPTH_M = 6.75
-QUICK_STRIKE_S = 8.0
 PUTBACK_S = 2.0
 UNCONTESTED_M = 2.0
 SECOND_CHANCE_STARTS = ("FGORB",)
@@ -378,6 +377,27 @@ def _logistic_slope(x: np.ndarray, y: np.ndarray, controls: np.ndarray | None = 
         step = np.linalg.solve(hessian, design.T @ (y - p) - ridge @ beta)
         beta += step
         if np.abs(step).max() < 1e-8:
+            break
+    return float(beta[1])
+
+
+def _log_rate_slope(x: np.ndarray, y: np.ndarray, controls: np.ndarray | None = None) -> float:
+    """Coefficient of `x` in a Poisson regression of a 0/1 outcome on a log link.
+
+    exp() of it is the ratio of probabilities per unit of `x` (a risk ratio),
+    easier to read than an odds ratio when the outcome is not rare.
+    """
+    columns = [np.ones_like(x, dtype=float), x.astype(float)]
+    if controls is not None:
+        columns.extend(np.atleast_2d(controls.T).astype(float))
+    design = np.column_stack(columns)
+    beta = np.zeros(design.shape[1])
+    beta[0] = np.log(max(y.mean(), 1e-6))
+    for _ in range(100):
+        mu = np.exp(design @ beta)
+        step = np.linalg.solve(design.T @ (design * mu[:, None]) + 1e-6 * np.eye(len(beta)), design.T @ (y - mu))
+        beta += step
+        if np.abs(step).max() < 1e-9:
             break
     return float(beta[1])
 
@@ -759,7 +779,7 @@ def finding_zone_presence(shots: pd.DataFrame) -> dict:
 
 
 def finding_potential(shots: pd.DataFrame) -> dict:
-    """Per team and game: the misses, what the offence won, and how the rest was lost."""
+    """Per team and game: the misses, what the offense won, and how the rest was lost."""
     team_games = 2 * shots["game_id"].nunique()
     lost = shots[~shots["offensive_rebound"]]
     by_player = lost[lost["player_rebound"]]
@@ -770,6 +790,34 @@ def finding_potential(shots: pd.DataFrame) -> dict:
         "lost_uncontested": int(free.sum()),
         "lost_out_of_play": int((~lost["player_rebound"]).sum()),
     }
+
+    def contested_win_rate(sample: pd.DataFrame) -> float:
+        """Share of rebounds secured by a player under contest that the offense wins.
+
+        Contested means an opponent within the uncontested radius of the
+        player who secures the ball, from either side.
+        """
+        taken = sample[sample["player_rebound"]]
+        offensive = taken["offensive_rebound"].astype(bool)
+        won = (offensive & (taken["nearest_defender_at_rebound_m"] <= UNCONTESTED_M)).sum()
+        lost = (~offensive & (taken["nearest_attacker_at_rebound_m"] <= UNCONTESTED_M)).sum()
+        return float(won / (won + lost)) if won + lost else np.nan
+
+    misses_per_team_game = len(shots) / team_games
+    won_by_player = shots[shots["offensive_rebound"] & shots["player_rebound"]]
+    won_free = int((won_by_player["nearest_defender_at_rebound_m"] > UNCONTESTED_M).sum())
+
+    def recoverable(sample: pd.DataFrame) -> float:
+        """Given-away rebounds per team and game times the contested win rate.
+
+        The given-away share is taken per miss and scaled by the full sample's
+        misses per team and game: a game-cluster bootstrap repeats game ids,
+        so counting games in a resample would understate the denominator.
+        """
+        lost_sample = sample[~sample["offensive_rebound"] & sample["player_rebound"]]
+        free_share = (lost_sample["nearest_attacker_at_rebound_m"] > UNCONTESTED_M).sum() / len(sample)
+        return float(free_share * misses_per_team_game * contested_win_rate(sample))
+
     return {
         "id": "potential",
         "radius_m": UNCONTESTED_M,
@@ -777,6 +825,23 @@ def finding_potential(shots: pd.DataFrame) -> dict:
         "misses_per_team_game": float(len(shots) / team_games),
         "per_team_game": {key: float(value / team_games) for key, value in counts.items()},
         "counts": counts,
+        # Every rebound of the team's misses by side and by contest: an
+        # offensive rebound is unchallenged when no defender is within the
+        # radius of the player who secures it. Team offensive rebounds have no
+        # such player and count as contested.
+        "by_contest_per_team_game": {
+            key: float(value / team_games) for key, value in {
+                "offensive_contested": counts["won"] - won_free,
+                "offensive_uncontested": won_free,
+                "defensive_contested": counts["lost_contested"],
+                "defensive_uncontested": counts["lost_uncontested"],
+            }.items()
+        },
+        # A ceiling, not a forecast: what the given-away rebounds would yield
+        # if each were contested and won as often as contested rebounds are.
+        "contested_win_rate": contested_win_rate(shots),
+        "recoverable_per_team_game": recoverable(shots),
+        "recoverable_ci": _cluster_bootstrap(shots, recoverable),
     }
 
 
@@ -821,9 +886,18 @@ def finding_helpers_in_zone(shots: pd.DataFrame) -> dict:
 
 
 def _after_defensive_rebound(shots: pd.DataFrame) -> pd.DataFrame:
-    """Defensive rebounds with a known next chance, and whether it was a quick strike."""
-    lost = shots[~shots["offensive_rebound"]].dropna(subset=["next_chance_points"])
-    quick_shot = lost["next_shot_delay_s"] <= QUICK_STRIKE_S
+    """Defensive rebounds a defender secured, and whether the rival then ran.
+
+    A "quick" chance is one SkillCorner tags as transition. The data dictionary
+    does not define the tag; on these rebounds its first shot comes at a median
+    6.2 s and 90% within 9 s, and a fixed 8 s window agrees with it on 89% of
+    chances. The tag is preferred because it leaves out quick shots against a
+    defense that is already set and keeps slower breaks. Team rebounds (ball
+    out of bounds, inbounded by the rival) are left out: play restarts and
+    the rival almost never runs.
+    """
+    lost = shots[~shots["offensive_rebound"] & shots["player_rebound"].astype(bool)].dropna(subset=["next_chance_points", "next_transition"])
+    quick_shot = lost["next_transition"].astype(bool)
     return lost.assign(
         quick_shot=quick_shot.astype(float),
         quick_score=(quick_shot & (lost["next_chance_points"] > 0)).astype(float),
@@ -843,7 +917,7 @@ def _joint_slopes(sample: pd.DataFrame, outcome: str) -> np.ndarray:
 
 
 def finding_quick_strike(shots: pd.DataFrame) -> dict:
-    """After a defensive rebound, what exposes the offence to a quick basket?"""
+    """After a defensive rebound, what exposes the offense to a quick basket?"""
     lost = _after_defensive_rebound(shots)
 
     def table(column: str, labels: dict[int, str]) -> list[dict]:
@@ -891,7 +965,9 @@ def finding_quick_strike(shots: pd.DataFrame) -> dict:
         "one_back_by_who": by_who,
         "by_deepest_attacker": by_depth,
         "depth_bands_m": DEPTH_BANDS_M,
-        "window_s": QUICK_STRIKE_S,
+        "definition": "transition tag",
+        "tag_shot_delay_median_s": float(lost.loc[lost["quick_shot"] > 0, "next_shot_delay_s"].median()),
+        "tag_shot_delay_p90_s": float(lost.loc[lost["quick_shot"] > 0, "next_shot_delay_s"].quantile(0.9)),
         "back_depth_m": BACK_DEPTH_M,
         "quick_score_rate": float(lost["quick_score"].mean()),
         "by_crashers": table("crash_level", {1: "0-1", 2: "2", 3: "3+"}),
@@ -906,7 +982,7 @@ def finding_quick_strike(shots: pd.DataFrame) -> dict:
 
 
 def finding_uncontested(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
-    """How many rebounds the defence takes with no attacker near, and how much attackers move."""
+    """How many rebounds the defense takes with no attacker near, and how much attackers move."""
     secured = shots[shots["player_rebound"]]
     defensive = secured[~secured["offensive_rebound"]].dropna(subset=["nearest_attacker_at_rebound_m"])
     offensive = secured[secured["offensive_rebound"]].dropna(subset=["nearest_defender_at_rebound_m"])
@@ -927,6 +1003,16 @@ def finding_uncontested(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
             {"label": str(label), "share": float(group["free"].mean()), "shots": int(len(group))}
             for label, group in free.groupby(lengths, observed=True)
         ],
+        # Short (under 3 m) against long rebounds, within each shot type: on
+        # twos the crashers all go under the rim, so a long ball finds nobody.
+        "by_shot_class_and_length": [
+            {"shot_class": name, "length": length, "share": float(group["free"].mean()), "shots": int(len(group))}
+            for name in SHOT_CLASSES if "shot_class" in free
+            for length, group in (
+                ("short", free[(free["shot_class"] == name) & (free["rebound_rim_m"] < 3.0)]),
+                ("long", free[(free["shot_class"] == name) & (free["rebound_rim_m"] >= 3.0)]),
+            )
+        ],
         "radius_m": UNCONTESTED_M,
         "uncontested_defensive_share": float(free["free"].mean()),
         "uncontested_defensive_ci": _cluster_bootstrap(free, lambda s: s["free"].mean()),
@@ -941,6 +1027,227 @@ def finding_uncontested(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
     }
 
 
+# Hot zone of a miss: the smallest set of 0.5 m cells holding this share of
+# the rebounds of the same shot type and side, taken from the other games.
+HOT_ZONE_SHARE = 0.75
+HOT_ZONE_CELL_M = 0.5
+HOT_ZONE_BANDWIDTH_M = 0.8
+SIDE_SPLIT_FT = 8.0
+
+
+def _hot_zone_cells(points: np.ndarray, hoop_m: np.ndarray, share: float = HOT_ZONE_SHARE) -> np.ndarray:
+    """Cells, around the rim, that hold `share` of a kernel density of rebound spots."""
+    xs = np.arange(hoop_m[0] - 7.0, hoop_m[0] + 7.0 + 1e-9, HOT_ZONE_CELL_M)
+    ys = np.arange(-7.0, 7.0 + 1e-9, HOT_ZONE_CELL_M)
+    grid = np.array([(x, y) for x in xs for y in ys])
+    if len(points) == 0:
+        return grid[:0]
+    squared = ((grid[:, None, :] - points[None, :, :]) ** 2).sum(-1)
+    density = np.exp(-squared / (2 * HOT_ZONE_BANDWIDTH_M ** 2)).sum(1)
+    order = np.argsort(-density)
+    cumulative = np.cumsum(density[order]) / density.sum()
+    return grid[order[: int(np.searchsorted(cumulative, share)) + 1]]
+
+
+def _in_cells(points: np.ndarray, cells: np.ndarray) -> np.ndarray:
+    if len(points) == 0 or len(cells) == 0:
+        return np.zeros(len(points), dtype=bool)
+    half = HOT_ZONE_CELL_M / 2
+    return ((np.abs(points[:, None, 0] - cells[None, :, 0]) <= half) & (np.abs(points[:, None, 1] - cells[None, :, 1]) <= half)).any(1)
+
+
+def _held_out_auc(x: np.ndarray, y: np.ndarray, controls: np.ndarray, games: np.ndarray) -> float:
+    """AUC of a one-variable logistic model, each game scored by a fit without it."""
+    score = np.zeros(len(y))
+    for game in np.unique(games):
+        train, test = games != game, games == game
+        design = np.column_stack([np.ones(train.sum()), x[train], controls[train]])
+        beta = np.zeros(design.shape[1])
+        for _ in range(50):
+            p = 1 / (1 + np.exp(-design @ beta))
+            beta += np.linalg.solve(design.T @ (design * (p * (1 - p))[:, None]) + 1e-4 * np.eye(len(beta)), design.T @ (y[train] - p))
+        score[test] = np.column_stack([np.ones(test.sum()), x[test], controls[test]]) @ beta
+    ranks = pd.Series(score).rank().to_numpy()
+    positive = y == 1
+    return float((ranks[positive].sum() - positive.sum() * (positive.sum() + 1) / 2) / (positive.sum() * (~positive).sum()))
+
+
+def _hot_zone_counts(shots: pd.DataFrame, players: pd.DataFrame) -> pd.DataFrame:
+    """Attackers and defenders in each miss's hot zone when the ball reaches the rim.
+
+    The hot zone is built from the rebounds of the same shot type and side in
+    the other games only, so a miss never shapes its own zone.
+    """
+    frame = shots.dropna(subset=["shot_class"]).set_index("shot_id")
+    hoop = HOOP_FT * FT_TO_M
+    side = np.select([frame["shot_y_ft"] < -SIDE_SPLIT_FT, frame["shot_y_ft"] > SIDE_SPLIT_FT], ["left", "right"], "centre")
+    frame = frame.assign(side=side, rx=frame["rebound_x_ft"] * FT_TO_M, ry=frame["rebound_y_ft"] * FT_TO_M)
+    by_shot = {shot_id: court for shot_id, court in players.groupby("shot_id")}
+    zones: dict[tuple, np.ndarray] = {}
+    rows = {}
+    for shot_id, shot in frame.iterrows():
+        court = by_shot.get(shot_id)
+        if court is None:
+            continue
+        key = (shot["game_id"], shot["shot_class"], shot["side"])
+        if key not in zones:
+            reference = frame[(frame["game_id"] != shot["game_id"]) & (frame["shot_class"] == shot["shot_class"]) & (frame["side"] == shot["side"])]
+            zones[key] = _hot_zone_cells(reference[["rx", "ry"]].dropna().to_numpy(), hoop)
+        offence = court["offense"].astype(bool).to_numpy()
+        inside = _in_cells(court[["rim_x_m", "rim_y_m"]].to_numpy(dtype=float), zones[key])
+        rows[shot_id] = (int((inside & offence).sum()), int((inside & ~offence).sum()))
+    return pd.DataFrame.from_dict(rows, orient="index", columns=["hot_attackers", "hot_defenders"])
+
+
+def finding_crash_splits(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
+    """How the five attackers split between the rebound, the back line and in between.
+
+    Crashers are attackers within the crash radius of the rim when the ball
+    arrives, shooter included; back is beyond the top of the arc; the rest are
+    in between. For each split: the offensive-rebound rate, the rival's
+    transition points per defensive rebound a defender secured, and the bodies
+    of each side in the hot zone.
+    """
+    frame = shots.set_index("shot_id").join(_hot_zone_counts(shots, players)).reset_index()
+    frame = frame.assign(crash=frame["crashers"].clip(lower=1, upper=3), back=frame["attackers_back"].clip(upper=2))
+    transition = _after_defensive_rebound(frame).groupby(["crash", "back"])["quick_points"].agg(["mean", "size"])
+    rows = []
+    for (crash, back), group in frame.groupby(["crash", "back"]):
+        cost = transition.loc[(crash, back)] if (crash, back) in transition.index else None
+        rows.append({
+            "crashers": {1: "0-1", 2: "2", 3: "3+"}[int(crash)],
+            "back": {0: "0", 1: "1", 2: "2+"}[int(back)],
+            "in_between": float((5 - group["crashers"].clip(upper=5) - group["attackers_back"]).clip(lower=0).mean()),
+            "offensive_rebound_rate": float(group["offensive_rebound"].mean()),
+            "transition_points": float(cost["mean"]) if cost is not None else None,
+            "defensive_rebounds": int(cost["size"]) if cost is not None else 0,
+            "hot_attackers": float(group["hot_attackers"].mean()),
+            "hot_defenders": float(group["hot_defenders"].mean()),
+            "shots": int(len(group)),
+        })
+    return {
+        "id": "crash_splits",
+        "crash_radius_m": CRASH_RADIUS_M,
+        "back_depth_m": BACK_DEPTH_M,
+        "hot_attackers_mean": float(frame["hot_attackers"].mean()),
+        "hot_defenders_mean": float(frame["hot_defenders"].mean()),
+        "outnumbered_share": float((frame["hot_attackers"] < frame["hot_defenders"]).mean()),
+        "outnumbering_shots": int((frame["hot_attackers"] > frame["hot_defenders"]).sum()),
+        "splits": rows,
+    }
+
+
+def finding_zone_options(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
+    """Four ways to count bodies near the rebound, compared on the same misses.
+
+    Provisional: it decides which measure the evidence screen leads with.
+    Every count is taken when the ball reaches the rim. Each measure reports
+    the offensive-rebound rate by level, the odds ratio per extra body with
+    shot type held fixed, and a leave-one-game-out AUC.
+    """
+    frame = shots.dropna(subset=["shot_class"]).set_index("shot_id").join(_hot_zone_counts(shots, players))
+    frame["hot_net"] = frame["hot_attackers"] - frame["hot_defenders"]
+    frame = frame.dropna(subset=["hot_attackers"])
+    y = frame["offensive_rebound"].to_numpy(dtype=float)
+    controls = np.column_stack([(frame["shot_class"] == name).to_numpy(dtype=float) for name in SHOT_CLASSES[1:]])
+    games = frame["game_id"].to_numpy()
+
+    def measure(key: str, column: str, title: str, definition: str, low: int, high: int) -> dict:
+        x = frame[column].to_numpy(dtype=float)
+        level = frame[column].clip(lower=low, upper=high).astype(int)
+        rows = []
+        for value, group in frame.groupby(level)["offensive_rebound"]:
+            label = f"{value:+d}" if low < 0 and value != 0 else str(value)
+            if value == high:
+                label += "+" if low >= 0 else " or more"
+            if low < 0 and value == low:
+                label = f"{value} or fewer"
+            rows.append({"label": label, "rate": float(group.mean()), "shots": int(len(group))})
+        return {
+            "id": key,
+            "title": title,
+            "definition": definition,
+            "rates": rows,
+            "odds_ratio": float(np.exp(_logistic_slope(x, y, controls))),
+            "risk_ratio": float(np.exp(_log_rate_slope(x, y, controls))),
+            "risk_ratio_ci": tuple(float(np.exp(v)) for v in _cluster_bootstrap(
+                frame, lambda s: _log_rate_slope(s[column].to_numpy(dtype=float), s["offensive_rebound"].to_numpy(dtype=float),
+                                                 np.column_stack([(s["shot_class"] == n).to_numpy(dtype=float) for n in SHOT_CLASSES[1:]])))),
+            "held_out_auc": _held_out_auc(x, y, controls, games),
+        }
+
+    return {
+        "id": "zone_options",
+        "hot_zone_share": HOT_ZONE_SHARE,
+        "shots": int(len(frame)),
+        "baseline_auc": _held_out_auc(np.zeros(len(y)), y, controls, games),
+        "measures": [
+            measure("inside", "attackers_owning_inside", "Attackers inside their own defender",
+                    f"Nearer the rim than the defender guarding them by {INSIDE_MARGIN_M} m, within 3.5 m of it", 0, 2),
+            measure("circle", "helpers_in_zone", "Teammates of the shooter in the shot-type circle",
+                    "Within 2 m of the rim on close shots, 3 m otherwise; the shooter is not counted", 0, 3),
+            measure("hot", "hot_attackers", "Attackers in the hot zone",
+                    f"The area where {round(100 * HOT_ZONE_SHARE)}% of rebounds of that shot type and side land, from the other games", 0, 3),
+            measure("hot_net", "hot_net", "Attackers minus defenders in the hot zone",
+                    "Same hot zone; positive means the attack outnumbers the defense there", -3, 1),
+        ],
+    }
+
+
+def _match_one_back_gain(sample: pd.DataFrame) -> tuple[float, float]:
+    """Offensive-rebound rate now and with every miss even in the hot zone and one back.
+
+    A logistic model of the offensive rebound on attackers minus defenders in
+    the hot zone (-3 to +1), attackers back (0 to 2) and shot type, fitted on
+    `sample`, predicts each miss with the attack level with the defense in the
+    hot zone and one attacker back; the mean of those predictions is the new rate.
+    """
+    balance = (sample["hot_attackers"] - sample["hot_defenders"]).clip(lower=-3, upper=1).to_numpy(dtype=float)
+    back = sample["attackers_back"].clip(upper=2).to_numpy(dtype=float)
+    shot = [(sample["shot_class"] == name).to_numpy(dtype=float) for name in SHOT_CLASSES[1:]]
+    design = np.column_stack([np.ones(len(sample)), balance, back, *shot])
+    y = sample["offensive_rebound"].to_numpy(dtype=float)
+    beta = np.zeros(design.shape[1])
+    for _ in range(60):
+        p = 1.0 / (1.0 + np.exp(-design @ beta))
+        step = np.linalg.solve(design.T @ (design * (p * (1 - p))[:, None]) + 1e-6 * np.eye(len(beta)), design.T @ (y - p))
+        beta += step
+        if np.abs(step).max() < 1e-9:
+            break
+    target = design.copy()
+    target[:, 1], target[:, 2] = 0.0, 1.0
+    return float(y.mean()), float((1.0 / (1.0 + np.exp(-target @ beta))).mean())
+
+
+def finding_match_one_back(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
+    """The headline: offensive rebounds and points a game when the attack matches
+    the defense in the hot zone and keeps one player back.
+
+    Uses the same hot zone as the evidence card on how rebounds are won. It is
+    a controlled estimate from these games, not an experiment: plays where the
+    attack is level may already favour it, which the shot-type and cover terms
+    only partly absorb. Points use the net value of an offensive rebound.
+    """
+    frame = shots.set_index("shot_id").join(_hot_zone_counts(shots, players)).reset_index()
+    frame = frame.dropna(subset=["shot_class", "hot_attackers"])
+    misses = len(frame) / (2 * frame["game_id"].nunique())
+    now, planned = _match_one_back_gain(frame)
+    low, high = _cluster_bootstrap(frame, lambda s: np.subtract(*_match_one_back_gain(s)[::-1]))
+    value = _value_points(shots)
+    return {
+        "id": "match_one_back",
+        "misses_per_team_game": float(misses),
+        "offensive_rebound_rate_now": now,
+        "offensive_rebounds_now_per_game": float(now * misses),
+        "hot_attackers_mean": float(frame["hot_attackers"].mean()),
+        "hot_defenders_mean": float(frame["hot_defenders"].mean()),
+        "offensive_rebound_rate_target": planned,
+        "extra_offensive_rebounds_per_game": float((planned - now) * misses),
+        "extra_offensive_rebounds_ci": (float(low * misses), float(high * misses)),
+        "value_points": value,
+        "extra_points_per_game": float((planned - now) * misses * value),
+    }
+
 def all_findings(
     shots: pd.DataFrame, players: pd.DataFrame, chances: pd.DataFrame | None = None, team_games: pd.DataFrame | None = None
 ) -> dict:
@@ -950,6 +1257,9 @@ def all_findings(
         finding_zone_presence(shots),
         finding_quick_strike(shots),
         finding_uncontested(shots, players),
+        finding_zone_options(shots, players),
+        finding_crash_splits(shots, players),
+        finding_match_one_back(shots, players),
     ]
     if chances is not None and team_games is not None:
         importance = [finding_frequency(chances, team_games), finding_second_chance(chances, shots), *importance]

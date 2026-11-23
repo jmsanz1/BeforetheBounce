@@ -7,7 +7,7 @@ nothing here is a model output.
 The document has two parts. **Why it matters** argues that the offensive
 rebound deserves a tool: how often it happens, what it is worth, who is there
 to contest it and what it costs. **How it is won** describes what separates
-the misses the offence wins from the ones it loses.
+the misses the offense wins from the ones it loses.
 
 The app's opening screen, "Why it matters", charts the same findings from the
 same report.
@@ -37,7 +37,7 @@ the Dynamic Events, so it runs without the prepared caches.
 - **The rebounding zone** is the area within 3 m of the rim.
 - **Who won the rebound** is the rebounding team, not the `defensive` flag. On
   13 team rebounds the flag says offensive although the ball went out to the
-  defence, which starts the next possession.
+  defense, which starts the next possession.
 
 ## Why it matters
 
@@ -58,9 +58,9 @@ things that decide a game, and ten games cannot rank them.
 ### P. Ten of a team's 33 misses come back
 
 Per team and game, on the 655 located misses: 32.8 missed field goals, of which
-the offence wins back **10.3**. Of the other 22.5, 14.3 are lost with an
-attacker within 2 m of the rebounder, **6.3 are taken by the defence with no
-attacker that near**, and 1.8 go out of play to the defence. The 6.3 are the
+the offense wins back **10.3**. Of the other 22.5, 14.3 are lost with an
+attacker within 2 m of the rebounder, **6.3 are taken by the defense with no
+attacker that near**, and 1.8 go out of play to the defense. The 6.3 are the
 rebounds a team could contest and does not.
 
 ### B. An offensive rebound is a full new possession, in three seconds
@@ -110,8 +110,8 @@ further than a radius and plans on each shot's own landing surface.
 | Attackers | 1.02 | 1.39 |
 | Defenders | 1.59 | 2.36 |
 
-The defence adds 0.77 bodies to the zone during the flight and the attack 0.37.
-When the ball arrives the defence has more players in the zone on **66.3%
+The defense adds 0.77 bodies to the zone during the flight and the attack 0.37.
+When the ball arrives the defense has more players in the zone on **66.3%
 [62.5, 70.1]** of misses, and the attack has nobody there on 12% and one player
 on 44%.
 
@@ -124,49 +124,55 @@ Each body of balance multiplies the odds of the offensive rebound by **1.32
 [1.06, 1.74]**, holding shot type and distance fixed, positive in 10 of 10. The
 steps are uneven and the last column is 19 shots; the direction is the finding.
 
-### D. The quick basket depends on who stays back, not on how many crash
+### D. The transition basket depends mostly on who stays back
 
-Does sending bodies to the rim hand the opponent a quick basket when the
-defence rebounds? A quick strike here is an opponent shot within 8 s of the
-defensive rebound; 445 defensive rebounds.
+Does sending bodies to the rim hand the opponent a transition basket when the
+defense rebounds? A transition here is the opponent's next chance when
+SkillCorner tags it as transition. The data dictionary does not define the
+tag; on these rebounds its first shot comes at a median 6.2 s and 90% within
+8.8 s, and a fixed 8 s window agrees with it on 89% of chances. The tag is
+used rather than a window because it leaves out quick shots against a set
+defense (13 of the 92 shots within 8 s) and keeps slower breaks (16 tagged
+chances shot after 8 s). Only rebounds a defender secured count: the 35 team
+rebounds, mostly out of bounds and inbounded, restart play and run 9% of the
+time. 410 defensive rebounds. Points include free throws from fouls in the
+transition.
 
 | Crashers (within 4 m at rim time) | 0–1 | 2 | 3+ |
 |---|---:|---:|---:|
-| Opponent's next chance is a transition | 28.0% | 45.7% | 54.8% |
-| Opponent shoots within 8 s | 16.5% | 22.4% | 27.4% |
-| Opponent scores on that quick shot | 8.5% | 9.1% | 11.3% |
-| Quick points conceded per defensive rebound | 0.20 | 0.21 | 0.21 |
+| Opponent's next chance is a transition | 29.1% | 49.7% | 59.6% |
+| Opponent scores in that transition | 10.8% | 16.4% | 22.8% |
+| Transition points conceded per defensive rebound | 0.23 | 0.34 | 0.42 |
 
 | Attackers back (beyond the top of the arc at rim time) | 0 | 1 | 2+ |
 |---|---:|---:|---:|
-| Opponent shoots within 8 s | 32.0% | 22.6% | 12.1% |
-| Opponent scores on that quick shot | 21.3% | 8.3% | 4.3% |
-| Quick points conceded per defensive rebound | 0.48 | 0.19 | 0.09 |
-| Defensive rebounds | 75 | 230 | 140 |
+| Opponent's next chance is a transition | 54.3% | 45.0% | 34.4% |
+| Opponent scores in that transition | 25.7% | 14.4% | 10.7% |
+| Transition points conceded per defensive rebound | 0.56 | 0.30 | 0.20 |
+| Defensive rebounds | 70 | 209 | 131 |
 
-More crashers mean the opponent runs and shoots early more often, but the quick
-points conceded do not move. What moves them is whether anyone is back. With
-both in the same regression, an extra attacker back changes the quick-score
-rate by **−8.2 pp [−13.2, −3.1]**, negative in 10 of 10, and an extra crasher
-by −1.4 pp [−6.7, +4.4].
+More crashers mean the opponent runs more often, and part of that is that a
+crasher is not back. With both in the same regression, an extra attacker back
+changes the transition-score rate by **−5.6 pp [−9.6, −1.5]**, negative in 10
+of 10, and an extra crasher by +4.2 pp [−0.2, +9.2], borderline.
 
 Who and where, in more detail:
 
-| Quick-score rate, crashers (rows) by attackers back | 0 back | 1 back | 2+ back |
+| Transition-score rate, crashers (rows) by attackers back | 0 back | 1 back | 2+ back |
 |---|---:|---:|---:|
-| 0–1 crashers | 12.5% (16) | 11.0% (73) | 5.3% (75) |
-| 2 crashers | 27.0% (37) | 6.7% (120) | 3.2% (62) |
-| 3+ crashers | 18.2% (22) | 8.1% (37) | 0.0% (3) |
+| 0–1 crashers | 18.8% (16) | 13.0% (69) | 6.8% (73) |
+| 2 crashers | 28.6% (35) | 13.5% (104) | 14.3% (56) |
+| 3+ crashers | 26.3% (19) | 19.4% (36) | 50.0% (2) |
 
-- **Who is back.** With exactly one attacker back, the opponent scores quickly
-  on 7.3% when it is a teammate (193) and 13.5% when it is the shooter left at
-  the arc (37, indicative).
+- **Who is back.** With exactly one attacker back, the opponent scores in
+  transition on 13.3% when it is a teammate (180) and 20.7% when it is the
+  shooter left at the arc (29, indicative).
 - **Against the runners.** Counting attackers back minus defenders already
-  beyond the arc: level or fewer 15.6% (128), one more 7.4% (230), two or more
-  4.6% (87).
-- **How deep.** Deepest attacker inside the arc 21.3% (75), between the arc and
-  9 m 7.3% (219), beyond 9 m 6.0% (151). Being beyond the arc is what matters;
-  retreating further adds little.
+  beyond the arc: level or fewer 19.1% (115), one more 14.6% (213), two or more
+  11.0% (82).
+- **How deep.** Deepest attacker inside the arc 25.7% (70), between the arc and
+  9 m 16.7% (203), beyond 9 m 7.3% (137). With the transition tag, deeper
+  cover keeps helping beyond the arc.
 
 "Back" is a position 6.75 m or more from the hoop along the court. This is why
 the app treats transition as a cover rule, never outnumbered and nobody left
@@ -185,7 +191,7 @@ from the rim 19.0% (174), 1.5 to 3 m 32.5% (160), 3 to 5 m 56.5% (62). The
 longer the rebound, the more often nobody from the attack is there.
 
 It is not for lack of time. During the 1.1 s flight, 61% of attackers close
-less than half a metre on the rim and only 26% close more than a metre. Each
+less than half a meter on the rim and only 26% close more than a meter. Each
 miss has 0.76 non-shooting attackers standing 3 to 6 m from the rim at release,
 a few strides from the zone, and fewer than half of them (46%) are in it when
 the ball comes down.
@@ -200,7 +206,7 @@ rebound (1.02 points on that possession), after the extra possession after an
 offensive one (1.09). Net of the opponent's next possession in both cases,
 winning the rebound is worth **1.12 points [0.88, 1.38]**, positive in 10 of
 10. With 32.8 eligible misses per team-game, ten percentage points of
-offensive-rebound rate is about **3.7 points per game**. The offence won 31.5%
+offensive-rebound rate is about **3.7 points per game**. The offense won 31.5%
 [29.3, 33.8] of these misses.
 
 An earlier version of this finding added the 1.17 and the 1.02 into a
@@ -273,8 +279,8 @@ help, which is why the gap between the two is the honest reading.
 ### 6. The weak-side maxim does not hold here
 
 Coaching folklore says misses from the side come off to the weak side. Of 233
-side shots (more than 2.5 m off the centre line) whose rebound was secured away
-from the centre line, **50.2% [41.7, 56.3]** were secured on the opposite side:
+side shots (more than 2.5 m off the center line) whose rebound was secured away
+from the center line, **50.2% [41.7, 56.3]** were secured on the opposite side:
 a coin toss. Threes 53%, twos 38%, corner shots 47% (64 shots). Neither side is
 safe to leave empty, which is why the app plans on a shot-conditioned landing
 surface rather than a rule of thumb.
@@ -288,7 +294,7 @@ rebound is waiting for one miss in seven.
 
 ### 8. Smaller supporting facts
 
-- **The shooter** secures 13.2% of the offence's player rebounds (167). Sending
+- **The shooter** secures 13.2% of the offense's player rebounds (167). Sending
   the shooter is a real option, not a reflex to forbid, which is why the app
   models the shooter's delayed start rather than excluding them.
 - **Team style.** Across 17 teams, the mean number of crashers correlates with
@@ -305,12 +311,12 @@ rebound is waiting for one miss in seven.
 | A teammate in the zone adds ten points | The zone is sized to the shot, then to its own landing surface |
 | A second chance equals a fresh possession | Offensive rebounding is worth planning, not hoping for |
 | The attack is outnumbered in the zone | The plan is about balance at the rim, pair by pair |
-| Quick baskets follow nobody back | Transition is a cover rule, not a cap on rebounders |
+| Transition baskets follow nobody back | Transition is a cover rule, not a cap on rebounders |
 | A third of defensive rebounds unchallenged | There is room to act inside the flight |
 | An offensive rebound is worth 1.1 points | The trade-off is priced in points |
 | Bodies at the rim, counted at arrival | The plan targets positions at rim time, not at release |
 | Crashing pays net, but costs transition | The rebounder count is a priced trade-off the coach chooses |
-| Inside position | The defender contest is modelled pair by pair |
+| Inside position | The defender contest is modeled pair by pair |
 | Won during the flight | The flight is the decision window the app animates |
 | No weak-side rule | Landing is a shot-conditioned surface, not a heuristic |
 | Short rebounds even from three | Staging is concentrated within 3 m, outside the dead space |
@@ -320,7 +326,7 @@ rebound is waiting for one miss in seven.
 Ten games, mostly different teams, 655 misses. No player height or external
 data. The rebound location is the rebounder's, not the ball's first bounce.
 Second-chance points are compared with the margin as a measure of size; the
-better rebounding team won only four of the ten games. The quick-strike window, the
+better rebounding team won only four of the ten games. The transition tag, the
 "back" line and the 2 m contest radius are conventions, stated where they are
 used. Everything here is consistent with the rebound being decided before the
 bounce; none of it proves that moving a particular player would have changed a

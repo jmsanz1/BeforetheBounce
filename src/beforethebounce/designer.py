@@ -211,7 +211,7 @@ def _proportional_closeout_geometry(
     """Rotate and scale an observed closeout around the basket.
 
     The defender keeps its relative distance to both attacker and rim, while
-    the sideways shade is centred near the middle and mirrored when the
+    the sideways shade is centered near the middle and mirrored when the
     attacker crosses to the opposite side of the court.
     """
     hoop = np.array([HOOP_X_M, 0.0])

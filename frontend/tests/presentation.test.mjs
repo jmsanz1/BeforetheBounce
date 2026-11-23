@@ -203,15 +203,15 @@ test('evidence figures are printed from the report, with sign and interval', () 
 
 import { adviceHeadline, adviceLine } from '../src/releaseAdvice.ts';
 
-test('release advice is worded as a modelled counterfactual and stays silent under a point', () => {
+test('release advice is worded as a modeled counterfactual and stays silent under a point', () => {
   const mills = { playerId: 1, player: 'Patty Mills', from: [-6, 2], to: [-6.9, 1.6], direction: 'towards the rim', probability: 0.312, gain: 0.052, material: true };
   const still = { ...mills, playerId: 2, player: 'Rokas Giedraitis', gain: 0.004, material: false };
   const advice = { stepM: 1, minGain: 0.01, planProbability: 0.26, players: [mills, still], best: mills };
-  assert.equal(adviceHeadline(advice), 'In the model, had Patty Mills started a metre towards the rim, the same plan would be worth 31% instead of 26%.');
-  assert.equal(adviceLine(mills, 1), 'Start a metre towards the rim: +5 points.');
-  assert.equal(adviceLine({ ...mills, gain: 0.012 }, 1), 'Start a metre towards the rim: +1 point.');
+  assert.equal(adviceHeadline(advice), 'In the model, had Patty Mills started a meter towards the rim, the same plan would be worth 31% instead of 26%.');
+  assert.equal(adviceLine(mills, 1), 'Start a meter towards the rim: +5 points.');
+  assert.equal(adviceLine({ ...mills, gain: 0.012 }, 1), 'Start a meter towards the rim: +1 point.');
   assert.match(adviceLine(still, 1), /^Already well placed/);
-  assert.match(adviceHeadline({ ...advice, best: null }), /^No single step of a metre/);
+  assert.match(adviceHeadline({ ...advice, best: null }), /^No single step of a meter/);
   assert.match(adviceHeadline({ ...advice, players: [], best: null }), /no rebounder/);
 });
 

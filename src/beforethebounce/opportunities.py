@@ -207,5 +207,5 @@ def summarize_opportunities(rows):
         "expected_oreb_recommended": recommended,
         "expected_increment": recommended - baseline,
         "recommended_rate": recommended / count if count else None,
-        "interpretation": "Modelled opportunities among observed defensive rebounds; not proven conversions or a causal effect.",
+        "interpretation": "Modeled opportunities among observed defensive rebounds; not proven conversions or a causal effect.",
     }

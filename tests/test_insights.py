@@ -65,20 +65,23 @@ def test_offensive_rebound_follows_the_rebounding_team_not_the_flag():
 def _lost_miss(game, crashers, back, delay, points):
     return {"game_id": game, "offensive_rebound": False, "crashers": crashers, "attackers_back": back,
             "defenders_back": 0, "shooter_back": back == 1 and crashers == 2, "deepest_attacker_m": 4.0 + 3.0 * back,
-            "next_shot_delay_s": delay, "next_chance_points": points, "next_transition": delay < 8}
+            "next_shot_delay_s": delay, "next_chance_points": points, "next_transition": delay < 8,
+            "player_rebound": True}
 
 
-def test_quick_strike_counts_only_scores_inside_the_window():
+def test_quick_strike_counts_only_scores_in_tagged_transitions():
     shots = pd.DataFrame([
-        _lost_miss(1, 3, 0, 4.0, 2.0),      # nobody back: quick basket
-        _lost_miss(1, 3, 0, 5.0, 0.0),      # quick shot, missed
-        _lost_miss(2, 2, 1, 15.0, 3.0),     # scored, but not quickly
+        _lost_miss(1, 3, 0, 4.0, 2.0),      # nobody back: transition basket
+        _lost_miss(1, 3, 0, 5.0, 0.0),      # transition shot, missed
+        _lost_miss(2, 2, 1, 15.0, 3.0),     # scored, but in the half court
         _lost_miss(2, 1, 2, np.nan, 0.0),   # no shot at all
         {**_lost_miss(2, 2, 1, 3.0, 2.0), "offensive_rebound": True},  # not a defensive rebound
+        {**_lost_miss(2, 2, 1, 3.0, 2.0), "player_rebound": False},    # team rebound: restarts with an inbound
+        {**_lost_miss(1, 2, 1, 6.5, 2.0), "next_transition": False},   # quick shot, but not tagged as transition
     ])
     result = finding_quick_strike(shots)
-    assert result["defensive_rebounds"] == 4
-    assert result["quick_score_rate"] == pytest.approx(0.25)
+    assert result["defensive_rebounds"] == 5
+    assert result["quick_score_rate"] == pytest.approx(0.2)
     nobody_back = result["by_attackers_back"][0]
     assert nobody_back["label"] == "0" and nobody_back["shots"] == 2
     assert nobody_back["quick_shot_rate"] == pytest.approx(1.0)
@@ -87,7 +90,7 @@ def test_quick_strike_counts_only_scores_inside_the_window():
     cell = next(row for row in result["grid"] if row["crashers"] == "3+" and row["back"] == "0")
     assert cell["shots"] == 2 and cell["quick_score_rate"] == pytest.approx(0.5)
     assert result["by_deepest_attacker"][0]["label"] == "inside the arc"
-    assert [row["shots"] for row in result["one_back_by_who"]] == [0, 1]
+    assert [row["shots"] for row in result["one_back_by_who"]] == [0, 2]
 
 
 def test_rebound_value_charges_the_opponents_next_possession_in_both_branches():
@@ -107,10 +110,19 @@ def test_potential_splits_lost_rebounds_by_how_they_were_lost():
         "offensive_rebound": [True, False, False, False],
         "player_rebound": [True, True, True, False],
         "nearest_attacker_at_rebound_m": [0.5, 1.0, 3.5, np.nan],
+        "nearest_defender_at_rebound_m": [1.0, 0.4, 0.4, np.nan],
     })
     result = finding_potential(shots)
     assert result["counts"] == {"won": 1, "lost_contested": 1, "lost_uncontested": 1, "lost_out_of_play": 1}
     assert result["per_team_game"]["won"] == pytest.approx(0.5)
+    # One contested rebound won, one lost: half. Half a given-away rebound per
+    # team and game, contested at that rate, is a quarter.
+    assert result["contested_win_rate"] == pytest.approx(0.5)
+    assert result["recoverable_per_team_game"] == pytest.approx(0.25)
+    assert result["by_contest_per_team_game"] == pytest.approx({
+        "offensive_contested": 0.5, "offensive_uncontested": 0.0,
+        "defensive_contested": 0.5, "defensive_uncontested": 0.5,
+    })
 
 
 def test_frequency_compares_second_chance_points_with_the_margin():
@@ -140,3 +152,32 @@ def test_weak_side_ignores_central_rebounds_and_central_shots():
     result = finding_weak_side(shots)
     assert result["shots"] == 3
     assert result["weak_side_share"] == pytest.approx(2 / 3)
+
+
+def test_hot_zone_covers_where_rebounds_cluster():
+    from beforethebounce.insights import _hot_zone_cells, _in_cells
+
+    hoop = np.array([-12.7, 0.0])
+    rebounds = np.array([[-11.0, 2.0]] * 20 + [[-14.0, -3.0]] * 2)
+    cells = _hot_zone_cells(rebounds, hoop, share=0.5)
+    # Half of the density sits on the cluster, nowhere near the two strays.
+    assert _in_cells(np.array([[-11.0, 2.0]]), cells).all()
+    assert not _in_cells(np.array([[-14.0, -3.0]]), cells).any()
+
+
+def test_matching_the_defense_with_one_back_raises_the_rate_when_balance_helps():
+    from beforethebounce.insights import _match_one_back_gain
+
+    rng = np.random.default_rng(0)
+    balance = rng.integers(-3, 2, 400)
+    shots = pd.DataFrame({
+        "hot_attackers": np.clip(balance + 2, 0, None),
+        "hot_defenders": 2,
+        "attackers_back": rng.integers(0, 3, 400),
+        "shot_class": rng.choice(["close", "mid", "three"], 400),
+    })
+    # Offensive rebounds become likelier the more even the hot zone is.
+    shots["offensive_rebound"] = rng.random(400) < 1 / (1 + np.exp(-(-0.4 + 0.6 * balance)))
+    now, matched = _match_one_back_gain(shots)
+    assert 0 < now < 1 and 0 < matched < 1
+    assert matched > now  # most misses here are short in the hot zone

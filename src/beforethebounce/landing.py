@@ -129,7 +129,7 @@ def estimate_landing_surface_at(
     """Estimate a landing surface for a draggable shot using a small origin cell.
 
     The exact pointer remains a free coordinate in the UI, while historical
-    support and the landing map are evaluated at the centre of a fixed cell.
+    support and the landing map are evaluated at the center of a fixed cell.
     The selected game can be excluded to make the evidence genuinely
     out-of-game rather than merely leave-one-shot-out.
     """
@@ -343,8 +343,8 @@ def _proportional_follow_position(
 
     The measured lateral shade is preserved and scaled as the attacker closes
     on the basket, so side-by-side is a reachable outcome rather than an
-    artefact. An earlier version clamped the defender hoop-side unconditionally,
-    which made the defence impossible to beat.
+    artifact. An earlier version clamped the defender hoop-side unconditionally,
+    which made the defense impossible to beat.
     """
     hoop = np.array([HOOP_X_M, 0.0], dtype=float)
     original_vector = original_attacker - hoop
@@ -426,9 +426,9 @@ def _paint_entry_resistance(
     matchup_indices: list[int],
     max_loss_m: float = 1.4,
 ) -> np.ndarray:
-    """Metres lost when a defender already owns the hoop-side entry line.
+    """Meters lost when a defender already owns the hoop-side entry line.
 
-    A rebounder cannot walk into the restricted area: the metres of the route
+    A rebounder cannot walk into the restricted area: the meters of the route
     that lie inside the paint are the ones a hoop-side defender can deny, so
     they are charged against the attacker's release-time reach. Only release
     positions and the candidate route are used.
@@ -536,7 +536,7 @@ def _route_contact_costs(
     zones: pd.DataFrame,
     matchup_indices: list[int],
 ) -> np.ndarray:
-    """Estimate metres lost when defenders can meet an attacking route."""
+    """Estimate meters lost when defenders can meet an attacking route."""
     attacker_points = attackers[["x_m", "y_m"]].to_numpy(dtype=float)
     defender_points = defenders[["x_m", "y_m"]].to_numpy(dtype=float)
     zone_points = zones[["x_m", "y_m"]].to_numpy(dtype=float)
@@ -568,7 +568,7 @@ def _transition_cover_targets(
     """Place retreaters goal-side of the most likely transition outlets.
 
     This is a release-time safety heuristic, not a future-tracking label. It
-    prioritises defenders already nearer half court and away from the expected
+    prioritizes defenders already nearer half court and away from the expected
     rebound area, then assigns each retreating attacker one distinct threat.
     """
     if not retreat_indices:
@@ -992,7 +992,7 @@ def project_defender_positions(
     """Follow each assigned attacker, or turn to the ball when they leave.
 
     Targets and travel caps use release-time assignments only. A defender whose
-    matchup runs back on defence does not chase them out of the play while the
+    matchup runs back on defense does not chase them out of the play while the
     ball is in the air: they hold their rebounding position and turn to the
     ball, which is what a defender actually does. Following a retreating
     attacker towards half court emptied the rebounding area and made the plan
@@ -1081,7 +1081,7 @@ def project_defender_positions(
 
 
 def with_inside_gain(recommendations: pd.DataFrame, defenders: pd.DataFrame) -> pd.DataFrame:
-    """Add each attacker's inside position gained on their matchup, in metres.
+    """Add each attacker's inside position gained on their matchup, in meters.
 
     Inside advantage is the defender's distance to the rim minus the attacker's.
     The gain is its change from release to the plan's endpoints, so a positive

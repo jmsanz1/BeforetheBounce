@@ -65,7 +65,7 @@ app.add_middleware(
 
 
 class ShotNotFoundError(LookupError):
-    """Raised only when a requested shot id is absent from the catalogue."""
+    """Raised only when a requested shot id is absent from the catalog."""
 
 
 def _data_root() -> Path:
@@ -642,7 +642,7 @@ def _release_advice(shot_id: str, rebounders: tuple[int, ...] | None, retreat: t
 def release_advice(shot_id: str, rebounders: str | None = Query(default=None), retreat: str = Query(default="")) -> dict:
     """What one step before the shot is worth to the displayed plan.
 
-    A modelled counterfactual on release positions, with the plan's roles held
+    A modeled counterfactual on release positions, with the plan's roles held
     fixed. Kept apart from `/api/analysis` so the replay never waits for it.
     """
     try:

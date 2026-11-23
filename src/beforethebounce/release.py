@@ -3,12 +3,12 @@
 A coach cannot steer a player once the ball is in the air; they control where
 the player stands when it leaves the hand. This module holds a plan's roles
 fixed, moves one planned rebounder at a time a short step from their release
-position, lets the matched defender follow, and reports how the plan's modelled
+position, lets the matched defender follow, and reports how the plan's modeled
 offensive-rebound probability changes. Players the plan keeps back are left
 alone: moving them only shifts the rebound through the defender they drag
 along, which is not something to coach.
 
-Everything here is a modelled counterfactual on release-time inputs. Nothing
+Everything here is a modeled counterfactual on release-time inputs. Nothing
 reads the observed landing, the observed winner or any post-release tracking.
 """
 

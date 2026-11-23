@@ -81,7 +81,7 @@ When a lesson becomes a permanent product boundary, promote it to `AGENTS.md` or
 - Area: frontend, Real play comparison
 - Status: Active
 - Symptom: Independent Still/Playback controls allowed the two sides of one comparison to communicate different moments or modes.
-- Cause: Presentation was modelled as a per-court choice even though actual and recommended movement share one comparison timeline.
+- Cause: Presentation was modeled as a per-court choice even though actual and recommended movement share one comparison timeline.
 - Prevention: Keep stable canvas keys, one shared presentation mode, and one shared command stream. Phase navigation must seek both engines to deterministic frames derived from the same timeline. Still defaults to all completed routes; Playback defaults to the beginning.
 - Verification: In Still and in paused Playback, select every central phase and confirm both courts show the same stage. Check the first frame for all four phase buttons, including Player routes and Shot & rebound. Separately verify that entering Still defaults to the last Player routes frame with all routes visible, and entering Playback resets to the beginning. While playback runs, confirm every phase button seeks both courts and leaves the replay running; only a route or overview selection pauses.
 - Encoded in: `frontend/src/App.tsx`, `frontend/src/ReboundCanvas.tsx`
@@ -120,8 +120,8 @@ When a lesson becomes a permanent product boundary, promote it to `AGENTS.md` or
 
 - Area: landing assignment, staging geometry
 - Status: Encoded
-- Symptom: Forbidding staging under and behind the basket was first implemented by clamping the chosen target after the optimiser had selected it. The optimiser kept choosing an illegal zone and receiving a corrected, worse position, and modelled coverage fell further than the constraint required.
-- Cause: The constraint was applied to the output rather than to the candidate set, so the search was still optimising over positions it was not allowed to use.
+- Symptom: Forbidding staging under and behind the basket was first implemented by clamping the chosen target after the optimiser had selected it. The optimiser kept choosing an illegal zone and receiving a corrected, worse position, and modeled coverage fell further than the constraint required.
+- Cause: The constraint was applied to the output rather than to the candidate set, so the search was still optimizing over positions it was not allowed to use.
 - Prevention: Apply a positional constraint to the candidates the optimiser scores, and keep the output clamp only as a safety net for interpolated points.
 - Verification: `tests/test_player_roles.py::test_plan_and_projected_defence_respect_the_rim_keep_out`, plus the per-shot share of targets inside the arc.
 - Encoded in: `src/beforethebounce/landing.py`
@@ -133,24 +133,24 @@ When a lesson becomes a permanent product boundary, promote it to `AGENTS.md` or
 - Symptom: A count-based cap guaranteed that as many attackers got back as defenders were running, yet a plan could still send a crasher who was the only player behind a particular runner.
 - Cause: The rule was expressed as a total rather than as a per-defender obligation, so the aggregate was satisfied while an individual outlet stayed open.
 - Prevention: When a safety rule names a unit (a defender, a lane, a player), check it per unit and report the units that fail, rather than trusting a count.
-- Verification: `modelRecommendation.unattendedRunners` is empty for all but 1 of 60 catalogue shots, and the interface names the exception.
+- Verification: `modelRecommendation.unattendedRunners` is empty for all but 1 of 60 catalog shots, and the interface names the exception.
 - Encoded in: `src/beforethebounce/opportunities.py`
 
 ### L-2026-10-10-03 — A payload field can be a model input
 
 - Area: landing assignment, rebound probability
 - Status: Encoded
-- Symptom: Changing `contact_cost_m` to report the combined route cost, described and reviewed as a reporting change, silently doubled the contest penalty applied to rebounders. The plan sweep then recommended sending nobody to the rebound in 6 of the first 24 catalogue shots, with offensive-rebound probability falling monotonically as rebounders were added.
+- Symptom: Changing `contact_cost_m` to report the combined route cost, described and reviewed as a reporting change, silently doubled the contest penalty applied to rebounders. The plan sweep then recommended sending nobody to the rebound in 6 of the first 24 catalog shots, with offensive-rebound probability falling monotonically as rebounders were added.
 - Cause: `simulated_offensive_rebound_probability` reads `recommendations["contact_cost_m"]` as its friction term, so the field is simultaneously a UI column and a model coefficient input. The same cost was then charged once against reach and once against the contest.
 - Prevention: Before widening the meaning of a payload field, grep for every consumer, not only the renderer. Keep a cost that already shortens a route out of the term that also scores the race, and add a new field instead of overloading one.
-- Verification: Sweep `modelRecommendation.candidates` across catalogue shots and assert the probability curve is not monotonically decreasing in rebounder count for most plays.
+- Verification: Sweep `modelRecommendation.candidates` across catalog shots and assert the probability curve is not monotonically decreasing in rebounder count for most plays.
 - Encoded in: `src/beforethebounce/landing.py`, `src/beforethebounce/designer.py`
 
 ### L-2026-11-10-01 — Check an outcome flag against the possession it implies
 
 - Area: rebound labels, data preparation, descriptive findings
 - Status: Encoded
-- Symptom: 13 of the 655 cohort misses were counted as offensive rebounds although the defence got the ball. All are team rebounds with `defensive: false` whose `teamId` is the defending team and whose next chance is that team's inbound. The published offensive-rebound rate was 33.4% instead of 31.5%.
+- Symptom: 13 of the 655 cohort misses were counted as offensive rebounds although the defense got the ball. All are team rebounds with `defensive: false` whose `teamId` is the defending team and whose next chance is that team's inbound. The published offensive-rebound rate was 33.4% instead of 31.5%.
 - Cause: The label was read from the provider's `defensive` flag alone. The flag is reliable on player rebounds and unreliable on team rebounds; nothing cross-checked it against who had the ball next.
 - Prevention: Derive who won a rebound from the rebounding team (`teamId` against the shot's `offTeamId`) and, for any provider outcome flag, cross-tabulate it once against the next possession before building on it. One shared helper does this for the choice model's cache and for the descriptive findings.
 - Verification: `tests/test_insights.py::test_offensive_rebound_follows_the_rebounding_team_not_the_flag`.

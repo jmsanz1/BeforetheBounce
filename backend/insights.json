@@ -150,7 +150,19 @@
     "lost_contested": 287,
     "lost_uncontested": 127,
     "lost_out_of_play": 35
-   }
+   },
+   "by_contest_per_team_game": {
+    "offensive_contested": 9.75,
+    "offensive_uncontested": 0.55,
+    "defensive_contested": 14.35,
+    "defensive_uncontested": 6.35
+   },
+   "contested_win_rate": 0.35172413793103446,
+   "recoverable_per_team_game": 2.233448275862069,
+   "recoverable_ci": [
+    1.7441306633917952,
+    2.888582139871322
+   ]
   },
   {
    "id": "helpers",
@@ -354,203 +366,205 @@
      "crashers": "0-1",
      "back": "0",
      "label": "",
-     "quick_score_rate": 0.125,
-     "quick_points": 0.3125,
+     "quick_score_rate": 0.1875,
+     "quick_points": 0.375,
      "shots": 16
     },
     {
      "crashers": "0-1",
      "back": "1",
      "label": "",
-     "quick_score_rate": 0.1095890410958904,
-     "quick_points": 0.2602739726027397,
-     "shots": 73
+     "quick_score_rate": 0.13043478260869565,
+     "quick_points": 0.2753623188405797,
+     "shots": 69
     },
     {
      "crashers": "0-1",
      "back": "2+",
      "label": "",
-     "quick_score_rate": 0.05333333333333334,
-     "quick_points": 0.12,
-     "shots": 75
+     "quick_score_rate": 0.0684931506849315,
+     "quick_points": 0.1506849315068493,
+     "shots": 73
     },
     {
      "crashers": "2",
      "back": "0",
      "label": "",
-     "quick_score_rate": 0.2702702702702703,
-     "quick_points": 0.6216216216216216,
-     "shots": 37
+     "quick_score_rate": 0.2857142857142857,
+     "quick_points": 0.6571428571428571,
+     "shots": 35
     },
     {
      "crashers": "2",
      "back": "1",
      "label": "",
-     "quick_score_rate": 0.06666666666666667,
-     "quick_points": 0.15833333333333333,
-     "shots": 120
+     "quick_score_rate": 0.1346153846153846,
+     "quick_points": 0.2980769230769231,
+     "shots": 104
     },
     {
      "crashers": "2",
      "back": "2+",
      "label": "",
-     "quick_score_rate": 0.03225806451612903,
-     "quick_points": 0.06451612903225806,
-     "shots": 62
+     "quick_score_rate": 0.14285714285714285,
+     "quick_points": 0.23214285714285715,
+     "shots": 56
     },
     {
      "crashers": "3+",
      "back": "0",
      "label": "",
-     "quick_score_rate": 0.18181818181818182,
-     "quick_points": 0.36363636363636365,
-     "shots": 22
+     "quick_score_rate": 0.2631578947368421,
+     "quick_points": 0.5263157894736842,
+     "shots": 19
     },
     {
      "crashers": "3+",
      "back": "1",
      "label": "",
-     "quick_score_rate": 0.08108108108108109,
-     "quick_points": 0.13513513513513514,
-     "shots": 37
+     "quick_score_rate": 0.19444444444444445,
+     "quick_points": 0.3333333333333333,
+     "shots": 36
     },
     {
      "crashers": "3+",
      "back": "2+",
      "label": "",
-     "quick_score_rate": 0.0,
-     "quick_points": 0.0,
-     "shots": 3
+     "quick_score_rate": 0.5,
+     "quick_points": 1.0,
+     "shots": 2
     }
    ],
    "by_surplus_over_defenders_back": [
     {
      "label": "level or fewer",
-     "quick_score_rate": 0.15625,
-     "quick_points": 0.359375,
-     "shots": 128
+     "quick_score_rate": 0.19130434782608696,
+     "quick_points": 0.41739130434782606,
+     "shots": 115
     },
     {
      "label": "one more",
-     "quick_score_rate": 0.07391304347826087,
-     "quick_points": 0.16521739130434782,
-     "shots": 230
+     "quick_score_rate": 0.14553990610328638,
+     "quick_points": 0.29107981220657275,
+     "shots": 213
     },
     {
      "label": "two or more",
-     "quick_score_rate": 0.04597701149425287,
-     "quick_points": 0.09195402298850575,
-     "shots": 87
+     "quick_score_rate": 0.10975609756097561,
+     "quick_points": 0.2073170731707317,
+     "shots": 82
     }
    ],
    "one_back_by_who": [
     {
      "label": "another player",
-     "quick_score_rate": 0.07253886010362694,
-     "quick_points": 0.16062176165803108,
-     "shots": 193
+     "quick_score_rate": 0.13333333333333333,
+     "quick_points": 0.2777777777777778,
+     "shots": 180
     },
     {
      "label": "the shooter",
-     "quick_score_rate": 0.13513513513513514,
-     "quick_points": 0.32432432432432434,
-     "shots": 37
+     "quick_score_rate": 0.20689655172413793,
+     "quick_points": 0.41379310344827586,
+     "shots": 29
     }
    ],
    "by_deepest_attacker": [
     {
      "label": "inside the arc",
-     "quick_score_rate": 0.21333333333333335,
-     "quick_points": 0.48,
-     "shots": 75
+     "quick_score_rate": 0.2571428571428571,
+     "quick_points": 0.5571428571428572,
+     "shots": 70
     },
     {
      "label": "arc to 9 m",
-     "quick_score_rate": 0.0730593607305936,
-     "quick_points": 0.1689497716894977,
-     "shots": 219
+     "quick_score_rate": 0.16748768472906403,
+     "quick_points": 0.33497536945812806,
+     "shots": 203
     },
     {
      "label": "beyond 9 m",
-     "quick_score_rate": 0.059602649006622516,
-     "quick_points": 0.12582781456953643,
-     "shots": 151
+     "quick_score_rate": 0.072992700729927,
+     "quick_points": 0.145985401459854,
+     "shots": 137
     }
    ],
    "depth_bands_m": [
     6.75,
     9.0
    ],
-   "window_s": 8.0,
+   "definition": "transition tag",
+   "tag_shot_delay_median_s": 6.2,
+   "tag_shot_delay_p90_s": 8.752,
    "back_depth_m": 6.75,
-   "quick_score_rate": 0.09213483146067415,
+   "quick_score_rate": 0.15121951219512195,
    "by_crashers": [
     {
      "label": "0-1",
-     "opponent_transition_rate": 0.2804878048780488,
-     "quick_shot_rate": 0.16463414634146342,
-     "quick_score_rate": 0.08536585365853659,
-     "quick_points": 0.20121951219512196,
-     "shots": 164
+     "opponent_transition_rate": 0.2911392405063291,
+     "quick_shot_rate": 0.2911392405063291,
+     "quick_score_rate": 0.10759493670886076,
+     "quick_points": 0.22784810126582278,
+     "shots": 158
     },
     {
      "label": "2",
-     "opponent_transition_rate": 0.45662100456621,
-     "quick_shot_rate": 0.2237442922374429,
-     "quick_score_rate": 0.091324200913242,
-     "quick_points": 0.2100456621004566,
-     "shots": 219
+     "opponent_transition_rate": 0.49743589743589745,
+     "quick_shot_rate": 0.49743589743589745,
+     "quick_score_rate": 0.1641025641025641,
+     "quick_points": 0.3435897435897436,
+     "shots": 195
     },
     {
      "label": "3+",
-     "opponent_transition_rate": 0.5483870967741935,
-     "quick_shot_rate": 0.27419354838709675,
-     "quick_score_rate": 0.11290322580645161,
-     "quick_points": 0.20967741935483872,
-     "shots": 62
+     "opponent_transition_rate": 0.5964912280701754,
+     "quick_shot_rate": 0.5964912280701754,
+     "quick_score_rate": 0.22807017543859648,
+     "quick_points": 0.42105263157894735,
+     "shots": 57
     }
    ],
    "by_attackers_back": [
     {
      "label": "0",
-     "opponent_transition_rate": 0.5066666666666667,
-     "quick_shot_rate": 0.32,
-     "quick_score_rate": 0.21333333333333335,
-     "quick_points": 0.48,
-     "shots": 75
+     "opponent_transition_rate": 0.5428571428571428,
+     "quick_shot_rate": 0.5428571428571428,
+     "quick_score_rate": 0.2571428571428571,
+     "quick_points": 0.5571428571428572,
+     "shots": 70
     },
     {
      "label": "1",
-     "opponent_transition_rate": 0.41304347826086957,
-     "quick_shot_rate": 0.22608695652173913,
-     "quick_score_rate": 0.08260869565217391,
-     "quick_points": 0.18695652173913044,
-     "shots": 230
+     "opponent_transition_rate": 0.44976076555023925,
+     "quick_shot_rate": 0.44976076555023925,
+     "quick_score_rate": 0.14354066985645933,
+     "quick_points": 0.2966507177033493,
+     "shots": 209
     },
     {
      "label": "2+",
-     "opponent_transition_rate": 0.3357142857142857,
-     "quick_shot_rate": 0.12142857142857143,
-     "quick_score_rate": 0.04285714285714286,
-     "quick_points": 0.09285714285714286,
-     "shots": 140
+     "opponent_transition_rate": 0.3435114503816794,
+     "quick_shot_rate": 0.3435114503816794,
+     "quick_score_rate": 0.10687022900763359,
+     "quick_points": 0.1984732824427481,
+     "shots": 131
     }
    ],
-   "quick_score_pp_per_crasher": -1.3706502189436043,
+   "quick_score_pp_per_crasher": 4.191703482724991,
    "quick_score_pp_per_crasher_ci": [
-    -6.703537054776178,
-    4.405136671317404
+    -0.23951806719470412,
+    9.239427102608094
    ],
-   "quick_score_pp_per_attacker_back": -8.201070072694773,
+   "quick_score_pp_per_attacker_back": -5.602419670998392,
    "quick_score_pp_per_attacker_back_ci": [
-    -13.169153164621516,
-    -3.0767595876138616
+    -9.56016211244662,
+    -1.470580175934976
    ],
    "attacker_back_stable_games": [
     10,
     10
    ],
-   "defensive_rebounds": 445
+   "defensive_rebounds": 410
   },
   {
    "id": "uncontested",
@@ -593,6 +607,44 @@
      "shots": 13
     }
    ],
+   "by_shot_class_and_length": [
+    {
+     "shot_class": "close",
+     "length": "short",
+     "share": 0.2440944881889764,
+     "shots": 127
+    },
+    {
+     "shot_class": "close",
+     "length": "long",
+     "share": 0.625,
+     "shots": 16
+    },
+    {
+     "shot_class": "mid",
+     "length": "short",
+     "share": 0.3508771929824561,
+     "shots": 57
+    },
+    {
+     "shot_class": "mid",
+     "length": "long",
+     "share": 0.8125,
+     "shots": 16
+    },
+    {
+     "shot_class": "three",
+     "length": "short",
+     "share": 0.22666666666666666,
+     "shots": 150
+    },
+    {
+     "shot_class": "three",
+     "length": "long",
+     "share": 0.4418604651162791,
+     "shots": 43
+    }
+   ],
    "radius_m": 2.0,
    "uncontested_defensive_share": 0.3105134474327628,
    "uncontested_defensive_ci": [
@@ -610,6 +662,276 @@
    ],
    "in_range_attackers_per_miss": 0.7633587786259542,
    "in_range_reached_zone": 0.458
+  },
+  {
+   "id": "zone_options",
+   "hot_zone_share": 0.75,
+   "shots": 655,
+   "baseline_auc": 0.48772352801262786,
+   "measures": [
+    {
+     "id": "inside",
+     "title": "Attackers inside their own defender",
+     "definition": "Nearer the rim than the defender guarding them by 0.35 m, within 3.5 m of it",
+     "rates": [
+      {
+       "label": "0",
+       "rate": 0.24193548387096775,
+       "shots": 372
+      },
+      {
+       "label": "1",
+       "rate": 0.3895582329317269,
+       "shots": 249
+      },
+      {
+       "label": "2+",
+       "rate": 0.5588235294117647,
+       "shots": 34
+      }
+     ],
+     "odds_ratio": 1.9699100573093906,
+     "risk_ratio": 1.540283868210212,
+     "risk_ratio_ci": [
+      1.3446277727455156,
+      1.8020228522134738
+     ],
+     "held_out_auc": 0.5862218089822042
+    },
+    {
+     "id": "circle",
+     "title": "Teammates of the shooter in the shot-type circle",
+     "definition": "Within 2 m of the rim on close shots, 3 m otherwise; the shooter is not counted",
+     "rates": [
+      {
+       "label": "0",
+       "rate": 0.21428571428571427,
+       "shots": 182
+      },
+      {
+       "label": "1",
+       "rate": 0.34110787172011664,
+       "shots": 343
+      },
+      {
+       "label": "2",
+       "rate": 0.37168141592920356,
+       "shots": 113
+      },
+      {
+       "label": "3+",
+       "rate": 0.47058823529411764,
+       "shots": 17
+      }
+     ],
+     "odds_ratio": 1.6138256021610786,
+     "risk_ratio": 1.3700104671874052,
+     "risk_ratio_ci": [
+      1.1753060354054188,
+      1.5675408042880958
+     ],
+     "held_out_auc": 0.5668800138387354
+    },
+    {
+     "id": "hot",
+     "title": "Attackers in the hot zone",
+     "definition": "The area where 75% of rebounds of that shot type and side land, from the other games",
+     "rates": [
+      {
+       "label": "0",
+       "rate": 0.18666666666666668,
+       "shots": 75
+      },
+      {
+       "label": "1",
+       "rate": 0.25666666666666665,
+       "shots": 300
+      },
+      {
+       "label": "2",
+       "rate": 0.3898305084745763,
+       "shots": 236
+      },
+      {
+       "label": "3+",
+       "rate": 0.5227272727272727,
+       "shots": 44
+      }
+     ],
+     "odds_ratio": 1.7677648517863378,
+     "risk_ratio": 1.4530288370199007,
+     "risk_ratio_ci": [
+      1.269425087491289,
+      1.6597186094720024
+     ],
+     "held_out_auc": 0.6085637987328908
+    },
+    {
+     "id": "hot_net",
+     "title": "Attackers minus defenders in the hot zone",
+     "definition": "Same hot zone; positive means the attack outnumbers the defense there",
+     "rates": [
+      {
+       "label": "-3 or fewer",
+       "rate": 0.1774193548387097,
+       "shots": 62
+      },
+      {
+       "label": "-2",
+       "rate": 0.21935483870967742,
+       "shots": 155
+      },
+      {
+       "label": "-1",
+       "rate": 0.308,
+       "shots": 250
+      },
+      {
+       "label": "0",
+       "rate": 0.4110429447852761,
+       "shots": 163
+      },
+      {
+       "label": "+1 or more",
+       "rate": 0.68,
+       "shots": 25
+      }
+     ],
+     "odds_ratio": 1.6522980977295347,
+     "risk_ratio": 1.3971152406791774,
+     "risk_ratio_ci": [
+      1.2850536256195588,
+      1.539840399027064
+     ],
+     "held_out_auc": 0.6161696974938915
+    }
+   ]
+  },
+  {
+   "id": "crash_splits",
+   "crash_radius_m": 4.0,
+   "back_depth_m": 6.75,
+   "hot_attackers_mean": 1.381679389312977,
+   "hot_defenders_mean": 2.49618320610687,
+   "outnumbered_share": 0.7129770992366412,
+   "outnumbering_shots": 25,
+   "splits": [
+    {
+     "crashers": "0-1",
+     "back": "0",
+     "in_between": 4.1,
+     "offensive_rebound_rate": 0.2,
+     "transition_points": 0.375,
+     "defensive_rebounds": 16,
+     "hot_attackers": 0.75,
+     "hot_defenders": 2.8,
+     "shots": 20
+    },
+    {
+     "crashers": "0-1",
+     "back": "1",
+     "in_between": 3.11,
+     "offensive_rebound_rate": 0.27,
+     "transition_points": 0.2753623188405797,
+     "defensive_rebounds": 69,
+     "hot_attackers": 0.77,
+     "hot_defenders": 2.39,
+     "shots": 100
+    },
+    {
+     "crashers": "0-1",
+     "back": "2+",
+     "in_between": 1.934782608695652,
+     "offensive_rebound_rate": 0.18478260869565216,
+     "transition_points": 0.1506849315068493,
+     "defensive_rebounds": 73,
+     "hot_attackers": 0.75,
+     "hot_defenders": 2.1956521739130435,
+     "shots": 92
+    },
+    {
+     "crashers": "2",
+     "back": "0",
+     "in_between": 3.0,
+     "offensive_rebound_rate": 0.3559322033898305,
+     "transition_points": 0.6571428571428571,
+     "defensive_rebounds": 35,
+     "hot_attackers": 1.5084745762711864,
+     "hot_defenders": 2.559322033898305,
+     "shots": 59
+    },
+    {
+     "crashers": "2",
+     "back": "1",
+     "in_between": 2.0,
+     "offensive_rebound_rate": 0.3259668508287293,
+     "transition_points": 0.2980769230769231,
+     "defensive_rebounds": 104,
+     "hot_attackers": 1.5359116022099448,
+     "hot_defenders": 2.5027624309392267,
+     "shots": 181
+    },
+    {
+     "crashers": "2",
+     "back": "2+",
+     "in_between": 0.8494623655913979,
+     "offensive_rebound_rate": 0.3333333333333333,
+     "transition_points": 0.23214285714285715,
+     "defensive_rebounds": 56,
+     "hot_attackers": 1.4623655913978495,
+     "hot_defenders": 2.2580645161290325,
+     "shots": 93
+    },
+    {
+     "crashers": "3+",
+     "back": "0",
+     "in_between": 1.9393939393939394,
+     "offensive_rebound_rate": 0.3333333333333333,
+     "transition_points": 0.5263157894736842,
+     "defensive_rebounds": 19,
+     "hot_attackers": 2.0606060606060606,
+     "hot_defenders": 3.0606060606060606,
+     "shots": 33
+    },
+    {
+     "crashers": "3+",
+     "back": "1",
+     "in_between": 0.9436619718309859,
+     "offensive_rebound_rate": 0.4788732394366197,
+     "transition_points": 0.3333333333333333,
+     "defensive_rebounds": 36,
+     "hot_attackers": 2.267605633802817,
+     "hot_defenders": 2.9295774647887325,
+     "shots": 71
+    },
+    {
+     "crashers": "3+",
+     "back": "2+",
+     "in_between": 0.0,
+     "offensive_rebound_rate": 0.3333333333333333,
+     "transition_points": 1.0,
+     "defensive_rebounds": 2,
+     "hot_attackers": 2.0,
+     "hot_defenders": 2.5,
+     "shots": 6
+    }
+   ]
+  },
+  {
+   "id": "match_one_back",
+   "misses_per_team_game": 32.75,
+   "offensive_rebound_rate_now": 0.3145038167938931,
+   "offensive_rebounds_now_per_game": 10.299999999999999,
+   "hot_attackers_mean": 1.381679389312977,
+   "hot_defenders_mean": 2.49618320610687,
+   "offensive_rebound_rate_target": 0.4398395721324994,
+   "extra_offensive_rebounds_per_game": 4.104745987339356,
+   "extra_offensive_rebounds_ci": [
+    2.9120705740643777,
+    5.714897535755509
+   ],
+   "value_points": 1.1168272729277382,
+   "extra_points_per_game": 4.584292267101289
   }
  ],
  "scope": {

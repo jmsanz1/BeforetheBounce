@@ -7,7 +7,7 @@ export const HALF_WIDTH = 25 * 0.3048;
 export const THREE_RADIUS = 6.75;
 export const CORNER_Y = 6.6;
 
-// Broadcast tracking locates the player's centre, not their feet. Near a
+// Broadcast tracking locates the player's center, not their feet. Near a
 // classified three, separate the presentation marker from the line and retain
 // the measured position as a small anchor. Never change model inputs.
 export function shooterOffset(data: AnalysisPayload): Point {

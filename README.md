@@ -2,7 +2,7 @@
 
 **The offensive rebound is decided before the ball comes down.** At the moment of release, every player already holds a different claim on a possible miss — and that claim is geometry, not effort. Before the Bounce reads that instant from broadcast tracking and turns it into a coaching decision: where is the miss likely to land, who should attack it, and who has to protect the transition instead.
 
-Entry for the PySport × SkillCorner Analytics Cup 2.0, basketball track. It uses only the public SkillCorner Liga Endesa ACB 2025/26 open data, and it presents every recommendation as a modelled counterfactual, never as a causal claim.
+Entry for the PySport × SkillCorner Analytics Cup 2.0, basketball track. It uses only the public SkillCorner Liga Endesa ACB 2025/26 open data, and it presents every recommendation as a modeled counterfactual, never as a causal claim.
 
 ## What it does
 
@@ -41,7 +41,7 @@ Before any model, on the app's opening screen, from the ten public games ([docs/
 
 - **35% of chances end in a missed field goal**, and winning the rebound is worth **1.1 points** [0.9, 1.4]. Second-chance points exceed the margin in 8/10 games.
 - Each extra attacker within 3 m **when the ball reaches the rim** multiplies offensive-rebound odds by 1.66 [1.22, 2.23]; counted at release, only 1.26.
-- Each extra crasher nets **+0.12 points per miss** [0.01, 0.22]. Quick baskets conceded depend on who stays back, not how many crash: 21% with nobody beyond the arc, 8% with one.
+- Each extra crasher nets **+0.12 points per miss** [0.01, 0.22]. Transition baskets conceded depend mostly on who stays back: 26% with nobody beyond the arc, 14% with one.
 - The **weak-side maxim fails**: side misses are secured on the opposite side 50% [42, 56].
 
 ## Validation
@@ -56,21 +56,21 @@ Leave-one-game-out evaluation of the rebound-winner choice model, 655 shots acro
 
 Reproduce with `python scripts/validate.py` (add `--json` for the machine-readable report).
 
-Modest gains on a small sample. The positioning layer is checked separately (`python scripts/validate_positioning.py`): with each game held out of both the landing surface and the fitted contest, real rim-time positions predict the outcome with Brier 0.204 against 0.216, calibrated from 16% to 44%, and the offence wins 18% of misses in the lowest quartile of attack coverage against 42% in the highest. The quantities the plan optimises track real rebounds; that does not prove a recommended move would have won one.
+Modest gains on a small sample. The positioning layer is checked separately (`python scripts/validate_positioning.py`): with each game held out of both the landing surface and the fitted contest, real rim-time positions predict the outcome with Brier 0.204 against 0.216, calibrated from 16% to 44%, and the offense wins 18% of misses in the lowest quartile of attack coverage against 42% in the highest. The quantities the plan optimises track real rebounds; that does not prove a recommended move would have won one.
 
 ## Method, in one paragraph
 
-Each eligible miss becomes a 12-option choice set: ten players plus two team rebounds. A regularised conditional softmax estimates the winner from release-time geometry alone. A shot-conditioned empirical surface estimates the landing distribution. The assignment layer optimises staging jointly; the defence pursues; a conditional logit fitted on rim-time positions decides each landing cell. Expected points are `P(make) × shot value + P(miss) × P(OREB | miss) × observed points after an offensive rebound`.
+Each eligible miss becomes a 12-option choice set: ten players plus two team rebounds. A regularised conditional softmax estimates the winner from release-time geometry alone. A shot-conditioned empirical surface estimates the landing distribution. The assignment layer optimises staging jointly; the defense pursues; a conditional logit fitted on rim-time positions decides each landing cell. Expected points are `P(make) × shot value + P(miss) × P(OREB | miss) × observed points after an offensive rebound`.
 
 Full assumptions, leakage controls, defender geometry and limitations: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
 ## Deliberate limitations
 
-The defence pursues rather than mirrors, and it is checked against real tracking without being tuned to it: real attackers who crash gain a mean 1.08 m of inside position on their man, planned rebounders 1.29 m. The spread is still narrower than real, because the model has no losing duels; [docs/MODEL_REVIEW.md](docs/MODEL_REVIEW.md) records the measurements.
+The defense pursues rather than mirrors, and it is checked against real tracking without being tuned to it: real attackers who crash gain a mean 1.08 m of inside position on their man, planned rebounders 1.29 m. The spread is still narrower than real, because the model has no losing duels; [docs/MODEL_REVIEW.md](docs/MODEL_REVIEW.md) records the measurements.
 
 No player height, external data or player-specific talent: ten games with mostly different teams cannot separate ability from role. Transition is a hard constraint, not a fitted cost. Broadcast tracking detects roughly 76–83% of player positions, and coverage radii are stated conventions.
 
-## Data and licence
+## Data and license
 
 **The competition data is not redistributed here.** `run.py` and the Dockerfile clone it from [SkillCorner/opendata-basketball](https://github.com/SkillCorner/opendata-basketball) into `data/`, which Git ignores.
 

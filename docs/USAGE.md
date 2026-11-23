@@ -62,18 +62,18 @@ For frontend development, `npm --prefix frontend run dev` in a second terminal. 
 
 The top bar switches between two screens. **Why it matters** opens first; **Decision lab** holds the three views below and has its own address, `/#lab`.
 
-0. **Why it matters** is a one-screen dashboard of what the ten games say before any model: six cards (rebounds in play, what one is worth, bodies in the zone, what it costs, rebounds given away, how it is won), each with one figure, one line and a small chart. **Details** on a card opens the full evidence with intervals; Escape or a click outside closes it. Hover a bar for its exact value and sample. Nothing on this screen is a model output.
-1. In the lab, choose three-pointers or all shots, a game, and a missed shot.
+0. **Why it matters** is a one-screen dashboard of what the ten games say before any model: three cards, each a plain-language takeaway, two or three numbers and one small chart. **1 The opportunity**: defensive and offensive rebounds of a team's misses, contested or unchallenged, with the share of the unchallenged ones that fighting would win (a ceiling) carried over to the offensive bar. **2 How it is won**: match the defense where the ball comes down; the offensive-rebound rate by attackers minus defenders in the hot zone, where 75% of rebounds of that shot type and side land; its details compare four ways of counting bodies. **3 The risk**: worth chasing, keep one back against the break; the value of an offensive rebound against the rival's transition points by attackers back, with a worked example in its details. **Details** on a card opens the full evidence with intervals; Escape or a click outside closes it. Hover a bar for its exact value and sample. Nothing on this screen is a model output.
+1. The lab fits one screen. Choose three-pointers or all shots, a game and a missed shot in the top bar. The left column holds the view switch, the plan's offensive-rebound chance and landing coverage, the plan in one sentence, any warning, the player roles and five detail buttons: **Why this plan** (the reasoning, long rebounds, the full metrics), **How many to send**, **Where to start from**, **Assignments** and **Model checks**. Each opens a dialog; Escape or a click outside closes it.
 2. **Real play** compares the observed possession and the recommended positioning on two synchronized courts. One shared `Still / Playback` control drives both: Still opens on completed player routes, Playback resets to the beginning. The five phase buttons seek both courts to the same frame — Build-up, Landing heatmap, Player routes, Heatmap coverage, Shot & rebound — and they work while the replay is running: the comparison jumps to that phase and keeps playing, with no need to stop first. Heatmap coverage is the one phase that shows its completed state immediately, because the plan is the point. At release both courts zoom to the attacking half. Route steps spotlight one attacker and, on the recommended side, the matched defender. The comparison opens full screen.
 3. **Simulations** samples a random landing, or one you click on the court, and resolves a winner.
 4. **Play designer** moves any player, applies a coaching profile, and re-simulates.
 5. Override any attacker's role with **Rebound**, **Hold** or **Get back**. Roles are exclusive and all five attackers are eligible. The automatic plan never sends more than three, the largest crash the ten games contain in number; four and five are outlined on **How many to send** and apply on click.
-6. **Where to start from** holds the displayed roles fixed and reports, for each rebounder, the one-metre step from their release position that the model values most, or that none adds a point. It follows manual roles too.
+6. **Where to start from** holds the displayed roles fixed and reports, for each rebounder, the one-meter step from their release position that the model values most, or that none adds a point. It follows manual roles too.
 7. Click a player's name to inspect that route and its matched defensive response. Role edits recompute coverage and the metric cards without leaving the phase.
 
-Above the metric cards, two lines state the recommendation in plain language: the instruction, then the one constraint or margin that decided it. They are generated from the plan itself, so they always agree with the numbers below them, and they appear only for the automatic Real play recommendation, not for a plan you built yourself in Play Designer.
+Under **Why this plan**, two lines state the recommendation in plain language: the instruction, then the one constraint or margin that decided it. They are generated from the plan itself, so they always agree with the numbers below them, and they appear only for the automatic Real play recommendation, not for a plan you built yourself in Play Designer.
 
-The recommendation always keeps the recorded shot and landing fixed. The modelled winner is reported separately from the real rebounder, and labelled as projected.
+The recommendation always keeps the recorded shot and landing fixed. The modeled winner is reported separately from the real rebounder, and labeled as projected.
 
 ## Read-only API
 
@@ -110,7 +110,7 @@ Unit tests use synthetic fixtures and need no dataset. `scripts/validate.py` nee
 python scripts/rebound_opportunities.py --profile balanced --summary
 ```
 
-Estimates expected rebounds under the plan against a holding-at-release baseline, across observed defensive rebounds. Each evaluated game is excluded from the landing reference. These are modelled expectations, not proven conversions. `--limit` exists only for smoke tests and produces an explicitly incomplete report.
+Estimates expected rebounds under the plan against a holding-at-release baseline, across observed defensive rebounds. Each evaluated game is excluded from the landing reference. These are modeled expectations, not proven conversions. `--limit` exists only for smoke tests and produces an explicitly incomplete report.
 
 ## Findings from the observed rebounds
 
@@ -145,7 +145,7 @@ optional; without it only the observed statistics are reported.
 
 ```text
 run.py                           one-command setup and server
-backend/main.py                  FastAPI catalogue and analysis endpoints
+backend/main.py                  FastAPI catalog and analysis endpoints
 frontend/src/App.tsx             page state and composition
 frontend/src/ReboundCanvas.tsx   replay, coverage and probabilistic simulation
 frontend/src/PlayDesigner.tsx    draggable counterfactual and profiles

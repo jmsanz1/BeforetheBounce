@@ -2,17 +2,17 @@
 
 ## Product boundary
 
-Before the Bounce is a React/FastAPI application for exploring observed basketball-rebound movement and modelled positioning recommendations. The web app is the only user interface; do not add Streamlit files or dependencies.
+Before the Bounce is a React/FastAPI application for exploring observed basketball-rebound movement and modeled positioning recommendations. The web app is the only user interface; do not add Streamlit files or dependencies.
 
 ## Non-negotiable rules
 
 - Preserve the observed replay. Recommendations must never alter actual tracking playback.
 - Use only information available at shot release for model inputs.
-- Describe recommendations as modelled counterfactuals, never causal facts.
+- Describe recommendations as modeled counterfactuals, never causal facts.
 - Keep player actions exclusive: `rebound`, `hold`, or `retreat`. All five attackers may rebound; Real play chooses a near-maximal plan of at most three rebounders automatically, while manual roles and Play Designer profiles keep their explicit choices.
 - Do not add external player data. Raw competition data, `data/`, `prepared_data/`, virtual environments, `frontend/node_modules/`, and `frontend/dist/` must not be committed.
 - This repository is the Analytics Cup 2.0 submission. `README.md` must stay within 1,000 words and two figures or tables in total; put longer material in `docs/`. `python run.py` must keep working from a clean checkout.
-- Keep UI copy in English unless the task explicitly requests another language.
+- Keep UI copy in English unless the task explicitly requests another language. Use American spelling in UI copy and docs (defense, offense, meter, modeled, color); data keys and identifiers keep their existing names.
 
 ## Read only what the task needs
 

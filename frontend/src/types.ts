@@ -261,6 +261,10 @@ export interface PotentialFinding {
   radius_m: number;
   misses_per_team_game: number;
   per_team_game: { won: number; lost_contested: number; lost_uncontested: number; lost_out_of_play: number };
+  contested_win_rate: number;
+  recoverable_per_team_game: number;
+  recoverable_ci: [number, number];
+  by_contest_per_team_game: { offensive_contested: number; offensive_uncontested: number; defensive_contested: number; defensive_uncontested: number };
 }
 
 interface ClassRates { label: "close" | "mid" | "three"; radius_m: number; rebound_p75_m: number; rates: RateRow[]; pp_per_helper: number; shooter_share_of_offensive_rebounds: number; shots: number }
@@ -303,7 +307,9 @@ export interface PresenceFinding {
 }
 
 export interface QuickStrikeFinding {
-  window_s: number;
+  definition: string;
+  tag_shot_delay_median_s: number;
+  tag_shot_delay_p90_s: number;
   back_depth_m: number;
   by_crashers: QuickStrikeRow[];
   by_attackers_back: QuickStrikeRow[];
@@ -320,6 +326,7 @@ export interface QuickStrikeFinding {
 }
 
 export interface UncontestedFinding {
+  by_shot_class_and_length?: Array<{ shot_class: string; length: "short" | "long"; share: number; shots: number }>;
   radius_m: number;
   uncontested_defensive_share: number;
   uncontested_defensive_ci: Range;
@@ -370,4 +377,48 @@ export interface LongReboundSplit {
   attackLong: number | null;
   attackShort: number | null;
   bestLong: { player: string; share: number } | null;
+}
+
+export interface ZoneOptionsFinding {
+  hot_zone_share: number;
+  shots: number;
+  baseline_auc: number;
+  measures: Array<{ id: string; title: string; definition: string; rates: Array<{ label: string; rate: number; shots: number }>; odds_ratio: number; risk_ratio: number; risk_ratio_ci: [number, number]; held_out_auc: number }>;
+}
+
+export interface CrashCostFinding {
+  radius_m: number;
+  by_crashers: Array<{ label: string; offensive_rebound_rate: number; opponent_transition_rate: number; opponent_points: number; shots: number }>;
+  transition_pp_per_crasher: number;
+  transition_ci_pp: [number, number];
+  oreb_pp_per_crasher: number;
+  oreb_ci_pp: [number, number];
+  net_points_per_miss_per_crasher: number;
+  net_ci: [number, number];
+  net_stable_games: [number, number];
+  adjusted_net_points_per_miss_per_crasher: number;
+  adjusted_net_ci: [number, number];
+}
+
+export interface CrashSplitsFinding {
+  crash_radius_m: number;
+  back_depth_m: number;
+  hot_attackers_mean: number;
+  hot_defenders_mean: number;
+  outnumbered_share: number;
+  outnumbering_shots: number;
+  splits: Array<{ crashers: string; back: string; in_between: number; offensive_rebound_rate: number; transition_points: number | null; defensive_rebounds: number; hot_attackers: number; hot_defenders: number; shots: number }>;
+}
+
+export interface MatchOneBackFinding {
+  misses_per_team_game: number;
+  offensive_rebound_rate_now: number;
+  offensive_rebounds_now_per_game: number;
+  hot_attackers_mean: number;
+  hot_defenders_mean: number;
+  offensive_rebound_rate_target: number;
+  extra_offensive_rebounds_per_game: number;
+  extra_offensive_rebounds_ci: [number, number];
+  value_points: number;
+  extra_points_per_game: number;
 }

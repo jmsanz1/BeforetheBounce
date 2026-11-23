@@ -27,7 +27,7 @@ export default function ReleaseAdvicePanel({ shotId, roles }: { shotId: string; 
   return <section className="panel release-advice" aria-label="Release-position advice" aria-busy={!advice}>
     <div className="section-heading">
       <div><span className="eyebrow">Before the shot</span><h2>Where to start from</h2></div>
-      <p>The roles above are held fixed. Each rebounder is moved one step from where they stood at release, their defender follows, and the plan is scored again. A modelled counterfactual, not what would have happened.</p>
+      <p>The roles in the sidebar are held fixed. Each rebounder is moved one step from where they stood at release, their defender follows, and the plan is scored again. A modeled counterfactual, not what would have happened.</p>
     </div>
     {!advice ? <p className="release-headline is-loading">Scoring one step for each rebounder…</p> : <>
       <p className="release-headline">{adviceHeadline(advice)}</p>

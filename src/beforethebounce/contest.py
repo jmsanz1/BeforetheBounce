@@ -27,8 +27,8 @@ the cell:
 In the app the same features are evaluated at each plan's projected endpoint,
 with `approach_m` measured from release to that endpoint. Route friction is the
 one input that cannot be fitted from observed positions, because it describes a
-planned route, so it stays an explicit assumption: each metre of friction adds
-`FRICTION_DISTANCE_M` metres of effective distance.
+planned route, so it stays an explicit assumption: each meter of friction adds
+`FRICTION_DISTANCE_M` meters of effective distance.
 """
 
 from __future__ import annotations

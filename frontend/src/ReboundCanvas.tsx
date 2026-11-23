@@ -516,7 +516,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       text(`Model OFF rebound: ${Math.round(oreb * 100)}%`, 740, 582, 15, "#ff956e", 700);
       ctx.fillStyle = "#29313d"; ctx.fillRect(56, 623, 660, 3);
       ctx.fillStyle = "#ff8a5d"; ctx.fillRect(56, 623, 660 * elapsed / times.total, 3);
-      text(viewWidth < W ? label : "● Attack    ■ Defence    ○ Target zone", 56, 31, viewWidth < W ? 22 : 15, "#a6b0bf", 600);
+      text(viewWidth < W ? label : "● Attack    ■ Defense    ○ Target zone", 56, 31, viewWidth < W ? 22 : 15, "#a6b0bf", 600);
       text(tactical ? "TACTICAL WALKTHROUGH · NOT THE OBSERVED MOVEMENT" : "", 385, 603, 10, "#ffc879", 700, "center");
     };
     const draw = (simulation: Scenario, elapsed: number) => {
@@ -771,8 +771,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         const nextSimulationStep = elapsed < times.heat ? -1 : elapsed < times.routes ? 0 : elapsed < times.ready ? 1 : 2;
         if (nextSimulationStep !== lastSimulationStep) { setSimulationStep(nextSimulationStep); lastSimulationStep = nextSimulationStep; }
       }
-      const step = mode === "actual" ? elapsed < PRE_MS ? "Observed tracking before release" : elapsed < times.fade ? "Landing heatmap estimated at release" : elapsed < times.coverage ? `${recommended ? "Recommended" : "Observed"} player routes` : elapsed < times.ready ? "Attack and defence heatmap coverage" : recommended ? "Recommended attack with projected defence against the real miss" : "Observed movement through the real rebound" : elapsed < PRE_MS ? "Observed play before the shot" : elapsed < times.routes ? "First: where is the miss likely to land?"
-        : elapsed < times.move ? "Each colour connects an attacker to their target zone"
+      const step = mode === "actual" ? elapsed < PRE_MS ? "Observed tracking before release" : elapsed < times.fade ? "Landing heatmap estimated at release" : elapsed < times.coverage ? `${recommended ? "Recommended" : "Observed"} player routes` : elapsed < times.ready ? "Attack and defense heatmap coverage" : recommended ? "Recommended attack with projected defense against the real miss" : "Observed movement through the real rebound" : elapsed < PRE_MS ? "Observed play before the shot" : elapsed < times.routes ? "First: where is the miss likely to land?"
+        : elapsed < times.move ? "Each color connects an attacker to their target zone"
         : elapsed < times.reset ? "Suggested movement — defenders remain at release positions"
         : elapsed < times.settle ? "Returning every attacker to their measured release position"
         : elapsed < times.ready ? "Back at release — simulation resumes automatically"
@@ -861,7 +861,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
   const actual = mode === "actual";
   const staticActual = actual && presentation === "still";
   const recommendedActual = actual && movement === "recommended";
-  const stage = <div className={`canvas-stage ${!actual && landingMode === "pick" ? "landing-picker" : ""}`} ref={stageRef}><canvas ref={canvasRef} width={W} height={H} role="img" aria-label={actual ? `${staticActual ? "Static" : "Playback"} ${recommendedActual ? "recommended positioning with projected defence" : "observed basketball movement"}` : landingMode === "pick" ? "Choose the simulated rebound landing point" : "Simulated rebound strategy"} title={!actual && landingMode === "pick" ? "Click inside the court to choose where the ball lands" : undefined} onClick={!actual ? chooseLanding : undefined} /></div>;
+  const stage = <div className={`canvas-stage ${!actual && landingMode === "pick" ? "landing-picker" : ""}`} ref={stageRef}><canvas ref={canvasRef} width={W} height={H} role="img" aria-label={actual ? `${staticActual ? "Static" : "Playback"} ${recommendedActual ? "recommended positioning with projected defense" : "observed basketball movement"}` : landingMode === "pick" ? "Choose the simulated rebound landing point" : "Simulated rebound strategy"} title={!actual && landingMode === "pick" ? "Click inside the court to choose where the ball lands" : undefined} onClick={!actual ? chooseLanding : undefined} /></div>;
   const routedPlayers = data.attackers.filter(player => player.active || player.action === "retreat");
   return (
     <section className={`panel simulation-panel ${actual ? "actual-panel" : "lab-panel"} ${compact ? "compact-panel" : ""} ${staticActual ? "static-panel" : ""} ${recommendedActual ? "recommended-panel" : ""} ${paired ? "paired-panel" : ""}`}>

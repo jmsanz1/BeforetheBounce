@@ -48,7 +48,7 @@ def _describe(label: str, values: list[float]) -> None:
 
 
 def _shot_windows(choices: pd.DataFrame):
-    """Yield (shot frame, per-player tracking, offence flags, matchups)."""
+    """Yield (shot frame, per-player tracking, offense flags, matchups)."""
     players = choices[choices["player_id"].notna()].copy()
     players["player_id"] = players["player_id"].astype(int)
     for game_id, group in players.groupby("game_id"):
@@ -179,10 +179,10 @@ def measure_model_separation(api: str, limit: int) -> None:
                 - math.dist(attacker["start"], defender["start"])
             )
     print()
-    print(f"Modelled separation change on the projected plan, first {limit} shots (m)")
+    print(f"Modeled separation change on the projected plan, first {limit} shots (m)")
     _report_separation(changes)
     print()
-    print("A realistic defence should reproduce the spread of the observed")
+    print("A realistic defense should reproduce the spread of the observed")
     print("distribution, not only its mean. See docs/MODEL_REVIEW.md.")
 
 

@@ -105,7 +105,7 @@ def _action_line(recommendation: pd.DataFrame, detail: dict, shot_y_m: float) ->
     )
     return (
         f"{_join(rebounders)} attack the rebound, {_placement(targets, shot_y_m)}. "
-        f"{cover} Modelled offensive rebound {probability}."
+        f"{cover} Modeled offensive rebound {probability}."
     )
 
 
