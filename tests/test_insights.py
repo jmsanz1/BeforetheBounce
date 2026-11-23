@@ -181,3 +181,12 @@ def test_matching_the_defense_with_one_back_raises_the_rate_when_balance_helps()
     now, matched = _match_one_back_gain(shots)
     assert 0 < now < 1 and 0 < matched < 1
     assert matched > now  # most misses here are short in the hot zone
+
+
+def test_score_margin_is_seen_from_the_shooting_team():
+    from beforethebounce.insights import _score_margin
+
+    chance = {"homeStartScore": 50, "awayStartScore": 44}
+    assert _score_margin(chance, team_id=1, home_id=1) == 6
+    assert _score_margin(chance, team_id=2, home_id=1) == -6
+    assert np.isnan(_score_margin({"homeStartScore": None, "awayStartScore": 3}, 1, 1))

@@ -666,6 +666,15 @@
   {
    "id": "zone_options",
    "hot_zone_share": 0.75,
+   "joint": {
+    "hot_net_risk_ratio": 1.3344834410172774,
+    "inside_risk_ratio": 1.3859627740173979,
+    "both_risk_ratio": 1.8495443717925886,
+    "both_risk_ratio_ci": [
+     1.621080847334723,
+     2.149166416567547
+    ]
+   },
    "shots": 655,
    "baseline_auc": 0.48772352801262786,
    "measures": [
@@ -919,6 +928,7 @@
   },
   {
    "id": "match_one_back",
+   "extra_offensive_rebounds_with_game_context": 4.034143166783833,
    "misses_per_team_game": 32.75,
    "offensive_rebound_rate_now": 0.3145038167938931,
    "offensive_rebounds_now_per_game": 10.299999999999999,
@@ -932,6 +942,44 @@
    ],
    "value_points": 1.1168272729277382,
    "extra_points_per_game": 4.584292267101289
+  },
+  {
+   "id": "by_quarter",
+   "rows": [
+    {
+     "label": "Q1",
+     "offensive_rebound_rate": 0.2732919254658385,
+     "expected_rate": 0.3059242100054509,
+     "hot_attackers_mean": 1.1987577639751552,
+     "shots": 161
+    },
+    {
+     "label": "Q2",
+     "offensive_rebound_rate": 0.28735632183908044,
+     "expected_rate": 0.31348440654564697,
+     "hot_attackers_mean": 1.3275862068965518,
+     "shots": 174
+    },
+    {
+     "label": "Q3",
+     "offensive_rebound_rate": 0.33774834437086093,
+     "expected_rate": 0.30848112677711126,
+     "hot_attackers_mean": 1.490066225165563,
+     "shots": 151
+    },
+    {
+     "label": "Q4",
+     "offensive_rebound_rate": 0.3609467455621302,
+     "expected_rate": 0.3291080787386747,
+     "hot_attackers_mean": 1.514792899408284,
+     "shots": 169
+    }
+   ],
+   "fourth_minus_first": 0.08765482009629166,
+   "fourth_minus_first_ci": [
+    0.02279674026653763,
+    0.15251300565810874
+   ]
   }
  ],
  "scope": {

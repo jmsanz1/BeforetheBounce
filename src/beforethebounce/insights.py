@@ -57,6 +57,22 @@ def _gap_m(location, x_ft: float, y_ft: float) -> float:
     return float(np.hypot(location[0] - x_ft, location[1] - y_ft) * FT_TO_M)
 
 
+def _score_margin(chance: dict, team_id: int, home_id: int) -> float:
+    home, away = chance.get("homeStartScore"), chance.get("awayStartScore")
+    if home is None or away is None:
+        return np.nan
+    return float(home - away) if team_id == home_id else float(away - home)
+
+
+def _game_context_columns(sample: pd.DataFrame) -> list[np.ndarray]:
+    """Quarter (overtime counted with the fourth) and score state, as indicator columns."""
+    if "period" not in sample or "score_margin" not in sample:
+        return []
+    quarter = sample["period"].clip(upper=4).to_numpy()
+    margin = sample["score_margin"].to_numpy(dtype=float)
+    return [*((quarter == q).astype(float) for q in (2, 3, 4)), (margin <= -6).astype(float), (margin >= 6).astype(float)]
+
+
 def _chance_points(events: dict) -> dict[str, int]:
     points: dict[str, int] = defaultdict(int)
     for shot in events["shots"]:
@@ -124,6 +140,7 @@ def load_rebound_events(data_root: str | Path, min_quality: int = 3) -> tuple[pd
         with (game_dir / f"{game_id}_game_data.json").open(encoding="utf-8") as handle:
             game = json.load(handle)
         team_names = {int(game[side]["teamId"]): game[side]["teamName"] for side in ("homeTeam", "awayTeam")}
+        home_id = int(game["homeTeam"]["teamId"])
         chances = {chance["id"]: chance for chance in events["chances"]}
         points = _chance_points(events)
         remaining = _rest_of_possession_points(events, points)
@@ -188,6 +205,9 @@ def load_rebound_events(data_root: str | Path, min_quality: int = 3) -> tuple[pd
                     "next_shot_delay_s": float(delay),
                     "next_shot_region": next_shot.get("region") if next_shot else None,
                     "opponent_next_possession_points": opponent_next.get(shot["possessionId"], np.nan),
+                    "period": int(shot["period"]),
+                    # Shooting team's lead when the chance started (negative when trailing).
+                    "score_margin": _score_margin(chance, int(shot["offTeamId"]), home_id),
                 }
             )
             for player in court:
@@ -400,6 +420,20 @@ def _log_rate_slope(x: np.ndarray, y: np.ndarray, controls: np.ndarray | None = 
         if np.abs(step).max() < 1e-9:
             break
     return float(beta[1])
+
+
+def _log_rate_coefficients(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Coefficients (intercept dropped) of a Poisson log-link regression of a 0/1 outcome on the columns of `x`."""
+    design = np.column_stack([np.ones(len(y)), x.astype(float)])
+    beta = np.zeros(design.shape[1])
+    beta[0] = np.log(max(y.mean(), 1e-6))
+    for _ in range(100):
+        mu = np.exp(design @ beta)
+        step = np.linalg.solve(design.T @ (design * mu[:, None]) + 1e-6 * np.eye(len(beta)), design.T @ (y - mu))
+        beta += step
+        if np.abs(step).max() < 1e-9:
+            break
+    return beta[1:]
 
 
 def _controls(shots: pd.DataFrame) -> np.ndarray:
@@ -1176,9 +1210,24 @@ def finding_zone_options(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
             "held_out_auc": _held_out_auc(x, y, controls, games),
         }
 
+    def joint(sample: pd.DataFrame) -> np.ndarray:
+        # Hot-zone balance and attackers inside their defender in one model,
+        # shot type held fixed: each term is a risk ratio net of the other.
+        x = np.column_stack([sample["hot_net"].to_numpy(dtype=float), sample["attackers_owning_inside"].to_numpy(dtype=float)])
+        shot = np.column_stack([(sample["shot_class"] == name).to_numpy(dtype=float) for name in SHOT_CLASSES[1:]])
+        return _log_rate_coefficients(np.column_stack([x, shot]), sample["offensive_rebound"].to_numpy(dtype=float))[:2]
+
+    net_beta, inside_beta = joint(frame)
+    both_low, both_high = _cluster_bootstrap(frame, lambda s: float(joint(s).sum()))
     return {
         "id": "zone_options",
         "hot_zone_share": HOT_ZONE_SHARE,
+        "joint": {
+            "hot_net_risk_ratio": float(np.exp(net_beta)),
+            "inside_risk_ratio": float(np.exp(inside_beta)),
+            "both_risk_ratio": float(np.exp(net_beta + inside_beta)),
+            "both_risk_ratio_ci": (float(np.exp(both_low)), float(np.exp(both_high))),
+        },
         "shots": int(len(frame)),
         "baseline_auc": _held_out_auc(np.zeros(len(y)), y, controls, games),
         "measures": [
@@ -1194,7 +1243,7 @@ def finding_zone_options(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
     }
 
 
-def _match_one_back_gain(sample: pd.DataFrame) -> tuple[float, float]:
+def _match_one_back_gain(sample: pd.DataFrame, game_context: bool = False) -> tuple[float, float]:
     """Offensive-rebound rate now and with every miss even in the hot zone and one back.
 
     A logistic model of the offensive rebound on attackers minus defenders in
@@ -1205,7 +1254,8 @@ def _match_one_back_gain(sample: pd.DataFrame) -> tuple[float, float]:
     balance = (sample["hot_attackers"] - sample["hot_defenders"]).clip(lower=-3, upper=1).to_numpy(dtype=float)
     back = sample["attackers_back"].clip(upper=2).to_numpy(dtype=float)
     shot = [(sample["shot_class"] == name).to_numpy(dtype=float) for name in SHOT_CLASSES[1:]]
-    design = np.column_stack([np.ones(len(sample)), balance, back, *shot])
+    context = _game_context_columns(sample) if game_context else []
+    design = np.column_stack([np.ones(len(sample)), balance, back, *shot, *context])
     y = sample["offensive_rebound"].to_numpy(dtype=float)
     beta = np.zeros(design.shape[1])
     for _ in range(60):
@@ -1234,8 +1284,11 @@ def finding_match_one_back(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
     now, planned = _match_one_back_gain(frame)
     low, high = _cluster_bootstrap(frame, lambda s: np.subtract(*_match_one_back_gain(s)[::-1]))
     value = _value_points(shots)
+    # Robustness: the same estimate with quarter and score state as controls.
+    context_now, context_planned = _match_one_back_gain(frame.dropna(subset=["score_margin"]), game_context=True)
     return {
         "id": "match_one_back",
+        "extra_offensive_rebounds_with_game_context": float((context_planned - context_now) * misses),
         "misses_per_team_game": float(misses),
         "offensive_rebound_rate_now": now,
         "offensive_rebounds_now_per_game": float(now * misses),
@@ -1247,6 +1300,49 @@ def finding_match_one_back(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
         "value_points": value,
         "extra_points_per_game": float((planned - now) * misses * value),
     }
+
+def finding_by_quarter(shots: pd.DataFrame, players: pd.DataFrame) -> dict:
+    """Offensive-rebound rate and hot-zone attackers by quarter (overtime with the fourth).
+
+    `expected_rate` is what a model of the hot-zone balance and shot type alone,
+    fitted on all misses, predicts for that quarter's misses: when it tracks the
+    observed rate, the change is explained by how many bodies teams send.
+    """
+    frame = shots.set_index("shot_id").join(_hot_zone_counts(shots, players)).reset_index()
+    frame = frame.dropna(subset=["shot_class", "hot_attackers"]).assign(quarter=lambda f: f["period"].clip(upper=4))
+    y = frame["offensive_rebound"].to_numpy(dtype=float)
+    balance = (frame["hot_attackers"] - frame["hot_defenders"]).to_numpy(dtype=float)
+    shot = np.column_stack([(frame["shot_class"] == name).to_numpy(dtype=float) for name in SHOT_CLASSES[1:]])
+    design = np.column_stack([np.ones(len(frame)), balance, shot])
+    beta = np.zeros(design.shape[1])
+    for _ in range(60):
+        p = 1.0 / (1.0 + np.exp(-design @ beta))
+        beta += np.linalg.solve(design.T @ (design * (p * (1 - p))[:, None]) + 1e-6 * np.eye(len(beta)), design.T @ (y - p))
+    frame["expected"] = 1.0 / (1.0 + np.exp(-design @ beta))
+    rows = [
+        {
+            "label": f"Q{quarter}",
+            "offensive_rebound_rate": float(group["offensive_rebound"].mean()),
+            "expected_rate": float(group["expected"].mean()),
+            "hot_attackers_mean": float(group["hot_attackers"].mean()),
+            "shots": int(len(group)),
+        }
+        for quarter, group in frame.groupby("quarter")
+    ]
+
+    def last_minus_first(sample: pd.DataFrame) -> float | None:
+        first, last = sample[sample["quarter"] == 1], sample[sample["quarter"] == 4]
+        if first.empty or last.empty:
+            return None
+        return float(last["offensive_rebound"].mean() - first["offensive_rebound"].mean())
+
+    return {
+        "id": "by_quarter",
+        "rows": rows,
+        "fourth_minus_first": last_minus_first(frame),
+        "fourth_minus_first_ci": _cluster_bootstrap(frame, last_minus_first),
+    }
+
 
 def all_findings(
     shots: pd.DataFrame, players: pd.DataFrame, chances: pd.DataFrame | None = None, team_games: pd.DataFrame | None = None
@@ -1260,6 +1356,7 @@ def all_findings(
         finding_zone_options(shots, players),
         finding_crash_splits(shots, players),
         finding_match_one_back(shots, players),
+        finding_by_quarter(shots, players),
     ]
     if chances is not None and team_games is not None:
         importance = [finding_frequency(chances, team_games), finding_second_chance(chances, shots), *importance]

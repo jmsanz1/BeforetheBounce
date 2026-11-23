@@ -383,6 +383,7 @@ export interface ZoneOptionsFinding {
   hot_zone_share: number;
   shots: number;
   baseline_auc: number;
+  joint?: { hot_net_risk_ratio: number; inside_risk_ratio: number; both_risk_ratio: number; both_risk_ratio_ci: [number, number] };
   measures: Array<{ id: string; title: string; definition: string; rates: Array<{ label: string; rate: number; shots: number }>; odds_ratio: number; risk_ratio: number; risk_ratio_ci: [number, number]; held_out_auc: number }>;
 }
 
@@ -419,6 +420,7 @@ export interface MatchOneBackFinding {
   offensive_rebound_rate_target: number;
   extra_offensive_rebounds_per_game: number;
   extra_offensive_rebounds_ci: [number, number];
+  extra_offensive_rebounds_with_game_context?: number;
   value_points: number;
   extra_points_per_game: number;
 }
