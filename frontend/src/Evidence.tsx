@@ -137,21 +137,17 @@ function Figure({ title, children, caption }: { title: string; children: ReactNo
   return <figure className="evidence-figure"><figcaption>{title}</figcaption>{children}{caption && <p className="evidence-caption">{caption}</p>}</figure>;
 }
 
-interface Stat { value: string; label: string; series: Series; aside?: string; compact?: boolean }
-
 /**
- * One idea per card: a plain-language takeaway, at most three numbers, one
- * small chart and a footnote. Everything else lives behind Details.
+ * One number and one sentence. The chart, the definitions and the method
+ * live behind Details.
  */
-function Idea({ kicker, takeaway, stats, foot, children, onDetails }: {
-  kicker: string; takeaway: ReactNode; stats: Stat[]; foot: ReactNode; children: ReactNode; onDetails: () => void;
+function Tile({ kicker, value, text, series, onDetails }: {
+  kicker: string; value: string; text: ReactNode; series: Series; onDetails: () => void;
 }) {
-  return <article className="kpi-card idea-card">
+  return <article className={`kpi-card tile-card is-${series}`}>
     <header><span className="kpi-kicker">{kicker}</span><button type="button" className="kpi-details" aria-haspopup="dialog" onClick={onDetails}>Details</button></header>
-    <h2 className="idea-takeaway">{takeaway}</h2>
-    {stats.length > 0 && <div className="idea-stats" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>{stats.map((stat) => <div key={stat.label} className={`idea-stat is-${stat.series}${stat.compact ? " is-compact" : ""}`}><strong>{stat.value}{stat.aside && <small className="idea-stat-aside">{stat.aside}</small>}</strong><span>{stat.label}</span></div>)}</div>}
-    <div className="kpi-chart">{children}</div>
-    <small className="kpi-sub">{foot}</small>
+    <strong className="tile-value">{value}</strong>
+    <p className="tile-text">{text}</p>
   </article>;
 }
 
@@ -175,6 +171,7 @@ export default function Evidence({ report, onOpenLab }: { report: InsightsReport
   const hotNet = zoneOptions?.measures.find((measure) => measure.id === "hot_net");
   const times = (ratio: number) => `×${ratio.toFixed(1)}`;
   const hotTimes = hotNet ? times(hotNet.risk_ratio) : "×1.4";
+  const points = (amount: number, sign: "+" | "−") => `${sign}${amount.toFixed(2)}`;
   const quick = importance<QuickStrikeFinding>("quick_strike");
   const free = importance<UncontestedFinding>("uncontested");
   const value = finding<ValueFinding>("value");
@@ -216,7 +213,7 @@ export default function Evidence({ report, onOpenLab }: { report: InsightsReport
   })() : null;
   if (free) details.free = { title: "Rebounds given away", body: <>
   <section className="details-intro">
-    <span className="eyebrow">The room to act</span>
+    <span className="eyebrow">Where it starts</span>
     <h2>{`${percent(free.uncontested_defensive_share)} of the rival's rebounds come with no attacker near`}</h2>
     <p>No attacker near = nobody from the shooting team within {free.radius_m.toFixed(0)}m when the defender grabs the ball.</p>
     <ul className="details-facts is-four">
@@ -226,6 +223,11 @@ export default function Evidence({ report, onOpenLab }: { report: InsightsReport
       <li><b>Crashers stay home.</b> Of the attackers <span className="nowrap">3–6m</span> from the rim at the shot, only {percent(free.in_range_reached_zone)} get within 3m in time.</li>
     </ul>
   </section>
+  {transfer && <section className="details-figures">
+    <h3 className="details-figures-title">Rebounds of a team's misses per game: contested, unchallenged, and what fighting could win</h3>
+    {transfer}
+    <p className="evidence-caption">The +{potential?.recoverable_per_team_game.toFixed(1)} counts only the rebounds nobody fought for. The +{headline?.extra_offensive_rebounds_per_game.toFixed(0)} above is larger because matching the defense also adds bodies where the offense was already fighting.</p>
+  </section>}
   </> };
 
   // Worked example for the coach's question: what does one more crasher buy,
@@ -257,6 +259,11 @@ export default function Evidence({ report, onOpenLab }: { report: InsightsReport
       <li><b>It is decided in the flight.</b> The team of the player nearest the spot where the ball is caught wins it {percent(flight.release.nearest_team_wins)} of the time if measured at the shot, {percent(flight.rim.nearest_team_wins)} when the ball reaches the rim.</li>
     </ul>
   </section>
+  <section className="details-figures">
+    <h3 className="details-figures-title">Offensive-rebound rate by attackers minus defenders in the hot zone</h3>
+    <Columns label="Offensive-rebound rate by attackers minus defenders in the hot zone" max={rateMax}
+      bars={hotNet.rates.map((row, index) => ({ label: NET_LABELS[index] ?? row.label, value: row.rate, display: percent(row.rate), note: shots(row.shots), series: "attack", tip: `Attackers minus defenders in the hot zone ${row.label}: ${percent(row.rate, 1)} over ${row.shots} misses` }))} />
+  </section>
   </> };
 
   if (quick && value && nobodyBack && oneBack && twoBack) details.risk = { title: "The risk", body: <>
@@ -269,6 +276,14 @@ export default function Evidence({ report, onOpenLab }: { report: InsightsReport
       <li><b>The first one back halves it.</b> The rival scores {nobodyBack.quick_points.toFixed(2)} points in transition per rebound; with one back {oneBack.quick_points.toFixed(2)}, with two {twoBack.quick_points.toFixed(2)}.</li>
       <li><b>One more crasher pays.</b> {crashStep ? <>From two crashers to three, per 100 misses: +{(100 * crashStep.gain).toFixed(0)} points in rebounds, −{(100 * crashStep.cost).toFixed(0)} in extra transition, net +{(100 * crashStep.net).toFixed(0)}.</> : "More rebounds outweigh the extra transition."}</li>
     </ul>
+  </section>
+  <section className="details-figures">
+    <h3 className="details-figures-title">Rival transition points per defensive rebound, by attackers back</h3>
+    <Rows label="Rival transition points per defensive rebound, by attackers back" max={axisMax([nobodyBack.quick_points], 0.2)} bars={[
+      { label: "0 back", value: nobodyBack.quick_points, display: points(nobodyBack.quick_points, "−"), series: "defence", tip: `${nobodyBack.shots} defensive rebounds with no attacker back` },
+      { label: "1 back", value: oneBack.quick_points, display: points(oneBack.quick_points, "−"), series: "defence", tip: `${oneBack.shots} defensive rebounds with one attacker back` },
+      { label: "2+ back", value: twoBack.quick_points, display: points(twoBack.quick_points, "−"), series: "defence", tip: `${twoBack.shots} defensive rebounds with two or more attackers back` },
+    ]} />
   </section>
   </> };
 
@@ -284,8 +299,8 @@ export default function Evidence({ report, onOpenLab }: { report: InsightsReport
       <><b>Where the data comes from.</b> SkillCorner tracks every player and the ball in {report.scope.games} games of the Liga Endesa ACB 2025/26, and records each shot and rebound. We use every missed field goal in which all ten players are located on court: {report.scope.missed_field_goals} misses. Misses on free throws are not used, because players line up and nobody chooses whether to crash.</>,
       <><b>What "no attacker near" means.</b> We look at the exact moment a defender catches the rebound and measure how far the closest attacker is from them. If no attacker is within 2 meters, nobody from the shooting team was really fighting for that ball. Rebounds that nobody catches, usually because the ball goes out of bounds, are left out.</>,
       <><b>Short and long rebounds.</b> The distance is measured from the rim to the spot where the ball is caught. We call a rebound long when it is caught 3 meters or more away from the rim.{free?.by_shot_class_and_length?.length ? <> Share with no attacker near, short and long: {(["close", "mid", "three"] as const).map((name) => { const rows = (free.by_shot_class_and_length ?? []).filter((row) => row.shot_class === name); const short = rows.find((row) => row.length === "short"); const long = rows.find((row) => row.length === "long"); return short && long ? `${SHOT_NAMES[name].toLowerCase()} ${percent(short.share)} and ${percent(long.share)}` : null; }).filter(Boolean).join("; ")}.</> : null}</>,
-      <><b>Where "+{potential ? potential.recoverable_per_team_game.toFixed(1) : "2.2"} could be ours" comes from.</b> When an attacker does fight for a rebound, the offense wins it {potential ? percent(potential.contested_win_rate) : "35%"} of the time. We apply that same rate to the {potential ? potential.per_team_game.lost_uncontested.toFixed(1) : "6.3"} rebounds a game that nobody from the offense fought for. It is an upper bound, because it assumes every one of them could have been reached.{potential ? ` Range: ${potential.recoverable_ci[0].toFixed(1)} to ${potential.recoverable_ci[1].toFixed(1)}.` : ""}</>,
-      <><b>How sure we are.</b> The ranges above are computed as in the headline: the ten games are redrawn at random 2,000 times and the range is where 95% of the results fall. The full explanation is in the Details next to the headline.</>,
+      <><b>Where "+{potential ? potential.recoverable_per_team_game.toFixed(1) : "2.2"} could be ours" comes from.</b> When an attacker does fight for a rebound, the offense wins it {potential ? percent(potential.contested_win_rate) : "35%"} of the time. We apply that same rate to the {potential ? potential.per_team_game.lost_uncontested.toFixed(1) : "6.3"} rebounds a game that nobody from the offense fought for. It counts only those unchallenged rebounds; the headline gain also adds bodies where the offense was already fighting, which is why it is larger.{potential ? ` Range: ${potential.recoverable_ci[0].toFixed(1)} to ${potential.recoverable_ci[1].toFixed(1)}.` : ""}</>,
+      <><b>How sure we are.</b> The ranges above are computed as in the headline: the ten games are redrawn at random 2,000 times and the range is where 95% of the results fall. The full explanation is in the Details of card 1.</>,
       <><b>Statistics used.</b> No model on this card: the numbers are counts and shares of what happened.</>,
     ],
     how: [
@@ -294,7 +309,7 @@ export default function Evidence({ report, onOpenLab }: { report: InsightsReport
       <><b>Where "{hotTimes}" comes from.</b> We fit a statistical model that relates the chance of an offensive rebound to that difference in bodies, comparing shots of the same type so that layups and threes are not mixed up. It says that each extra attacker over the defense multiplies the chance of winning the rebound by {hotNet ? hotNet.risk_ratio.toFixed(1) : "1.4"} on average: a 30% chance becomes {hotNet ? Math.round(30 * hotNet.risk_ratio) : 42}%. In statistics this is called a risk ratio; the same effect expressed as odds would be {hotNet ? hotNet.odds_ratio.toFixed(2) : "1.65"}.{hotNet ? ` Range: ×${hotNet.risk_ratio_ci[0].toFixed(2)} to ×${hotNet.risk_ratio_ci[1].toFixed(2)}.` : ""}</>,
       zoneOptions?.joint ? <><b>Where "nearly doubles" comes from.</b> An attacker who reaches the hot zone is often also the one who beats their man, so the two effects overlap. To separate them we put both counts in the same model: being one more body in the hot zone multiplies the chance by {zoneOptions.joint.hot_net_risk_ratio.toFixed(2)}, and being nearer the rim than your own defender (by at least 35cm, within 3.5m of the rim) multiplies it by {zoneOptions.joint.inside_risk_ratio.toFixed(2)} on top. Together, {zoneOptions.joint.hot_net_risk_ratio.toFixed(2)} × {zoneOptions.joint.inside_risk_ratio.toFixed(2)} = {times(zoneOptions.joint.both_risk_ratio)}. Range: ×{zoneOptions.joint.both_risk_ratio_ci[0].toFixed(2)} to ×{zoneOptions.joint.both_risk_ratio_ci[1].toFixed(2)}.</> : null,
       <><b>Why this way of counting.</b> We tried four ways of counting bodies near the rebound and kept the one that best tells apart the rebounds the offense won from those it lost, testing each game with a model built only from the other nine. Score, where 0.5 would be a coin toss: {zoneOptions ? zoneOptions.measures.map((m) => `${m.title.toLowerCase()} ${m.held_out_auc.toFixed(2)}`).join("; ") : ""}.</>,
-      <><b>How sure we are.</b> The ranges above are computed as in the headline: the ten games are redrawn at random 2,000 times and the range is where 95% of the results fall. The full explanation is in the Details next to the headline.</>,
+      <><b>How sure we are.</b> The ranges above are computed as in the headline: the ten games are redrawn at random 2,000 times and the range is where 95% of the results fall. The full explanation is in the Details of card 1.</>,
       <><b>Statistics used.</b> The hot zone is drawn with a kernel density estimate: each past rebound spreads a small bump (0.8m wide) over a 0.5m grid, and the bumps are added up. The {hotTimes} comes from a Poisson regression with a log link, which turns a coefficient into a ratio of probabilities; shot type enters as a control. The odds figure comes from a logistic regression with the same inputs. The comparison of the four counts uses the AUC, the chance that a miss the offense rebounded scores higher than one it lost, each game scored by a model fitted on the other nine (leave-one-game-out).</>,
     ],
     tradeoff: [
@@ -302,25 +317,38 @@ export default function Evidence({ report, onOpenLab }: { report: InsightsReport
       <><b>Who is "back".</b> An attacker who, at the moment the ball hits the rim, is already past the three-point line on the way to defense.</>,
       <><b>What an offensive rebound is worth ({value ? value.value_points.toFixed(2) : "1.12"} points).</b> Winning the rebound gives us another possession, and we measure what it scores. Either way the rival gets the ball afterwards, so we also take off the difference in what the rival scores next. The result is the real swing between winning and losing a rebound.{value ? ` Range: ${value.value_ci[0].toFixed(2)} to ${value.value_ci[1].toFixed(2)}.` : ""}</>,
       <><b>Why one more crasher pays.</b> A crasher is an attacker within 4m of the rim when the ball hits it. Sending one more player raises the chance of winning the rebound, but if we lose it the rival's break gets a bit more dangerous. We add both effects up per 100 misses, and check the result against the points actually scored and conceded after every miss.</>,
-      <><b>How sure we are.</b> The ranges above are computed as in the headline: the ten games are redrawn at random 2,000 times and the range is where 95% of the results fall. The full explanation is in the Details next to the headline.</>,
+      <><b>How sure we are.</b> The ranges above are computed as in the headline: the ten games are redrawn at random 2,000 times and the range is where 95% of the results fall. The full explanation is in the Details of card 1.</>,
       <><b>Statistics used.</b> Points by attackers back are averages of what happened. The effect of each extra player back, holding the number of crashers fixed, comes from a linear regression of the rival's transition points on crashers and attackers back. The check that one more crasher pays regresses our points minus the rival's next possession on the number of crashers.</>,
     ],
   };
   const activeBlocks = active ? active.blocks.map((id) => details[id]).filter((block): block is { title: string; body: ReactNode } => !!block) : [];
-  const insideNone = inside?.rates[0];
-  const insideMany = inside?.rates.at(-1);
-  const points = (amount: number, sign: "+" | "−") => `${sign}${amount.toFixed(2)}`;
 
   return <div className="evidence-page" role="tabpanel" aria-label="Why the offensive rebound matters">
     <header className="evidence-header">
-      {headline ? <div className="headline-copy">
-        <h1>Win <em>+{headline.extra_offensive_rebounds_per_game.toFixed(0)} offensive rebounds</em> and <em>+{headline.extra_points_per_game.toFixed(1)} points</em> a game.
-          <button type="button" className="kpi-details headline-details" aria-haspopup="dialog" onClick={() => setHeadlineOpen(true)}>Details</button>
-        </h1>
-        {headlineOpen && <DetailsDialog title="The headline" onClose={closeHeadline}>
+      <div className="headline-copy"><h1>Offensive rebounds are won <em>before the bounce</em>.</h1></div>
+      <button type="button" className="primary-button" onClick={onOpenLab}>Open the decision lab →</button>
+    </header>
+
+
+    <section className="kpi-grid idea-grid tile-grid" aria-label="Key findings">
+      {headline && <Tile kicker="1 · The opportunity" series="attack" onDetails={() => setHeadlineOpen(true)}
+        value={`+${headline.extra_points_per_game.toFixed(1)}`}
+        text={<>points a game, from about {headline.extra_offensive_rebounds_per_game.toFixed(0)} more offensive rebounds.<br />Each rebound is worth {headline.value_points.toFixed(2)} points.</>} />}
+      {headline && <Tile kicker="2 · How it is won" series="attack" onDetails={() => setOpen("how")}
+        value={`${percent(headline.offensive_rebound_rate_now)} → ${percent(headline.offensive_rebound_rate_target)}`}
+        text={<>of misses rebounded by matching the defense at the rebound.</>} />}
+      {quick && nobodyBack && oneBack && <Tile kicker="3 · The risk" series="defence" onDetails={() => setOpen("tradeoff")}
+        value={`−${Math.round(100 * (1 - oneBack.quick_points / nobodyBack.quick_points))}%`}
+        text={<>rival transition points when one player gets back.<br />Crash, but keep one back.</>} />}
+    </section>
+
+
+    <p className="evidence-scope">Observed in {report.scope.games} Liga Endesa ACB 2025/26 games (SkillCorner Open Data), {report.scope.missed_field_goals} missed shots. Associations; the gain in card 1 is a controlled estimate, not an experiment. Open <b>Details</b> on any card for the full evidence and intervals.</p>
+
+        {headline && headlineOpen && <DetailsDialog title="The opportunity" onClose={closeHeadline}>
           <div className="details-section">
             <section className="details-intro">
-              <span className="eyebrow">The headline</span>
+              <span className="eyebrow">The opportunity</span>
               <h2>Win +{headline.extra_offensive_rebounds_per_game.toFixed(0)} offensive rebounds and +{headline.extra_points_per_game.toFixed(1)} points a game</h2>
               <ul className="details-facts">
                 <li><b>Today.</b> Where the ball usually comes down, the defense has {headline.hot_defenders_mean.toFixed(1)} players and the attack {headline.hot_attackers_mean.toFixed(1)}. The offense gets back {percent(headline.offensive_rebound_rate_now)} of its misses: {headline.offensive_rebounds_now_per_game.toFixed(1)} offensive rebounds a game.</li>
@@ -329,56 +357,18 @@ export default function Evidence({ report, onOpenLab }: { report: InsightsReport
               </ul>
             </section>
           </div>
+          {details.free && <div className="details-section">{details.free.body}</div>}
           <div className="details-section details-method">
             <Method items={[
               <><b>Who counts.</b> The attackers and defenders inside the hot zone when the ball hits the rim. The hot zone is the area where 75% of the rebounds of that type of shot, taken from the same side of the court, land in the other games. A player counts as "back" if, at that moment, they are already past the three-point line on the way to defense.</>,
               <><b>How the {percent(headline.offensive_rebound_rate_target)} is estimated.</b> We fit a logistic regression, the standard model when the outcome is yes or no (rebound won or lost), on the {report.scope.missed_field_goals} misses. It learns how the chance of an offensive rebound changes with three things: attackers minus defenders in the hot zone, attackers back, and the type of shot. Then we replay every miss through the model changing only the first two: as many attackers as defenders in the hot zone, and one player back. Everything else stays as it happened, including the type of shot. The average of those {report.scope.missed_field_goals} answers is the {percent(headline.offensive_rebound_rate_target)}.</>,
               <><b>From percentages to rebounds and points.</b> The difference between today's {percent(headline.offensive_rebound_rate_now)} and that {percent(headline.offensive_rebound_rate_target)}, applied to the {headline.misses_per_team_game.toFixed(1)} misses a team has per game, gives +{headline.extra_offensive_rebounds_per_game.toFixed(1)} offensive rebounds. Each one is worth {headline.value_points.toFixed(2)} points, which gives +{headline.extra_points_per_game.toFixed(1)}.</>,
+              ...methods.opportunity.slice(1, 4),
               <><b>How sure we are (a bootstrap).</b> Ten games is a small sample: with ten other games the numbers would come out somewhat different. To measure how much, we build a new set of ten games by drawing at random from ours, with repetition, so some games appear twice and others not at all, and we recompute everything from scratch. We repeat this 2,000 times. Each draw is a plausible "other season", and the spread of the 2,000 results shows how much the answer depends on which games we happened to have. The range is where the middle 95% of them fall: here, between +{headline.extra_offensive_rebounds_ci[0].toFixed(1)} and +{headline.extra_offensive_rebounds_ci[1].toFixed(1)} offensive rebounds a game. We draw whole games, not single plays, because plays from the same game share rival, referees and rhythm; treating them as independent would make the range look narrower than it really is.</>,
               <><b>What it is not.</b> It is an estimate from ten games, not an experiment, so the real gain could be somewhat lower or higher.</>,
             ]} />
           </div>
         </DetailsDialog>}
-      </div> : <div><span className="eyebrow">The case, before any model</span><h1>One chance in three ends in a rebound. It is won <em>before</em> the bounce.</h1></div>}
-      <button type="button" className="primary-button" onClick={onOpenLab}>Open the decision lab →</button>
-    </header>
-
-    <section className="kpi-grid idea-grid" aria-label="Key findings">
-      {potential && perGame && <Idea kicker="1 · The opportunity" onDetails={() => setOpen("opportunity")}
-        takeaway={<>{perGame.lost_uncontested.toFixed(0)} rebounds a game given away.<br />Fighting them wins {potential.recoverable_per_team_game.toFixed(0)} more.</>}
-        stats={[
-          { value: `${perGame.won.toFixed(1)} → ${(perGame.won + potential.recoverable_per_team_game).toFixed(1)}`, label: "offensive rebounds a game if the unchallenged ones were fought", series: "attack", compact: true },
-        ]}
-        foot={<>{potential.misses_per_team_game.toFixed(0)} misses per game and team.<br />Unchallenged = no attacker within {potential.radius_m.toFixed(0)}m.</>}>
-        {transfer}
-      </Idea>}
-
-      {hotNet && <Idea kicker="2 · How it is won" onDetails={() => setOpen("how")}
-        takeaway="Match the defense where the ball comes down."
-        stats={[
-          { value: hotTimes, label: "chance of an offensive rebound per extra attacker over the defense in the hot zone", series: "attack" },
-        ]}
-        foot={<>Hot zone = where {percent(zoneOptions!.hot_zone_share)} of rebounds of that shot type and side land.</>}>
-        <Columns mini label="Offensive-rebound rate by attackers minus defenders in the hot zone" max={rateMax}
-          bars={hotNet.rates.map((row, index) => ({ label: NET_LABELS[index] ?? row.label, value: row.rate, display: percent(row.rate), note: shots(row.shots), series: "attack", tip: `Attackers minus defenders in the hot zone ${row.label}: ${percent(row.rate, 1)} over ${row.shots} misses` }))} />
-      </Idea>}
-      {value && quick && nobodyBack && oneBack && twoBack && <Idea kicker="3 · The risk" onDetails={() => setOpen("tradeoff")}
-        takeaway={<>Worth chasing.<br />Keep one back against the break.</>}
-        stats={[
-          { value: `−${Math.round(100 * (1 - oneBack.quick_points / nobodyBack.quick_points))}%`, label: `rival transition points per defensive rebound with the first player back; a second one, another −${Math.round(100 * (1 - twoBack.quick_points / oneBack.quick_points))}%`, series: "defence" },
-        ]}
-        foot={<>Back = past the three-point line when the ball hits the rim.</>}>
-        <Rows mini label="Rival transition points per defensive rebound, by attackers back" max={axisMax([nobodyBack.quick_points], 0.2)} bars={[
-          { label: "0 back", value: nobodyBack.quick_points, display: points(nobodyBack.quick_points, "−"), series: "defence", tip: `${nobodyBack.shots} defensive rebounds with no attacker back` },
-          { label: "1 back", value: oneBack.quick_points, display: points(oneBack.quick_points, "−"), series: "defence", tip: `${oneBack.shots} defensive rebounds with one attacker back` },
-          { label: "2+ back", value: twoBack.quick_points, display: points(twoBack.quick_points, "−"), series: "defence", tip: `${twoBack.shots} defensive rebounds with two or more attackers back` },
-        ]} />
-      </Idea>}
-    </section>
-
-
-    <p className="evidence-scope">Observed in {report.scope.games} Liga Endesa ACB 2025/26 games (SkillCorner Open Data), {report.scope.missed_field_goals} missed shots. Associations; the headline is a controlled estimate, not an experiment. Open <b>Details</b> on any card for the full evidence and intervals.</p>
-
     {active && open && <DetailsDialog title={active.title} onClose={closeDetails}>{activeBlocks.map((block) => <div key={block.title} className="details-section">{block.body}</div>)}<div className="details-section details-method"><Method items={methods[open]} /></div></DetailsDialog>}
   </div>;
 }
