@@ -509,7 +509,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         text(String(index + 1), 752, 382 + index * 43, 12, "#fff", 800, "center");
         text(surname(item.name), 773, 377 + index * 43, 19, "#fff", 700);
         const travel = assignmentByName.get(item.name)?.distance_m ?? distance(item.start, item.end);
-        text(`${travel.toFixed(1)} m to assigned zone`, 773, 395 + index * 43, 15, "#a6b0bf", 500);
+        text(`${travel.toFixed(1)}m to assigned zone`, 773, 395 + index * 43, 15, "#a6b0bf", 500);
         ctx.globalAlpha = 1;
       });
       text(`${surname(data.shot.shooter)} · shooter / balance`, 740, 556, 15, "#a6b0bf", 600);
@@ -873,7 +873,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         {stage}
         <div className="compact-simulation-info">
           <section><span>Probabilistic lab</span><strong>{data.flightTime.toFixed(1)} s</strong><div className="landing-mode-toggle" role="group" aria-label="Landing selection mode"><button type="button" className={landingMode === "random" ? "active" : ""} onClick={() => changeLandingMode("random")}>Random</button><button type="button" className={landingMode === "pick" ? "active" : ""} onClick={() => changeLandingMode("pick")}>Choose</button></div><div className={`landing-choice ${landingMode === "pick" && selectedLanding ? "is-selected" : ""}`}>{landingMode === "random" ? "New landing every run" : selectedLanding ? "Landing selected" : "Click court to choose landing"}</div><ol>{["Landing heatmap", "Player routes", "Sample rebound"].map((label, index) => <li key={label} className={simulationStep === index ? "is-active" : simulationStep > index ? "is-complete" : ""} aria-current={simulationStep === index ? "step" : undefined}>{label}</li>)}</ol></section>
-          <section><span>Observed tracking</span><strong>{routedPlayers.length} movement routes</strong><ul>{routedPlayers.map(player => <li key={player.id}><i style={{background:player.colour}} /><span>{surname(player.name)}<em>{player.action === "retreat" ? "Get back" : "Rebound"}</em></span><small>{data.assignments.find(row => row.player === player.name)?.distance_m.toFixed(1)} m</small></li>)}</ul><small>Hold stays at release; Get back is included.</small></section>
+          <section><span>Observed tracking</span><strong>{routedPlayers.length} movement routes</strong><ul>{routedPlayers.map(player => <li key={player.id}><i style={{background:player.colour}} /><span>{surname(player.name)}<em>{player.action === "retreat" ? "Get back" : "Rebound"}</em></span><small>{data.assignments.find(row => row.player === player.name)?.distance_m.toFixed(1)}m</small></li>)}</ul><small>Hold stays at release; Get back is included.</small></section>
         </div>
       </div> : stage}
       {!hideControls && <div className="playback-bar">

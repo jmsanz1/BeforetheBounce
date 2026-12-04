@@ -31,3 +31,21 @@ export const barShare = (value: number, max: number, floor = 0.01) =>
 export function findingById<T extends { id: string }>(items: T[], id: string): T | undefined {
   return items.find((item) => item.id === id);
 }
+
+/**
+ * Rounds parts so that they add up to their rounded total (largest remainder):
+ * a stacked bar whose segments read 9.8 and 0.5 must show a total of 10.3.
+ */
+export function roundedParts(values: number[], digits = 1): number[] {
+  const scale = 10 ** digits;
+  const scaled = values.map((value) => value * scale);
+  const floors = scaled.map(Math.floor);
+  let missing = Math.round(scaled.reduce((sum, value) => sum + value, 0)) - floors.reduce((sum, value) => sum + value, 0);
+  const order = scaled.map((value, index) => ({ index, rest: value - floors[index] })).sort((a, b) => b.rest - a.rest);
+  for (const { index } of order) {
+    if (missing <= 0) break;
+    floors[index] += 1;
+    missing -= 1;
+  }
+  return floors.map((value) => value / scale);
+}

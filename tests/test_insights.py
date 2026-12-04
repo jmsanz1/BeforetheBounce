@@ -190,3 +190,34 @@ def test_score_margin_is_seen_from_the_shooting_team():
     assert _score_margin(chance, team_id=1, home_id=1) == 6
     assert _score_margin(chance, team_id=2, home_id=1) == -6
     assert np.isnan(_score_margin({"homeStartScore": None, "awayStartScore": 3}, 1, 1))
+
+
+def test_match_one_back_split_adds_up_to_the_headline_gain():
+    from beforethebounce.insights import MATCH_SPLIT_GROUPS, _match_one_back_gain, _match_split_gain, _match_split_masks
+
+    rng = np.random.default_rng(1)
+    balance = rng.integers(-3, 2, 400)
+    shots = pd.DataFrame({
+        "hot_attackers": np.clip(balance + 2, 0, None),
+        "hot_defenders": 2,
+        "attackers_back": rng.integers(0, 3, 400),
+        "shot_class": rng.choice(["close", "mid", "three"], 400),
+    })
+    shots["offensive_rebound"] = rng.random(400) < 1 / (1 + np.exp(-(-0.4 + 0.6 * balance)))
+    now, matched = _match_one_back_gain(shots)
+    parts = [_match_split_gain(shots, group) for group, _ in MATCH_SPLIT_GROUPS]
+    assert sum(parts) == pytest.approx(matched - now, abs=1e-6)
+    masks = _match_split_masks(shots)
+    assert sum(mask.astype(int) for mask in masks.values()).max() == 1  # every miss in exactly one group
+
+
+def test_stint_minutes_restart_after_a_player_sits():
+    from beforethebounce.insights import _stint_minutes
+
+    def chance(index, clock, players):
+        return {"id": f"c{index}", "period": 1, "startFrame": index, "startGameClock": clock, "offPlayerIds": players, "defPlayerIds": []}
+
+    stints = _stint_minutes([chance(0, 600, [1, 2]), chance(1, 480, [1, 2]), chance(2, 360, [1]), chance(3, 240, [1, 2])])
+    assert stints[("c1", 1)] == pytest.approx(2.0)
+    assert stints[("c3", 1)] == pytest.approx(6.0)
+    assert stints[("c3", 2)] == pytest.approx(0.0)

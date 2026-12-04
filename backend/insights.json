@@ -818,6 +818,56 @@
   },
   {
    "id": "crash_splits",
+   "by_cover": [
+    {
+     "crashers": "0-1",
+     "back": "0",
+     "offensive_rebound_rate": 0.2,
+     "transition_points": 0.375,
+     "defensive_rebounds": 16,
+     "shots": 20
+    },
+    {
+     "crashers": "0-1",
+     "back": "1+",
+     "offensive_rebound_rate": 0.22916666666666666,
+     "transition_points": 0.2112676056338028,
+     "defensive_rebounds": 142,
+     "shots": 192
+    },
+    {
+     "crashers": "2",
+     "back": "0",
+     "offensive_rebound_rate": 0.3559322033898305,
+     "transition_points": 0.6571428571428571,
+     "defensive_rebounds": 35,
+     "shots": 59
+    },
+    {
+     "crashers": "2",
+     "back": "1+",
+     "offensive_rebound_rate": 0.3284671532846715,
+     "transition_points": 0.275,
+     "defensive_rebounds": 160,
+     "shots": 274
+    },
+    {
+     "crashers": "3+",
+     "back": "0",
+     "offensive_rebound_rate": 0.3333333333333333,
+     "transition_points": 0.5263157894736842,
+     "defensive_rebounds": 19,
+     "shots": 33
+    },
+    {
+     "crashers": "3+",
+     "back": "1+",
+     "offensive_rebound_rate": 0.4675324675324675,
+     "transition_points": 0.3684210526315789,
+     "defensive_rebounds": 38,
+     "shots": 77
+    }
+   ],
    "crash_radius_m": 4.0,
    "back_depth_m": 6.75,
    "hot_attackers_mean": 1.381679389312977,
@@ -941,7 +991,39 @@
     5.714897535755509
    ],
    "value_points": 1.1168272729277382,
-   "extra_points_per_game": 4.584292267101289
+   "extra_points_per_game": 4.584292267101289,
+   "split": [
+    {
+     "id": "outnumbered",
+     "label": "The attack is there but outnumbered",
+     "misses_per_team_game": 19.75,
+     "extra_offensive_rebounds_per_game": 3.3348713648261388,
+     "extra_offensive_rebounds_ci": [
+      2.3874725413431,
+      4.630369986728493
+     ]
+    },
+    {
+     "id": "nobody",
+     "label": "Nobody from the attack is there",
+     "misses_per_team_game": 3.6,
+     "extra_offensive_rebounds_per_game": 0.8808558602005195,
+     "extra_offensive_rebounds_ci": [
+      0.5538326457616645,
+      1.3011784501077426
+     ]
+    },
+    {
+     "id": "level",
+     "label": "The attack is already level or ahead",
+     "misses_per_team_game": 9.4,
+     "extra_offensive_rebounds_per_game": -0.11098123768730485,
+     "extra_offensive_rebounds_ci": [
+      -0.20720191828467024,
+      -0.02257945884688813
+     ]
+    }
+   ]
   },
   {
    "id": "by_quarter",
@@ -969,16 +1051,135 @@
     },
     {
      "label": "Q4",
-     "offensive_rebound_rate": 0.3609467455621302,
-     "expected_rate": 0.3291080787386747,
-     "hot_attackers_mean": 1.514792899408284,
-     "shots": 169
+     "offensive_rebound_rate": 0.36809815950920244,
+     "expected_rate": 0.3270080246394922,
+     "hot_attackers_mean": 1.5276073619631902,
+     "shots": 163
+    },
+    {
+     "label": "OT",
+     "offensive_rebound_rate": 0.16666666666666666,
+     "expected_rate": 0.38615954843313377,
+     "hot_attackers_mean": 1.1666666666666667,
+     "shots": 6
     }
    ],
-   "fourth_minus_first": 0.08765482009629166,
+   "fourth_minus_first": 0.09480623404336391,
    "fourth_minus_first_ci": [
-    0.02279674026653763,
-    0.15251300565810874
+    0.02573620045069898,
+    0.16546447533753567
+   ]
+  },
+  {
+   "id": "fatigue_score",
+   "crash_radius_m": 4.0,
+   "crash_rate": 0.3568702290076336,
+   "stint": [
+    {
+     "label": "0-2",
+     "rate": 0.37453874538745385,
+     "within_player_rate": 0.35588857465717094,
+     "attackers": 1084,
+     "players": 197
+    },
+    {
+     "label": "2-4",
+     "rate": 0.36538461538461536,
+     "within_player_rate": 0.34861055025981724,
+     "attackers": 780,
+     "players": 187
+    },
+    {
+     "label": "4-6",
+     "rate": 0.3333333333333333,
+     "within_player_rate": 0.3582356144404674,
+     "attackers": 432,
+     "players": 151
+    },
+    {
+     "label": "6-8",
+     "rate": 0.33678756476683935,
+     "within_player_rate": 0.3734927657528119,
+     "attackers": 193,
+     "players": 88
+    },
+    {
+     "label": "8+",
+     "rate": 0.26717557251908397,
+     "within_player_rate": 0.3851806613770583,
+     "attackers": 131,
+     "players": 50
+    }
+   ],
+   "within_pp_per_minute": 0.28514810960868203,
+   "within_pp_per_minute_ci": [
+    -0.662071901953798,
+    0.9775250121828107
+   ],
+   "margin": [
+    {
+     "label": "trail 8+",
+     "crashers": 1.927927927927928,
+     "offensive_rebound_rate": 0.36036036036036034,
+     "shots": 111
+    },
+    {
+     "label": "trail 3-7",
+     "crashers": 1.8609271523178808,
+     "offensive_rebound_rate": 0.3443708609271523,
+     "shots": 151
+    },
+    {
+     "label": "within 2",
+     "crashers": 1.7701863354037266,
+     "offensive_rebound_rate": 0.2670807453416149,
+     "shots": 161
+    },
+    {
+     "label": "lead 3-7",
+     "crashers": 1.717241379310345,
+     "offensive_rebound_rate": 0.296551724137931,
+     "shots": 145
+    },
+    {
+     "label": "lead 8+",
+     "crashers": 1.8620689655172413,
+     "offensive_rebound_rate": 0.3218390804597701,
+     "shots": 87
+    }
+   ],
+   "crashers_per_point_of_margin": 0.013607675698305618,
+   "crashers_per_point_of_margin_ci": [
+    -0.005571161826770338,
+    0.02193358176474476
+   ]
+  },
+  {
+   "id": "safety_depth",
+   "rows": [
+    {
+     "label": "inside the arc",
+     "transition_rate": 0.5428571428571428,
+     "transition_points": 0.5571428571428572,
+     "defensive_rebounds": 70
+    },
+    {
+     "label": "6.75-9m",
+     "transition_rate": 0.4630541871921182,
+     "transition_points": 0.33497536945812806,
+     "defensive_rebounds": 203
+    },
+    {
+     "label": "beyond 9m",
+     "transition_rate": 0.3284671532846715,
+     "transition_points": 0.145985401459854,
+     "defensive_rebounds": 137
+    }
+   ],
+   "deep_minus_shallow": -0.41115745568300316,
+   "deep_minus_shallow_ci": [
+    -0.5606836238911321,
+    -0.23502510322822848
    ]
   }
  ],

@@ -41,6 +41,7 @@ export default function App() {
   const [gameId, setGameId] = useState<number | null>(null);
   const [shotId, setShotId] = useState("");
   const [page, setPage] = useState<"evidence" | "lab">(pageFromHash);
+  const [methodRequest, setMethodRequest] = useState(0);
   const [insights, setInsights] = useState<InsightsReport | null>(null);
   const [insightsError, setInsightsError] = useState("");
   const [activeView, setActiveView] = useState<"real" | "simulations" | "designer">("real");
@@ -206,21 +207,23 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#evidence" aria-label="Before the Bounce home"><span className="brand-mark">B</span><span><b>Before the Bounce</b><small>Rebound decision lab</small></span></a>
-        {page === "lab" && <div className="lab-selectors" aria-label="Choose a play">
-          <div className="segmented lab-scope" role="group" aria-label="Shot sample"><div><button className={scope === "triples" ? "active" : ""} onClick={() => setScope("triples")}>Threes</button><button className={scope === "all" ? "active" : ""} onClick={() => setScope("all")}>All shots</button></div></div>
-          <select aria-label="Game" title="Game" value={gameId ?? ""} onChange={(event) => { const id = Number(event.target.value); setGameId(id); setShotId(scoped.find((shot) => shot.gameId === id)?.shotId ?? ""); }}>{games.map((game) => <option key={game} value={game}>{gameNames.get(game)}</option>)}</select>
-          <select aria-label="Defensive rebound opportunity" title="Play" className="lab-shot-select" value={shotId} onChange={(event) => setShotId(event.target.value)}>{gameShots.map((shot) => <option key={shot.shotId} value={shot.shotId}>{shot.label}</option>)}</select>
-        </div>}
+      {/* One header for both screens: brand, the screen switch, and the controls of the screen shown. */}
+      <header className="topbar app-header">
+        <a className="brand" href="#evidence" aria-label="Before the Bounce home"><span className="brand-mark">B</span><span><b>Before the Bounce</b></span></a>
         <nav className="page-nav" aria-label="Screen"><div role="tablist"><button type="button" role="tab" aria-selected={page === "evidence"} className={page === "evidence" ? "active" : ""} onClick={() => openPage("evidence")}>Why it matters</button><button type="button" role="tab" aria-selected={page === "lab"} className={page === "lab" ? "active" : ""} onClick={() => openPage("lab")}>Decision lab</button></div></nav>
+        <div className="header-actions"><button type="button" className="method-button" aria-haspopup="dialog" onClick={() => setMethodRequest((count) => count + 1)}>Data &amp; method</button></div>
       </header>
 
-      <main id="top" className="is-onescreen">
-        {page === "evidence" ? (insights ? <Evidence report={insights} onOpenLab={() => openPage("lab")} /> : insightsError ? <div className="error-banner"><strong>Could not load the findings.</strong><span>{insightsError}</span></div> : <Skeleton />) : <>
+      <main id="top" className={`is-onescreen ${page === "evidence" ? "is-cover" : ""}`}>
+        {page === "evidence" ? (insights ? <Evidence report={insights} methodRequest={methodRequest} /> : insightsError ? <div className="error-banner"><strong>Could not load the findings.</strong><span>{insightsError}</span></div> : <Skeleton />) : <>
         {error && <div className="error-banner"><strong>Could not load the analysis.</strong><span>{error}</span></div>}
         {loading || (!analysis && refreshing) ? <Skeleton /> : analysis && displayed && (
           <>
+            <div className="lab-selectors lab-toolbar" aria-label="Choose a play">
+              <div className="segmented lab-scope" role="group" aria-label="Shot sample"><div><button className={scope === "triples" ? "active" : ""} onClick={() => setScope("triples")}>Threes</button><button className={scope === "all" ? "active" : ""} onClick={() => setScope("all")}>All shots</button></div></div>
+              <select aria-label="Game" title="Game" value={gameId ?? ""} onChange={(event) => { const id = Number(event.target.value); setGameId(id); setShotId(scoped.find((shot) => shot.gameId === id)?.shotId ?? ""); }}>{games.map((game) => <option key={game} value={game}>{gameNames.get(game)}</option>)}</select>
+              <select aria-label="Defensive rebound opportunity" title="Play" className="lab-shot-select" value={shotId} onChange={(event) => setShotId(event.target.value)}>{gameShots.map((shot) => <option key={shot.shotId} value={shot.shotId}>{shot.label}</option>)}</select>
+            </div>
             <div className="analysis-layout lab-screen">
               <section className={`analysis-content panel ${activeView === "designer" ? "is-designer" : ""} ${activeView === "real" ? "is-real" : ""}`}>
                 {activeView === "real" ? <div className="real-play-workspace" ref={realPlayRef} role="tabpanel" aria-label="Real play and recommended positioning">
@@ -324,7 +327,7 @@ export default function App() {
                     <Metric label="Attack heatmap coverage" value={`${Math.round(100 * (realCoverage?.attack ?? 0))}% → ${Math.round(100 * (coverage?.attack ?? 0))}%`} accent={improvesCoverage ? "#ff956e" : "#9aa5b4"} detail={improvesCoverage ? "Real → recommendation" : "Real → best plan · no gain"} />
                     <Metric label="Defense heatmap coverage" value={`${Math.round(100 * (realCoverage?.defence ?? 0))}% → ${Math.round(100 * (coverage?.defence ?? 0))}%`} accent="#65aef2" detail="Real → recommendation" />
                   </section>
-                  <p className="coverage-note">Coverage compares observed and recommended positions when the ball reaches the rim. Each percentage is landing mass within 1.35 m of a team position; values read real → recommendation.</p>
+                  <p className="coverage-note">Coverage compares observed and recommended positions when the ball reaches the rim. Each percentage is landing mass within 1.35m of a team position; values read real → recommendation.</p>
                 </>}
                 {labDetail === "curve" && (observed?.shot.id === shotId && observed.modelRecommendation?.candidates?.length ? <DecisionCurve
                   candidates={observed.modelRecommendation.candidates}
@@ -341,7 +344,7 @@ export default function App() {
                 {labDetail === "assignments" && <section className="panel assignment-panel">
                   <div className="section-heading"><div><span className="eyebrow">Why this plan</span><h2>Attacker assignments</h2></div><p>Every role states the spatial or transition reason behind it.</p></div>
                   <div className="table-wrap"><table><thead><tr><th>Attacker</th><th>Role rationale</th><th>Primary defender</th><th>Travel</th><th>Open reach</th><th>Contact cost</th><th>Paint denial</th><th title="Change in inside position on the matched defender, release to the plan's endpoints">Inside gained</th><th>Relative zone score</th></tr></thead><tbody>
-                    {displayed.assignments.map((row) => <tr key={row.player} className={row.active ? "active-row" : ""}><td><strong>{row.player}</strong>{row.shooter && <span className="tag">Shooter</span>}</td><td><strong className="assignment-role">{row.role}</strong><small className="assignment-reason">{row.reason}</small></td><td>{row.defender}</td><td>{row.distance_m.toFixed(1)} m</td><td>{row.max_reach_m.toFixed(1)} m</td><td>{row.contact_cost_m === null ? "—" : `${row.contact_cost_m.toFixed(1)} m`}</td><td>{row.paint_cost_m === null ? "—" : `${row.paint_cost_m.toFixed(1)} m`}</td><td>{row.inside_gain_m == null ? "—" : `${row.inside_gain_m >= 0 ? "+" : "−"}${Math.abs(row.inside_gain_m).toFixed(1)} m`}</td><td>{row.zone_coverage === null ? "—" : `${Math.round(row.zone_coverage * 100)}%`}</td></tr>)}
+                    {displayed.assignments.map((row) => <tr key={row.player} className={row.active ? "active-row" : ""}><td><strong>{row.player}</strong>{row.shooter && <span className="tag">Shooter</span>}</td><td><strong className="assignment-role">{row.role}</strong><small className="assignment-reason">{row.reason}</small></td><td>{row.defender}</td><td>{row.distance_m.toFixed(1)}m</td><td>{row.max_reach_m.toFixed(1)}m</td><td>{row.contact_cost_m === null ? "—" : `${row.contact_cost_m.toFixed(1)}m`}</td><td>{row.paint_cost_m === null ? "—" : `${row.paint_cost_m.toFixed(1)}m`}</td><td>{row.inside_gain_m == null ? "—" : `${row.inside_gain_m >= 0 ? "+" : "−"}${Math.abs(row.inside_gain_m).toFixed(1)}m`}</td><td>{row.zone_coverage === null ? "—" : `${Math.round(row.zone_coverage * 100)}%`}</td></tr>)}
                   </tbody></table></div>
                 </section>}
                 {labDetail === "checks" && <>
@@ -358,13 +361,14 @@ export default function App() {
                       <div><span>Team OREB Brier</span><strong>{validation.weighted.teamOrbBrier.toFixed(3)}</strong><small>prevalence {validation.weighted.baselineTeamOrbBrier.toFixed(3)}</small><em>{Math.round((1 - validation.weighted.teamOrbBrier / validation.weighted.baselineTeamOrbBrier) * 100)}% lower</em></div>
                     </div>
                   </section>}
-                  <section className="method-note"><span>{activeView === "designer" ? "Designed release" : "Selected event"}</span><strong>{displayed.shot.shooter} · Q{displayed.shot.period} {clock(displayed.shot.gameClock)} · {displayed.shot.distanceM.toFixed(1)} m</strong><p>{activeView === "designer" ? "The selected game is excluded from local estimates. Expected points combine shot value and modeled second-chance value." : "The selected shot is excluded from its own landing estimate. Recommendations are model-based counterfactuals, not causal claims."} Data: SkillCorner Open Data, Liga Endesa ACB 2025/26.</p></section>
+                  <section className="method-note"><span>{activeView === "designer" ? "Designed release" : "Selected event"}</span><strong>{displayed.shot.shooter} · Q{displayed.shot.period} {clock(displayed.shot.gameClock)} · {displayed.shot.distanceM.toFixed(1)}m</strong><p>{activeView === "designer" ? "The selected game is excluded from local estimates. Expected points combine shot value and modeled second-chance value." : "The selected shot is excluded from its own landing estimate. Recommendations are model-based counterfactuals, not causal claims."} Data: SkillCorner Open Data, Liga Endesa ACB 2025/26.</p></section>
                 </>}
               </div>
             </DetailsDialog>}
           </>
         )}
         </>}
+        {page === "lab" && insights && <Evidence report={insights} methodRequest={methodRequest} methodOnly />}
       </main>
     </div>
   );

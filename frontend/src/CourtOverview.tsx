@@ -118,7 +118,7 @@ export default function CourtOverview({ data, kind, pending = false }: { data: A
           const shownEnd = end ? present(end) : null;
           const label = actualLabels.get(player.id);
           return <g key={player.id} opacity={showObserved ? 0.2 : 1}>
-            <title>{player.name}: {actual ? route.length ? `${routeLength(route).toFixed(1)} m observed travel` : "Tracking unavailable" : player.active ? "Recommended rebound route" : player.action === "retreat" ? "Transition cover towards half court" : "Holds position"}</title>
+            <title>{player.name}: {actual ? route.length ? `${routeLength(route).toFixed(1)}m observed travel` : "Tracking unavailable" : player.active ? "Recommended rebound route" : player.action === "retreat" ? "Transition cover towards half court" : "Holds position"}</title>
             {!actual && player.active && shownEnd && <circle cx={sx(shownEnd[0])} cy={sy(shownEnd[1])} r={25} fill={player.colour} fillOpacity={0.14} stroke={player.colour} strokeWidth={2}/>}
             {route.length > 1 && <polyline points={line(route)} fill="none" stroke={player.colour} strokeWidth={3.5} strokeDasharray={actual ? undefined : player.action === "retreat" ? "3 6" : "9 6"} strokeLinejoin="round" strokeLinecap="round" markerEnd={`url(#${prefix}-${player.id})`}/>}
             {actual && shownEnd && <circle cx={sx(shownEnd[0])} cy={sy(shownEnd[1])} r={5} fill={player.colour}/>}

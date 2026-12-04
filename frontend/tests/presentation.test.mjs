@@ -220,9 +220,20 @@ import { longReboundLines } from '../src/longRebounds.ts';
 test('long-rebound note reports the split from the payload and stays quiet when there is none', () => {
   const split = { longM: 2.5, longShare: 0.412, longCatchS: 1.202, shortCatchS: 0.914, attackLong: 0.11, attackShort: 0.569, bestLong: { player: 'Khalifa Diop', share: 0.11 } };
   const lines = longReboundLines(split);
-  assert.equal(lines.lead, '41% of likely misses come down more than 2.5 m from the rim, staying off the rim about 1.2 s against 0.9 s for the short ones.');
+  assert.equal(lines.lead, '41% of likely misses come down more than 2.5m from the rim, staying off the rim about 1.2 s against 0.9 s for the short ones.');
   assert.equal(lines.detail, 'In the model, this plan wins 11% of the long rebounds and 57% of the short ones. Best placed for a long ball: Khalifa Diop (11%).');
   assert.equal(longReboundLines(undefined), null);
   assert.equal(longReboundLines({ ...split, longShare: 0.02 }), null);
   assert.ok(!longReboundLines({ ...split, bestLong: null }).detail.includes('Best placed'));
+});
+
+test('stacked bar parts are rounded so they add up to the shown total', async () => {
+  const { roundedParts } = await import('../src/evidenceMath.ts');
+  const total = (values) => values.reduce((sum, value) => sum + value, 0).toFixed(1);
+  // Rounded one by one these read 9.8 + 0.6 = 10.4 against a total of 10.3.
+  assert.deepEqual(roundedParts([9.76, 0.54]), [9.8, 0.5]);
+  assert.equal(total(roundedParts([9.76, 0.54])), (9.76 + 0.54).toFixed(1));
+  // And 14.3 + 6.3 = 20.6 against 20.7.
+  assert.equal(total(roundedParts([14.34, 6.34])), (14.34 + 6.34).toFixed(1));
+  assert.deepEqual(roundedParts([1, 2, 3]), [1, 2, 3]);
 });

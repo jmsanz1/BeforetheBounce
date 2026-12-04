@@ -408,6 +408,7 @@ export interface CrashSplitsFinding {
   hot_defenders_mean: number;
   outnumbered_share: number;
   outnumbering_shots: number;
+  by_cover?: Array<{ crashers: string; back: "0" | "1+"; offensive_rebound_rate: number; transition_points: number | null; defensive_rebounds: number; shots: number }>;
   splits: Array<{ crashers: string; back: string; in_between: number; offensive_rebound_rate: number; transition_points: number | null; defensive_rebounds: number; hot_attackers: number; hot_defenders: number; shots: number }>;
 }
 
@@ -423,4 +424,60 @@ export interface MatchOneBackFinding {
   extra_offensive_rebounds_with_game_context?: number;
   value_points: number;
   extra_points_per_game: number;
+  split?: Array<{ id: "outnumbered" | "nobody" | "level"; label: string; misses_per_team_game: number; extra_offensive_rebounds_per_game: number; extra_offensive_rebounds_ci: Range }>;
+}
+
+export interface WeakSideFinding {
+  weak_side_share: number;
+  weak_side_ci: Range;
+  shots: number;
+  three_weak_side_share: number;
+  two_weak_side_share: number;
+  corner_weak_side_share: number;
+  corner_shots: number;
+  central_band_m: number;
+}
+
+interface LengthClass { median_m: number; within_3m: number; beyond_long: number; shots: number }
+
+export interface LengthFinding {
+  long_threshold_m: number;
+  three: LengthClass;
+  two: LengthClass;
+  long_offensive_rate: number;
+  long_shots: number;
+}
+
+export interface TeamsFinding {
+  teams: number;
+  correlation: number;
+  correlation_ci: Range;
+  table: Array<{ team: string; offensive_rebound_rate: number; crashers: number; shots: number }>;
+  by_game?: Array<{ game_id: number; team: string; opponent: string; offensive_rebound_rate: number; crashers: number; shots: number }>;
+  by_game_correlation?: number;
+}
+
+export interface ByQuarterFinding {
+  rows: Array<{ label: string; offensive_rebound_rate: number; expected_rate: number; hot_attackers_mean: number; shots: number }>;
+  fourth_minus_first: number | null;
+  fourth_minus_first_ci: Range;
+}
+
+export interface FatigueScoreFinding {
+  id: "fatigue_score";
+  crash_radius_m: number;
+  crash_rate: number;
+  stint: Array<{ label: string; rate: number; within_player_rate: number; attackers: number; players: number }>;
+  within_pp_per_minute: number;
+  within_pp_per_minute_ci: [number, number];
+  margin: Array<{ label: string; crashers: number; offensive_rebound_rate: number; shots: number }>;
+  crashers_per_point_of_margin: number;
+  crashers_per_point_of_margin_ci: [number, number];
+}
+
+export interface SafetyDepthFinding {
+  id: "safety_depth";
+  rows: Array<{ label: string; transition_rate: number; transition_points: number; defensive_rebounds: number }>;
+  deep_minus_shallow: number | null;
+  deep_minus_shallow_ci: [number, number];
 }

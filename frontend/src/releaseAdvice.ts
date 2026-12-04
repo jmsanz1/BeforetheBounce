@@ -7,7 +7,7 @@ const points = (value: number) => {
   return `${rounded} ${rounded === 1 ? "point" : "points"}`;
 };
 
-const metres = (value: number) => (value === 1 ? "a meter" : `${value.toFixed(1)} m`);
+const metres = (value: number) => (value === 1 ? "a meter" : `${value.toFixed(1)}m`);
 
 /** One planned rebounder's row: where to start and what the model says it is worth. */
 export function adviceLine(player: ReleaseAdvicePlayer, stepM: number): string {

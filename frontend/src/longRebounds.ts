@@ -4,7 +4,7 @@ import type { LongReboundSplit } from "./types";
 
 const pct = (value: number) => `${Math.round(100 * value)}%`;
 const seconds = (value: number) => `${value.toFixed(1)} s`;
-const metres = (value: number) => `${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1)} m`;
+const metres = (value: number) => `${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1)}m`;
 
 /** Null when there is too little long-rebound mass to be worth a line. */
 export function longReboundLines(split: LongReboundSplit | undefined): { lead: string; detail: string } | null {
