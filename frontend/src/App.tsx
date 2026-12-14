@@ -4,7 +4,7 @@ import { loadAnalysis, loadCatalog, loadInsights, loadValidation } from "./api";
 import DecisionCurve from "./DecisionCurve";
 import DetailsDialog from "./DetailsDialog";
 import Evidence from "./Evidence";
-import { editedChance, editedPlan, reachFor } from "./planEdit";
+import { editedChance, editedPlan, planPrice, reachFor } from "./planEdit";
 import ShotMap from "./ShotMap";
 import ReleaseAdvicePanel from "./ReleaseAdvicePanel";
 import { longReboundLines } from "./longRebounds";
@@ -61,9 +61,11 @@ export default function App() {
   // Where the coach moved each rebounder's end, for this play and these roles only.
   const editKey = `${shotId}:${JSON.stringify(roles ?? null)}`;
   const [edits, setEdits] = useState<{ key: string; ends: Record<number, Point> } | null>(null);
-  // The one rebounder the coach picked with the pencil to move.
+  // The one player the coach picked with the pencil to move.
   const [editPlayerId, setEditPlayerId] = useState<number | null>(null);
-  const ends = edits?.key === editKey && Object.keys(edits.ends).length ? edits.ends : null;
+  // The edits live only in Edit recommendation; Recommendation always shows the model's plan.
+  const savedEnds = edits?.key === editKey && Object.keys(edits.ends).length ? edits.ends : null;
+  const ends = activeView === "designer" ? savedEnds : null;
   const [observed, setObserved] = useState<AnalysisPayload | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -169,15 +171,12 @@ export default function App() {
   const realPoints = (observed?.shot.id === shotId ? observed.realPlay : undefined) ?? displayed?.realPlay;
   const modelChance = analysis?.conversion?.recommended;
   const offensiveRebound = ends && analysis && displayed && modelChance != null ? editedChance(modelChance, analysis, displayed) : modelChance;
-  // Moving the rebounders changes only the rebound: transition is priced on who gets back.
+  // An edited plan is priced like the model's: its chance, and transition on who ends in the crash zone and who ends back.
   const planPoints = useMemo(() => {
     const base = analysis?.planPoints;
-    if (!base || !ends || offensiveRebound == null) return base;
-    const value = base.chance > 0 ? base.gainedPerMiss / base.chance : 0;
-    const conceded = base.chance < 1 ? base.transitionPointsPerMiss / (1 - base.chance) : 0;
-    const gained = offensiveRebound * value, lost = (1 - offensiveRebound) * conceded;
-    return { ...base, chance: offensiveRebound, gainedPerMiss: gained, transitionPointsPerMiss: lost, netPerMiss: gained - lost };
-  }, [analysis, ends, offensiveRebound]);
+    if (!base || !ends || !displayed || offensiveRebound == null) return base;
+    return planPrice(displayed, offensiveRebound, base);
+  }, [analysis, displayed, ends, offensiveRebound]);
   const realChance = realPoints?.chance ?? null;
   // The verdict holds while the coach looks at the untouched recommendation, in either mode.
   const realWasFine = !roles && !ends && Boolean(observed?.shot.id === shotId && observed.modelRecommendation?.realWasFine);
@@ -191,7 +190,7 @@ export default function App() {
   // How closely each player's real spot matched the plan shown, when the ball reached the rim.
   const match = useMemo(() => displayed ? positionMatch(observed?.shot.id === displayed.shot.id ? observed : displayed, displayed) : null, [observed, displayed]);
   const comparisonRouteIds = useMemo(() => analysis
-    ? analysis.attackers.filter(player => player.active || player.action === "retreat").map(player => player.id)
+    ? analysis.attackers.filter(player => player.action !== "hold" || Math.hypot(player.end[0] - player.start[0], player.end[1] - player.start[1]) > 0.1).map(player => player.id)
     : [], [analysis]);
   useEffect(() => { setSelectedRouteId(null); }, [analysis, activeView]);
   const issueComparisonCommand = (action: PlaybackCommand["action"], phase?: ComparisonPhase) => {
@@ -213,8 +212,8 @@ export default function App() {
   };
 
   // Edit mode keeps the same two courts, frozen on the complete routes, with the plan court editable.
-  const rebounderIds = displayed?.attackers.filter(player => player.action === "rebound").map(player => player.id) ?? [];
-  const editTarget = editPlayerId !== null && rebounderIds.includes(editPlayerId) ? editPlayerId : null;
+  const editableIds = displayed?.attackers.map(player => player.id) ?? [];
+  const editTarget = editPlayerId !== null && editableIds.includes(editPlayerId) ? editPlayerId : null;
   const enterEdit = () => {
     if (activeView !== "designer") {
       setEditPlayerId(null);
@@ -225,8 +224,8 @@ export default function App() {
   };
   const planEdit: PlanEdit | null = activeView === "designer" && analysis ? {
     selectedId: editTarget,
-    rebounderIds,
-    reachFor: (id: number) => reachFor(analysis, id),
+    editableIds,
+    reachFor: (id: number) => displayed ? reachFor(analysis, displayed, id) : null,
     onSelect: setEditPlayerId,
     onMove: (id: number, point: Point) => setEdits(previous => ({ key: editKey, ends: { ...(previous?.key === editKey ? previous.ends : {}), [id]: point } })),
   } : null;
@@ -239,7 +238,7 @@ export default function App() {
   // What the coach changes on the left, and what the center-right shows, for each view.
   const LAB_GUIDES: Record<typeof activeView, [string, string]> = {
     real: ["Pick a real play. Choose how many go to the rebound, or set each player's role.", "The real play next to the model's plan, and what each is worth. Edit the plan to move players."],
-    designer: ["Pick a real play. Choose how many go to the rebound, or set each player's role.", "Press a rebounder marked ✎ on the plan court, then drag them inside the ground they can reach."],
+    designer: ["Pick a real play. Choose how many go to the rebound, or set each player's role.", "Press any player marked ✎ on the plan court, then drag them inside the ground they can reach."],
     shotmap: ["Place any shot, give the ball to any player, then choose how many go to the rim or each player's role.", "Where each player should be when the ball reaches the rim, and the points it is worth."],
   };
   const viewSwitch = <nav className="lab-views" aria-label="Decision lab view"><div role="tablist">
@@ -275,7 +274,9 @@ export default function App() {
     observed.attackers.forEach((player) => { picked[player.id] = candidate.rebounderIds.includes(player.id) ? "rebound" : candidate.retreatIds.includes(player.id) ? "retreat" : "hold"; });
     setManual({ shotId, roles: picked });
   };
-  const ROLE_LABELS: Record<AttackerAction, string> = { rebound: "Rebound", hold: "Hold", retreat: "Get back" };
+  const ROLE_LABELS: Record<AttackerAction, string> = { rebound: "Crash", hold: "Long rebound", retreat: "Get back" };
+  // The backend's role names, as the roster reads them.
+  const ASSIGNMENT_ROLES: Record<string, string> = { "Attack the rebound": "Crash", "Hold balance": "Long rebound", "Cover transition": "Get back" };
   // What the plan is worth and what it asks for. Real play shows it in a strip above
   // the two courts, so its side panel keeps only what can be changed.
   const leaking = displayed?.modelRecommendation?.leakingDefenders ?? 0;
@@ -324,7 +325,12 @@ export default function App() {
                     <ReboundCanvas key="real-recommended" data={displayed} mode="actual" presentation={comparisonPresentation} movement="recommended" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} match={match} edit={planEdit} />
                   </div>
                   {activeView === "designer" ? <div className="real-play-shared-controls plan-edit-hint">
-                    {!rebounderIds.length ? <span>Nobody is set to Rebound: give a player the Rebound role to move them.</span> : editTarget === null ? <span>✎ Press a rebounder on the right court to see how far they can get, then drag them.</span> : <span>✎ <b>{surname(displayed.attackers.find(player => player.id === editTarget)?.name ?? "")}</b>: drag inside the shaded area, where they can get before the ball comes down. Press elsewhere to let go.</span>}
+                    {(() => {
+                      const picked = editTarget === null ? null : displayed.attackers.find(player => player.id === editTarget);
+                      if (!picked) return <span>✎ Press any player on the right court to see how far they can get, then drag them.</span>;
+                      const limit = picked.action === "rebound" ? " Crash: inside 4m of the rim." : picked.action === "hold" ? " Long rebound: 4m to 6.75m out." : " Get back: beyond 6.75m, out of the rebound.";
+                      return <span>✎ <b>{surname(picked.name)}</b>: drag inside the shaded area, where they can get in time.{limit} Press elsewhere to let go.</span>;
+                    })()}
                     {match && <span className="plan-edit-match">Team match <b>{Math.round(100 * match.team)}%</b></span>}
                   </div> : <>
                   <div className="real-play-shared-controls">
@@ -411,7 +417,7 @@ export default function App() {
                 {labDetail === "assignments" && <section className="panel assignment-panel">
                   <div className="section-heading"><div><span className="eyebrow">Why this plan</span><h2>Attacker assignments</h2></div><p>Every role states the spatial or transition reason behind it.</p></div>
                   <div className="table-wrap"><table><thead><tr><th>Attacker</th><th>Role rationale</th><th>Primary defender</th><th>Travel</th><th>Open reach</th><th>Contact cost</th><th>Paint denial</th><th title="Change in inside position on the matched defender, release to the plan's endpoints">Inside gained</th><th>Relative zone score</th></tr></thead><tbody>
-                    {displayed.assignments.map((row) => <tr key={row.player} className={row.active ? "active-row" : ""}><td><strong>{row.player}</strong>{row.shooter && <span className="tag">Shooter</span>}</td><td><strong className="assignment-role">{row.role}</strong><small className="assignment-reason">{row.reason}</small></td><td>{row.defender}</td><td>{row.distance_m.toFixed(1)}m</td><td>{row.max_reach_m.toFixed(1)}m</td><td>{row.contact_cost_m === null ? "—" : `${row.contact_cost_m.toFixed(1)}m`}</td><td>{row.paint_cost_m === null ? "—" : `${row.paint_cost_m.toFixed(1)}m`}</td><td>{row.inside_gain_m == null ? "—" : `${row.inside_gain_m >= 0 ? "+" : "−"}${Math.abs(row.inside_gain_m).toFixed(1)}m`}</td><td>{row.zone_coverage === null ? "—" : `${Math.round(row.zone_coverage * 100)}%`}</td></tr>)}
+                    {displayed.assignments.map((row) => <tr key={row.player} className={row.active ? "active-row" : ""}><td><strong>{row.player}</strong>{row.shooter && <span className="tag">Shooter</span>}</td><td><strong className="assignment-role">{ASSIGNMENT_ROLES[row.role] ?? row.role}</strong><small className="assignment-reason">{row.reason}</small></td><td>{row.defender}</td><td>{row.distance_m.toFixed(1)}m</td><td>{row.max_reach_m.toFixed(1)}m</td><td>{row.contact_cost_m === null ? "—" : `${row.contact_cost_m.toFixed(1)}m`}</td><td>{row.paint_cost_m === null ? "—" : `${row.paint_cost_m.toFixed(1)}m`}</td><td>{row.inside_gain_m == null ? "—" : `${row.inside_gain_m >= 0 ? "+" : "−"}${Math.abs(row.inside_gain_m).toFixed(1)}m`}</td><td>{row.zone_coverage === null ? "—" : `${Math.round(row.zone_coverage * 100)}%`}</td></tr>)}
                   </tbody></table></div>
                 </section>}
                 {labDetail === "checks" && <>

@@ -15,12 +15,12 @@ const DEFAULT_SHOT: Point = [HOOP_X + 7.3, 0];
 const FREE_THROW_X = -8.525;
 const BOARD_X = -13.2;
 
-const ROLE_NAMES: Record<ShotMapRole, string> = { rebound: "Rebound", hold: "Hold", retreat: "Get back" };
+const ROLE_NAMES: Record<ShotMapRole, string> = { rebound: "Crash", hold: "Long rebound", retreat: "Get back" };
 // What each player is told, in a coach's words.
 const JOB_NAMES: Record<ShotMapJob, string> = {
   peak: "Take the most likely spot",
   crash: "Crash and box out",
-  balance: "Balance: long rebound, first back",
+  balance: "Long rebound, first back",
   step: "One step in, then hold",
   safety: "Get back",
 };
@@ -284,7 +284,7 @@ export default function ShotMap() {
 
         <details className="shotmap-how">
           <summary>How it is modeled</summary>
-          <p>A modeled counterfactual for a generic shot, not an observed play. Each player gets as far as the ball's flight allows, and defenders react to their attacker. The most likely spot goes to the nearest teammate who gets there in time; the other rebounders spread over the heat, never behind the rim, without crossing paths. Hold players move to a balance spot 4.5-6m out. The rebound chance is anchored to the data: with two at the rim it is the observed rate for this kind of shot, and each extra player adds what one more crasher adds in the data. Transition points are what rivals scored after defensive rebounds with as many crashers and players back. Recommended: the fewest players at the rim within 2 points per 100 misses of the best plan that keeps one player back.</p>
+          <p>A modeled counterfactual for a generic shot, not an observed play. Each player gets as far as the ball's flight allows, and defenders react to their attacker. The most likely spot goes to the nearest teammate who gets there in time; the other rebounders spread over the heat, never behind the rim, without crossing paths. Long rebound players move to a spot 4.5-6m out. The rebound chance is anchored to the data: with two at the rim it is the observed rate for this kind of shot, and each extra player adds what one more crasher adds in the data. Transition points are what rivals scored after defensive rebounds with as many crashers and players back. Recommended: the fewest players at the rim within 2 points per 100 misses of the best plan that keeps one player back.</p>
         </details>
       </div>
     </aside>
@@ -352,12 +352,6 @@ export default function ShotMap() {
         </g>}
       </svg>
       </div>
-      {data && <ol className="shotmap-jobs">
-        {data.attackers.map((player, index) => ({ player, index })).sort((a, b) => numberOf(a.index) - numberOf(b.index)).map(({ player, index }) => <li key={index}>
-          <i style={{ background: ROLE_COLORS[player.role] }}>{numberOf(index)}</i>
-          {player.job ? JOB_NAMES[player.job] : ROLE_NAMES[player.role]}
-        </li>)}
-      </ol>}
       {error && <p className="shotmap-error" role="alert">{error}</p>}
     </section>
   </div>;

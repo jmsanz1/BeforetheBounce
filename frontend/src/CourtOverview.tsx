@@ -25,7 +25,7 @@ export default function CourtOverview({ data, kind, pending = false }: { data: A
   const pointX = (point: Point) => sx(present(point)[0]);
   const pointY = (point: Point) => sy(present(point)[1]);
   const line = (points: Point[]) => points.map(point => `${pointX(point)},${pointY(point)}`).join(" ");
-  const routes = data.attackers.map(player => actual ? observedRoute(player.track, data.actualReboundTime) : player.active || player.action === "retreat" ? [player.start, player.end] : []);
+  const routes = data.attackers.map(player => actual ? observedRoute(player.track, data.actualReboundTime) : player.action !== "hold" || Math.hypot(player.end[0] - player.start[0], player.end[1] - player.start[1]) > 0.1 ? [player.start, player.end] : []);
   const observedRoutes = data.attackers.map(player => observedRoute(player.track, data.actualReboundTime));
   const showObserved = !actual && showRealMovement && observedRoutes.some(route => route.length > 1);
   const courtMinX = -Math.abs(BASELINE);

@@ -1015,7 +1015,12 @@ def project_defender_positions(
             dy = float(attacker["y_target"] - attacker["y_current"])
             attacker_travel = float(np.hypot(dx, dy))
             covers_transition = str(attacker.get("role", "")) == ROLE_TRANSITION
-            if covers_transition:
+            # A man drifting away from the rim, to the long rebound, is not
+            # followed out either: his defender stays near the rim for the ball.
+            drifts_out = float(np.hypot(attacker["x_target"] - HOOP_X_M, attacker["y_target"])) > float(
+                np.hypot(attacker["x_current"] - HOOP_X_M, attacker["y_current"])
+            ) + 1e-9
+            if covers_transition or drifts_out:
                 # Stay in the rebounding area and turn to the ball.
                 target_x, target_y = clear_of_the_rim(float(defender["x_m"]), float(defender["y_m"]))
                 rows.append({

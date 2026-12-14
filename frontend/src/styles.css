@@ -1211,9 +1211,6 @@ main.is-cover{padding-top:clamp(8px,2.5vh,28px)}
 .shotmap-metrics small{color:#7f8a98;font-size:9.5px}
 .shotmap-metrics .is-gained strong{color:#ff956e}.shotmap-metrics .is-conceded strong{color:#65aef2}
 .shotmap-metrics .is-net{border-color:#6b3b2a;background:#261914}.shotmap-metrics .is-net strong{color:#fff}
-.shotmap-jobs{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0;padding:4px 16px 12px;list-style:none;color:#aeb6c0;font-size:11px}
-.shotmap-jobs li{display:flex;align-items:center;gap:6px}
-.shotmap-jobs i{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;color:#fff;font:800 10px Manrope;font-style:normal}
 @media(max-width:1000px){.shotmap-layout{grid-template-columns:1fr;height:auto}.shotmap-main .shotmap-svg{height:min(70vh,520px)}.shotmap-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .shotmap-main .shotmap-court-heading{flex-direction:row;align-items:baseline;gap:10px;padding:10px 16px 0}
 .shotmap-panel-body{gap:10px;padding:12px 16px 14px}
@@ -1365,3 +1362,6 @@ main.is-cover{padding-top:clamp(8px,2.5vh,28px)}
 /* The two number rows read as separate questions. */
 .shotmap-panel-body .shotmap-control+.shotmap-control{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
 .reset-recommendation{font-weight:800}
+/* "Long rebound" is the longest role name: give its column the room. */
+.analysis-layout.lab-screen>.role-strategy.is-compact-panel .role-picker{grid-template-columns:50px 76px 54px;width:188px}
+.analysis-layout.lab-screen>.role-strategy.is-compact-panel .role-player-identity{min-width:0;overflow:hidden}

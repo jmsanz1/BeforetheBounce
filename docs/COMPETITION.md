@@ -48,7 +48,7 @@ The concrete evaluation question is now: among observed defensive rebounds, how 
 ## Originality
 
 - The product joins rebound-winner probability, landing zones, role assignment, defender friction, and transition cover.
-- Edit recommendation turns observed tracking into an interactive counterfactual: drag where each rebounder ends, within reach, or set roles.
+- Edit recommendation turns observed tracking into an interactive counterfactual: drag where each player ends, within reach, or set roles.
 - The number sent to the rebound is a choice the coach clicks, so the risk budget is visible rather than hidden inside one score.
 - Random and controlled simulations let a coach stress-test the same designed possession.
 

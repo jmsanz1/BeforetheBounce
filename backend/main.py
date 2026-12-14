@@ -54,7 +54,9 @@ from beforethebounce.kinematics import release_velocities, with_release_velociti
 from beforethebounce.release import release_position_advice  # noqa: E402
 from beforethebounce.simulation import rebound_simulation_payload  # noqa: E402
 from beforethebounce.shotmap import shot_map  # noqa: E402
-from beforethebounce.opportunities import BEATS_REAL_BY, conversion_estimate, defensive_rebound_shots, plan_points, real_play_points, recommend_model_plan  # noqa: E402
+from beforethebounce.opportunities import BEATS_REAL_BY, conversion_estimate, defensive_rebound_shots, real_play_points, recommend_model_plan  # noqa: E402
+from beforethebounce.landing import _release_velocity  # noqa: E402
+from beforethebounce.refine import refine_plan, transition_table  # noqa: E402
 
 app = FastAPI(title="Before the Bounce", version="0.2.0")
 app.add_middleware(
@@ -138,6 +140,28 @@ def _records(frame: pd.DataFrame, columns: list[str]) -> list[dict]:
     ]
 
 
+def _velocities(choice_set: pd.DataFrame) -> dict:
+    """Release velocity of every tracked player, as the defender projection reads it."""
+    tracked = choice_set[choice_set["player_id"].notna()]
+    return dict(zip(tracked["player_id"].astype(int), _release_velocity(tracked)))
+
+
+def _add_edit_rules(payload: dict, recommendations: pd.DataFrame, velocities: dict, table: list, value: float) -> None:
+    """What Edit recommendation needs to apply the refinement's own rules in the browser."""
+    rules = recommendations.set_index("player_id")
+    for player in payload["attackers"]:
+        row = rules.loc[player["id"]]
+        player["edit"] = {
+            "reach": float(row["reach_m"]),
+            "minRim": float(row["min_rim_m"]), "maxRim": float(row["max_rim_m"]),
+            "minDepth": float(row["min_depth_m"]), "maxDepth": float(row["max_depth_m"]),
+        }
+    for player in [*payload["attackers"], *payload["defenders"]]:
+        player["velocity"] = [float(v) for v in velocities.get(int(player["id"]), (0.0, 0.0))]
+    payload["transitionTable"] = table
+    payload["reboundValue"] = float(value)
+
+
 @lru_cache(maxsize=128)
 def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = None, retreat: tuple[int, ...] = ()) -> dict:
     choices = _choices()
@@ -149,17 +173,30 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
     tracking = _game_tracking(game_id)
     shot_tracking = tracking[tracking["shot_frame"] == shot_frame].copy()
     surface, effective_samples, available_time_s = estimate_landing_surface(choices, shot_id)
+    # Every plan is moved to the spots worth most net points per miss, under the
+    # rules Edit recommendation applies, and priced on where its players end.
+    grid, value, _, _ = _shot_map_inputs()
+    table = transition_table(grid)
+    velocities = _velocities(choice_set)
+
+    def refine(plan, plan_defenders):
+        return refine_plan(surface, plan, plan_defenders, table, value, velocities)
+
     model_recommendation = None
+    plans = {}
+    manual_points = None
     if rebounders is None and not retreat:
         recommendations, defenders, model_recommendation = recommend_model_plan(
-            choice_set, surface, available_time_s
+            choice_set, surface, available_time_s, refine=refine,
         )
+        plans = model_recommendation.pop("_plans")
     else:
         recommendations = assign_attacker_zones(
             choice_set, surface, available_time_s, crashers=crashers,
             selected_player_ids=rebounders, retreat_player_ids=retreat,
         )
         defenders = project_defender_positions(choice_set, recommendations, surface)
+        recommendations, defenders, _, manual_points = refine(recommendations, defenders)
     shooter = choice_set.loc[choice_set["shooter"] == 1].iloc[0]
     payload = rebound_simulation_payload(
         shot_tracking,
@@ -172,14 +209,9 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
     # must beat what the players really did; when the model's first choice does
     # not, the best plan that does replaces it, and when none does the real
     # positioning is reported as already right.
-    grid, value, _, _ = _shot_map_inputs()
     rim_time = payload.get("observedRimTimeS") or estimated_rim_arrival_s(float(shooter["shot_distance_m"]))
     real_points = real_play_points(payload, surface, float(rim_time), grid, value)
     if model_recommendation:
-        for candidate in model_recommendation["candidates"]:
-            candidate.update(plan_points(
-                candidate["expectedOffensiveRebound"], candidate["rebounders"], len(candidate["retreatIds"]), grid, value,
-            ))
         eligible = [item for item in model_recommendation["candidates"] if item.get("reachesArea", True) and item["transitionSafe"]]
         chosen = next(item for item in model_recommendation["candidates"] if item["rebounders"] == model_recommendation["selectedRebounders"])
         model_recommendation["modelChoice"] = chosen["rebounders"]
@@ -188,11 +220,7 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
             better = [item for item in eligible if item["netPerMiss"] > real_points["netPerMiss"] + BEATS_REAL_BY]
             if better:
                 pick = max(better, key=lambda item: (item["netPerMiss"], -item["rebounders"]))
-                recommendations = assign_attacker_zones(
-                    choice_set, surface, available_time_s,
-                    selected_player_ids=tuple(pick["rebounderIds"]), retreat_player_ids=tuple(pick["retreatIds"]),
-                )
-                defenders = project_defender_positions(choice_set, recommendations, surface)
+                recommendations, defenders = plans[pick["rebounders"]]
                 payload = rebound_simulation_payload(shot_tracking, surface, recommendations, defenders, available_time_s)
                 model_recommendation["selectedRebounders"] = pick["rebounders"]
                 model_recommendation["expectedOffensiveRebound"] = pick["expectedOffensiveRebound"]
@@ -204,15 +232,8 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
     for player, row in zip(payload["attackers"], recommendations.itertuples(index=False)):
         player["action"] = "rebound" if row.active else "retreat" if row.role == ROLE_TRANSITION else "hold"
     payload["realPlay"] = real_points
-    if model_recommendation is None:
-        # Manual roles: price the chosen plan the same way.
-        crashers = int(recommendations["active"].sum())
-        back = int((recommendations["role"] == ROLE_TRANSITION).sum())
-        payload["planPoints"] = plan_points(
-            simulated_offensive_rebound_probability(surface, recommendations, defenders), crashers, back, grid, value,
-        )
-    else:
-        payload["planPoints"] = model_recommendation["planPoints"]
+    payload["planPoints"] = manual_points if model_recommendation is None else model_recommendation["planPoints"]
+    _add_edit_rules(payload, recommendations, velocities, table, value)
     actual_landing = None
     if pd.notna(shooter["rebound_x_m"]) and pd.notna(shooter["rebound_y_m"]):
         actual_landing = [
@@ -671,7 +692,13 @@ def _release_advice(shot_id: str, rebounders: tuple[int, ...] | None, retreat: t
         raise KeyError(shot_id)
     surface, _, available_time_s = estimate_landing_surface(choices, shot_id)
     if rebounders is None and not retreat:
-        recommendations, defenders, _ = recommend_model_plan(choice_set, surface, available_time_s)
+        # The same roles as the displayed plan, which is chosen on refined net points.
+        grid, value, _, _ = _shot_map_inputs()
+        table, velocities = transition_table(grid), _velocities(choice_set)
+        recommendations, defenders, _ = recommend_model_plan(
+            choice_set, surface, available_time_s,
+            refine=lambda plan, plan_defenders: refine_plan(surface, plan, plan_defenders, table, value, velocities),
+        )
     else:
         recommendations = assign_attacker_zones(
             choice_set, surface, available_time_s,

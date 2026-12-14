@@ -32,6 +32,9 @@ export interface Attacker {
   coverage: number;
   colour: string;
   track: TrackPoint[];
+  // Release velocity, m/s, and the limits Edit recommendation applies (src/beforethebounce/refine.py).
+  velocity?: Point;
+  edit?: { reach: number; minRim: number; maxRim: number; minDepth: number; maxDepth: number };
 }
 
 export interface Defender {
@@ -43,6 +46,7 @@ export interface Defender {
   role: string;
   distance: number;
   track: TrackPoint[];
+  velocity?: Point;
 }
 
 export interface Assignment {
@@ -183,6 +187,9 @@ export interface AnalysisPayload {
   // Points per miss of the real positioning at rim time and of the displayed plan.
   realPlay?: PlanPoints;
   planPoints?: PlanPoints;
+  // Rival transition points per lost rebound by crashers (row) and players back (column), 0-5 each.
+  transitionTable?: number[][];
+  reboundValue?: number;
   longRebounds?: LongReboundSplit;
   conversion?: { baseline: number; recommended: number; gain: number };
   surface: [number, number, number, number, boolean, number?][];
@@ -541,5 +548,5 @@ export interface PlanPoints {
   gainedPerMiss: number;
   transitionPointsPerMiss: number;
   netPerMiss: number;
-  transitionShots: number;
+  transitionShots?: number;
 }

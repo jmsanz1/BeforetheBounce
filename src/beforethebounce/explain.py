@@ -12,7 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .landing import HOOP_X_M, ROLE_REBOUND, ROLE_TRANSITION
+from .landing import HOOP_X_M, ROLE_BALANCE, ROLE_REBOUND, ROLE_TRANSITION
 
 MIDDLE_WIDTH_M = 1.5
 
@@ -90,12 +90,14 @@ def _action_line(recommendation: pd.DataFrame, detail: dict, shot_y_m: float) ->
     rebounders = [_surname(row.player) for row in crashing]
     targets = [(float(row.x_target), float(row.y_target)) for row in crashing]
     back = [_surname(row.player) for row in recommendation.itertuples() if row.role == ROLE_TRANSITION]
+    long = [_surname(row.player) for row in recommendation.itertuples() if row.role == ROLE_BALANCE]
+    long_line = f" {_join(long)} {'takes' if len(long) == 1 else 'take'} the long rebound." if long else ""
     probability = _percent(detail.get("expectedOffensiveRebound", 0.0))
     if not rebounders:
         if back:
             return (
                 f"Send nobody to the rebound: {_join(back)} protect the transition instead, "
-                f"because crashing does not improve on holding here."
+                f"because crashing does not improve on holding here.{long_line}"
             )
         return "Hold release positions: there is nothing to gain by moving."
     cover = (
@@ -104,7 +106,7 @@ def _action_line(recommendation: pd.DataFrame, detail: dict, shot_y_m: float) ->
         else "Nobody is left to protect the transition."
     )
     return (
-        f"{_join(rebounders)} attack the rebound, {_placement(targets, shot_y_m)}. "
+        f"{_join(rebounders)} attack the rebound, {_placement(targets, shot_y_m)}.{long_line} "
         f"{cover} Modeled offensive rebound {probability}."
     )
 

@@ -14,6 +14,10 @@ from .landing import (
 )
 
 NEAR_MAX_GAP = 0.01
+# Net points per miss within which plans tie on value: half a point per 100 misses.
+NET_GAP = 0.005
+# The automatic plan always ends with at least this many players back.
+MIN_BACK = 1
 # One percentage point of materiality on both measures, so neither a negligible
 # probability gain nor a negligible coverage gain costs a transition player.
 COVERAGE_GAP = 0.01
@@ -66,8 +70,16 @@ def recommend_model_plan(
     near_max_gap=NEAR_MAX_GAP,
     coverage_gap=COVERAGE_GAP,
     evidence_cap=EVIDENCE_MAX_REBOUNDERS,
+    refine=None,
 ):
     """Choose the smallest plan that is materially best on probability and space.
+
+    With `refine`, a callable taking a plan and its defenders and returning the
+    refined plan, its defenders, its chance and its price in points per miss
+    (`refine.refine_plan`), every candidate is first moved to the spots worth
+    most, and the plan is then chosen on net points per miss instead: the most
+    net points among the eligible plans, and within half a point per 100
+    misses of it the fewest rebounders.
 
     Transition safety is a hard constraint, not a preference: the attack is
     never left outnumbered, so at least as many players get back as there are
@@ -116,17 +128,46 @@ def recommend_model_plan(
             selected_player_ids=rebounders, retreat_player_ids=retreaters,
         )
         defenders = project_defender_positions(choice_set, recommendation, surface)
-        probability = simulated_offensive_rebound_probability(surface, recommendation, defenders)
+        points = None
+        if refine is not None:
+            recommendation, defenders, probability, points = refine(recommendation, defenders)
+            # A player sent back who cannot get behind the back line, and covers
+            # no running defender, is out of the rebound for nothing: try the
+            # same plan with them holding the long rebound instead.
+            keep = tuple(int(row.player_id) for row in recommendation.itertuples() if int(row.player_id) in retreaters and (
+                float(row.x_target) - HOOP_X_M > REAL_BACK_DEPTH_M
+                or (row.transition_threat in running_names and float(row.transition_margin_m) >= 0.0)
+            ))
+            if keep != retreaters:
+                holding = assign_attacker_zones(
+                    choice_set, surface, available_time_s,
+                    selected_player_ids=rebounders, retreat_player_ids=keep,
+                )
+                trial = refine(holding, project_defender_positions(choice_set, holding, surface))
+                if not _unattended_runners(trial[0], running_names) and trial[3]["netPerMiss"] > points["netPerMiss"]:
+                    recommendation, defenders, probability, points = trial
+                    retreaters = keep
+        else:
+            probability = simulated_offensive_rebound_probability(surface, recommendation, defenders)
         coverage = _plan_coverage(choice_set, surface, recommendation, defenders, available_time_s)
         unattended = _unattended_runners(recommendation, running_names)
-        candidates.append((count, probability, recommendation, defenders, coverage, unattended, rebounders, retreaters, reaches))
+        candidates.append((count, probability, recommendation, defenders, coverage, unattended, rebounders, retreaters, reaches, points))
     reachable = [item for item in candidates if item[8]] or candidates[:1]
     allowed = [item for item in reachable if item[0] <= max_rebounders] or reachable
     # Plans that leave a running defender unattended are not eligible at all.
     safe = [item for item in allowed if not item[5]]
+    if refine is not None:
+        # Crash, but keep one back: a plan priced on positions must end with
+        # someone behind the back line.
+        safe = [item for item in safe if item[9]["back"] >= MIN_BACK] or safe
     allowed = safe or allowed
 
     def choose(eligible):
+        if refine is not None:
+            best = max(item[9]["netPerMiss"] for item in eligible)
+            tied = [item for item in eligible if item[9]["netPerMiss"] >= best - NET_GAP]
+            pick = min(tied, key=lambda item: item[0])
+            return pick, max(item[1] for item in eligible), tied, pick[4]["attack"], tied
         top = max(item[1] for item in eligible)
         tied = [item for item in eligible if item[1] >= top - near_max_gap]
         widest = max(item[4]["attack"] for item in tied)
@@ -167,14 +208,17 @@ def recommend_model_plan(
                 "retreatIds": list(item[7]),
                 # Eligible for the automatic plan: inside the transition cap and
                 # leaving no running defender behind.
-                "transitionSafe": item[0] <= max_rebounders and not item[5],
+                "transitionSafe": item[0] <= max_rebounders and not item[5] and (refine is None or item[9]["back"] >= MIN_BACK),
                 # Inside the largest crash the observed games contain in number.
                 "withinEvidence": item[0] <= evidence_cap,
                 # Every rebounder of this plan can reach within 4.5 m of the rim.
                 "reachesArea": item[8],
+                **(item[9] or {}),
             }
             for item in candidates
         ],
+        # The refined plans, for the caller to show another candidate; not sent to the browser.
+        **({"_plans": {item[0]: (item[2], item[3]) for item in candidates}} if refine is not None else {}),
     }
 
 

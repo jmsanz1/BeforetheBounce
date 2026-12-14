@@ -9,12 +9,13 @@ Entry for the PySport × SkillCorner Analytics Cup 2.0, basketball track. It use
 Pick any missed shot from the ten public games. Two synchronized courts show **what actually happened** and **what the model would have asked for**, against the same recorded miss and landing point, so only positioning changes.
 
 - A **shot-conditioned landing surface** estimates where the miss is likely to come down, using release-time information only.
-- An **assignment layer** sends rebounders to distinct reachable staging zones, trading landing mass against travel, spacing, transition risk and defensive friction, with reach starting from each player's release velocity.
+- An **assignment layer** sends rebounders to distinct reachable staging zones, trading landing mass against travel, spacing and defensive friction, with momentum-aware reach.
 - **Projected defenders** pursue their matched attacker, reacting a measured 0.125 s later, so a plan has to beat a body.
 - A **fitted rebound contest** decides who wins a ball at each spot.
 - **How many to send** is a curve the coach clicks, not a verdict, with transition-unsafe plans marked.
 - **Heatmap coverage** measures how much landing probability each team controls when the ball reaches the rim.
-- **Edit recommendation** lets you drag where each rebounder ends, within the ground their run can cover, and shows how close each real player was to that spot; a **Whiteboard** places any shot and setup and recommends where each player should be.
+- **Refinement** moves every player to the spot worth most net points, under the rules a coach edits with.
+- **Edit recommendation** lets you drag where each player ends, within the ground their run can cover, and shows how close each real player was to that spot; a **Whiteboard** places any shot and setup and recommends where each player should be.
 
 The question it answers for a coach is not "who is a good rebounder" but: **for a shot from here, which positions are worth occupying when the ball reaches the rim, which of these five can own each one, and what does sending them cost in transition.** The attack is never left outnumbered — defenders already positioned to run are counted, and at least that many players get back.
 

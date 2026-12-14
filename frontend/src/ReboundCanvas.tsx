@@ -7,7 +7,7 @@ import { observedRoute } from "./observed";
 import { contestProbabilities, contestUtility, type Contestant } from "./contest";
 import { COVERAGE_RADIUS_M, type PositionMatch, observedPositionsAtRim, recommendedPositionsAtRim, rimContactTime } from "./coverage";
 import { recommendedPositions } from "./movement";
-import { clampToReach, reachOutline, type Reach } from "./planEdit";
+import { clampToReach, isOpen, reachOutline, type Reach } from "./planEdit";
 import { PRE_MS, FADE_MS, ROUTE_MS, MOVE_MS, RETURN_MS, REAL_ROUTE_STEP_MS, playbackTimeline, realPlayTimeline, realPlayPhaseFrames, PLAYBACK_BASE_RATE, delayedMovement, type ComparisonPhase } from "./timeline";
 
 type Mode = "actual" | "simulation";
@@ -25,7 +25,7 @@ type Winner = { team: "attack" | "defence"; index: number; name: string; score: 
 type Scenario = { landing: Point; winner: Winner };
 type Engine = { draw: (scenario: Scenario, elapsed: number) => void; scenario: () => Scenario; ready: number; total: number; frames: Record<ComparisonPhase, number>; toCourt: (clientX: number, clientY: number) => Point };
 // The plan court in edit mode: one player, chosen from the roster, moves inside their reach.
-export type PlanEdit = { selectedId: number | null; rebounderIds: number[]; reachFor: (id: number) => Reach | null; onSelect: (id: number | null) => void; onMove: (id: number, point: Point) => void };
+export type PlanEdit = { selectedId: number | null; editableIds: number[]; reachFor: (id: number) => Reach | null; onSelect: (id: number | null) => void; onMove: (id: number, point: Point) => void };
 
 const W = 1000;
 const H = 650;
@@ -479,7 +479,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
           rounded(centreX - pillWidth / 2, 571, pillWidth, 36, 9, "rgba(7,9,13,.96)", item.colour);
           text(pillLabel, centreX, 597, 23, "#fff", 700, "center");
           if (selectedRouteRef.current !== null) {
-            const note = recommended && item.action === "hold" ? "Hold position" : !recommended && observedRoutes[routeIndex].length < 2 ? "Observed route unavailable" : "";
+            const note = recommended && item.action === "hold" ? "Long rebound" : !recommended && observedRoutes[routeIndex].length < 2 ? "Observed route unavailable" : "";
             if (note) text(note, centreX, 621, 14, "#a6b0bf", 600, "center");
           }
         }
@@ -665,11 +665,30 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       const editIndex = editing && editing.selectedId !== null ? data.attackers.findIndex(item => item.id === editing.selectedId) : -1;
       const editReach = editIndex >= 0 ? editing!.reachFor(editing!.selectedId!) : null;
       if (editReach) {
+        // The ground the run covers (dashed), shaded only where the player's role lets them end.
+        const trace = (points: Point[]) => { ctx.beginPath(); points.forEach((point, index) => index ? ctx.lineTo(px(point[0]), py(point[1])) : ctx.moveTo(px(point[0]), py(point[1]))); ctx.closePath(); };
+        const ring = (radius: number) => Array.from({ length: 96 }, (_, step): Point => present([HOOP_X + radius * Math.cos(step * Math.PI / 48), radius * Math.sin(step * Math.PI / 48)]));
+        const band = (from: number, to: number) => [[from, -HALF_WIDTH], [to, -HALF_WIDTH], [to, HALF_WIDTH], [from, HALF_WIDTH]].map(point => present(point as Point));
         const outline = reachOutline(editReach).map(present);
-        ctx.save(); ctx.beginPath();
-        outline.forEach((point, index) => index ? ctx.lineTo(px(point[0]), py(point[1])) : ctx.moveTo(px(point[0]), py(point[1])));
-        ctx.closePath(); ctx.fillStyle = "rgba(255,120,71,.13)"; ctx.fill();
-        ctx.setLineDash([6, 5]); ctx.strokeStyle = "rgba(255,120,71,.85)"; ctx.lineWidth = 1.6; ctx.stroke(); ctx.restore();
+        const depthFrom = isOpen(editReach.minDepth) ? BASELINE : HOOP_X + editReach.minDepth;
+        const depthTo = isOpen(editReach.maxDepth) ? 0 : HOOP_X + editReach.maxDepth;
+        ctx.save();
+        trace(outline); ctx.setLineDash([6, 5]); ctx.strokeStyle = "rgba(255,120,71,.85)"; ctx.lineWidth = 1.6; ctx.stroke();
+        trace(outline); ctx.clip();
+        ctx.save();
+        if (!isOpen(editReach.maxRim)) { trace(ring(editReach.maxRim)); ctx.clip(); }
+        if (editReach.minRim > 0.05) { trace(ring(editReach.minRim)); ctx.rect(-1e4, -1e4, 2e4, 2e4); ctx.clip("evenodd"); }
+        trace(band(depthFrom, depthTo)); ctx.clip();
+        trace(outline); ctx.fillStyle = "rgba(255,120,71,.2)"; ctx.fill();
+        ctx.restore();
+        // The role's lines: the crash zone, the long-rebound ring and the back line.
+        ctx.setLineDash([3, 4]); ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1.2;
+        [editReach.maxRim, editReach.minRim].filter(radius => radius > 0.05 && !isOpen(radius)).forEach(radius => { trace(ring(radius)); ctx.stroke(); });
+        [editReach.minDepth, editReach.maxDepth].filter(depth => !isOpen(depth)).forEach(depth => {
+          const from = present([HOOP_X + depth, -HALF_WIDTH]), to = present([HOOP_X + depth, HALF_WIDTH]);
+          ctx.beginPath(); ctx.moveTo(px(from[0]), py(from[1])); ctx.lineTo(px(to[0]), py(to[1])); ctx.stroke();
+        });
+        ctx.restore();
       }
       const routeFocusIndex = mode === "actual" && phase === 1 ? routeIndexAt(elapsed) : -1;
       const hideRouteLabels = mode === "actual" && phase === 1 && elapsed >= times.routes;
@@ -691,9 +710,9 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         const visibleColour = ATTACK_COLOR;
         player(attack[index], item.name, visibleColour, false, editIndex >= 0 && index !== editIndex ? 0.75 : focusAlpha, false, index === routeFocusIndex || index === editIndex, hideRouteLabels && index !== editIndex);
       });
-      // A pencil on every rebounder the coach can move.
+      // A pencil on every attacker the coach can move.
       if (editing) data.attackers.forEach((item, index) => {
-        if (!editing.rebounderIds.includes(item.id)) return;
+        if (!editing.editableIds.includes(item.id)) return;
         const shown = present(displayPosition(data, item.name, attack[index]));
         const x = px(shown[0]) + 13; const y = py(shown[1]) - 13; const on = index === editIndex;
         ctx.save(); ctx.beginPath(); ctx.arc(x, y, 9, 0, 2 * Math.PI);
@@ -887,15 +906,16 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const current = editRef.current; const engine = engineRef.current;
     if (!current || !engine || current.selectedId === null || phaseFrameRef.current !== "routes-overview") return;
     const reach = current.reachFor(current.selectedId);
-    if (reach) current.onMove(current.selectedId, clampToReach(reach, engine.toCourt(event.clientX, event.clientY)));
+    const now = data.attackers.find(item => item.id === current.selectedId)?.end;
+    if (reach && now) current.onMove(current.selectedId, clampToReach(reach, engine.toCourt(event.clientX, event.clientY), now));
   };
-  // Press a rebounder to pick them and see their limits, then drag; press elsewhere to let go.
+  // Press a player to pick them and see their limits, then drag; press elsewhere to let go.
   const pickEdited = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const current = editRef.current; const engine = engineRef.current;
     if (!current || !engine || phaseFrameRef.current !== "routes-overview") return;
     const point = engine.toCourt(event.clientX, event.clientY);
     const hit = data.attackers
-      .filter(item => current.rebounderIds.includes(item.id))
+      .filter(item => current.editableIds.includes(item.id))
       .map(item => ({ id: item.id, gap: distance(displayPosition(data, item.name, item.end), point) }))
       .sort((a, b) => a.gap - b.gap)[0];
     if (!hit || hit.gap > 1.1) { current.onSelect(null); return; }
@@ -909,7 +929,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     onPointerCancel: () => { draggingRef.current = false; },
   } : {};
   const stage = <div className={`canvas-stage ${editable ? "is-editing" : ""}`} ref={stageRef}><canvas ref={canvasRef} {...editHandlers} width={W} height={H} role="img" aria-label={actual ? `${staticActual ? "Static" : "Playback"} ${recommendedActual ? "recommended positioning with projected defense" : "observed basketball movement"}` : "Simulated rebound strategy"} /></div>;
-  const routedPlayers = data.attackers.filter(player => player.active || player.action === "retreat");
+  const routedPlayers = data.attackers.filter(player => player.action !== "hold" || Math.hypot(player.end[0] - player.start[0], player.end[1] - player.start[1]) > 0.1);
   return (
     <section className={`panel simulation-panel ${actual ? "actual-panel" : "lab-panel"} ${compact ? "compact-panel" : ""} ${staticActual ? "static-panel" : ""} ${recommendedActual ? "recommended-panel" : ""} ${paired ? "paired-panel" : ""}`}>
       <div className="section-heading">
@@ -920,7 +940,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         {stage}
         <div className="compact-simulation-info">
           <section><span>Probabilistic lab</span><strong>{data.flightTime.toFixed(1)} s</strong><div className="landing-mode-toggle" role="group" aria-label="Landing selection mode">{LANDING_MODES.map(([value, label, hint]) => <button key={value} type="button" title={hint} className={landingMode === value ? "active" : ""} onClick={() => changeLandingMode(value)}>{label}</button>)}</div><div className="landing-choice">{landingMode === "random" ? "New landing every run" : realLandingChance == null ? "Real landing" : <>Real landing · attack wins it <b>{Math.round(100 * realLandingChance)}%</b></>}</div><ol>{["Landing heatmap", "Player routes", "Sample rebound"].map((label, index) => <li key={label} className={simulationStep === index ? "is-active" : simulationStep > index ? "is-complete" : ""} aria-current={simulationStep === index ? "step" : undefined}>{label}</li>)}</ol></section>
-          <section><span>Observed tracking</span><strong>{routedPlayers.length} movement routes</strong><ul>{routedPlayers.map(player => <li key={player.id}><i style={{background:player.colour}} /><span>{surname(player.name)}<em>{player.action === "retreat" ? "Get back" : "Rebound"}</em></span><small>{data.assignments.find(row => row.player === player.name)?.distance_m.toFixed(1)}m</small></li>)}</ul><small>Hold stays at release; Get back is included.</small></section>
+          <section><span>Observed tracking</span><strong>{routedPlayers.length} movement routes</strong><ul>{routedPlayers.map(player => <li key={player.id}><i style={{background:player.colour}} /><span>{surname(player.name)}<em>{player.action === "retreat" ? "Get back" : player.action === "hold" ? "Long rebound" : "Crash"}</em></span><small>{data.assignments.find(row => row.player === player.name)?.distance_m.toFixed(1)}m</small></li>)}</ul><small>Long rebound and Get back are included when they move.</small></section>
         </div>
       </div> : stage}
       {!hideControls && <div className="playback-bar">
