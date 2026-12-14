@@ -66,3 +66,24 @@ export function recommendedCoverage(data: AnalysisPayload) {
   return heatmapCoverage(data.surface, positions.attack, positions.defence);
 }
 
+
+// How close each attacker really stood to the plan when the ball reached the
+// rim: 100% on the planned spot, 20 points less per meter away, 0% from 5m.
+export const MATCH_ZERO_M = 5;
+export type PositionMatch = { players: Record<number, number>; team: number };
+
+export function positionMatch(observed: AnalysisPayload, plan: AnalysisPayload): PositionMatch | null {
+  if (observed.shot.id !== plan.shot.id) return null;
+  const real = observedPositionsAtRim(observed).attack;
+  const planned = recommendedPositionsAtRim(plan).attack;
+  const players: Record<number, number> = {};
+  const scores: number[] = [];
+  observed.attackers.forEach((player, index) => {
+    const planIndex = plan.attackers.findIndex(item => item.id === player.id);
+    if (planIndex < 0) return;
+    const gap = Math.hypot(real[index][0] - planned[planIndex][0], real[index][1] - planned[planIndex][1]);
+    players[player.id] = Math.max(0, 1 - gap / MATCH_ZERO_M);
+    scores.push(players[player.id]);
+  });
+  return scores.length ? { players, team: scores.reduce((sum, value) => sum + value, 0) / scores.length } : null;
+}

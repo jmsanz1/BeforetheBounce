@@ -1,3 +1,4 @@
+import { surname } from "./names";
 import { useId, useState } from "react";
 import type { AnalysisPayload, Point } from "./types";
 import { HOOP_X, BASELINE, displayPosition } from "./court";
@@ -12,7 +13,6 @@ const BOARD_X = 13.2;
 const FREE_THROW_X = 8.525;
 const sx = (x: number) => COURT_CENTRE_X + x * SCALE_X;
 const sy = (y: number) => 305 - y * SCALE_Y;
-const surname = (name: string) => name.trim().split(/\s+/).at(-1);
 type LabelBox = { x: number; y: number; width: number; height: number };
 const overlap = (a: LabelBox, b: LabelBox) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
 

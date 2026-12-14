@@ -48,8 +48,8 @@ The concrete evaluation question is now: among observed defensive rebounds, how 
 ## Originality
 
 - The product joins rebound-winner probability, landing zones, role assignment, defender friction, and transition cover.
-- Play Designer turns observed tracking into an interactive counterfactual.
-- Coaching profiles expose the tactical risk budget rather than hiding it inside one score.
+- Edit recommendation turns observed tracking into an interactive counterfactual: drag where each rebounder ends, within reach, or set roles.
+- The number sent to the rebound is a choice the coach clicks, so the risk budget is visible rather than hidden inside one score.
 - Random and controlled simulations let a coach stress-test the same designed possession.
 
 ## Communication
@@ -61,7 +61,7 @@ Before submission, capture one short example showing:
 1. the observed possession;
 2. the balanced recommendation;
 3. a moved attacker or shooter;
-4. the aggressive/defensive trade-off;
+4. the trade-off of sending more or fewer to the rebound;
 5. a chosen landing simulation;
 6. the resulting change in rebound probability and expected points.
 

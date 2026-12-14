@@ -227,3 +227,14 @@ def test_stint_minutes_restart_after_a_player_sits():
     assert stints[("c1", 1)] == pytest.approx(2.0)
     assert stints[("c3", 1)] == pytest.approx(6.0)
     assert stints[("c3", 2)] == pytest.approx(0.0)
+
+
+def test_frequency_keeps_the_home_team_first_whoever_won():
+    chances = pd.DataFrame({"game_id": [1], "outcome": ["FGX"]})
+    team_games = pd.DataFrame([
+        {"game_id": 1, "team_id": 1, "team": "Hosts", "home": True, "points": 75, "misses": 40, "offensive_rebounds": 10, "second_chance_points": 5},
+        {"game_id": 1, "team_id": 2, "team": "Visitors", "home": False, "points": 97, "misses": 40, "offensive_rebounds": 12, "second_chance_points": 7},
+    ])
+    game = finding_frequency(chances, team_games)["games"][0]
+    assert (game["home"], game["home_points"], game["away_points"], game["away"]) == ("Hosts", 75, 97, "Visitors")
+    assert game["winner"] == "Visitors"

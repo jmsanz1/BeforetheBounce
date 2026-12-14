@@ -9,7 +9,7 @@ Before the Bounce is a React/FastAPI application for exploring observed basketba
 - Preserve the observed replay. Recommendations must never alter actual tracking playback.
 - Use only information available at shot release for model inputs.
 - Describe recommendations as modeled counterfactuals, never causal facts.
-- Keep player actions exclusive: `rebound`, `hold`, or `retreat`. All five attackers may rebound; Real play chooses a near-maximal plan of at most three rebounders automatically, while manual roles and Play Designer profiles keep their explicit choices.
+- Keep player actions exclusive: `rebound`, `hold`, or `retreat`. All five attackers may rebound; Real play chooses a near-maximal plan of at most three rebounders automatically, while manual roles keep their explicit choices.
 - Do not add external player data. Raw competition data, `data/`, `prepared_data/`, virtual environments, `frontend/node_modules/`, and `frontend/dist/` must not be committed.
 - This repository is the Analytics Cup 2.0 submission. `README.md` must stay within 1,000 words and two figures or tables in total; put longer material in `docs/`. `python run.py` must keep working from a clean checkout.
 - Keep UI copy in English unless the task explicitly requests another language. Use American spelling in UI copy and docs (defense, offense, meter, modeled, color); data keys and identifiers keep their existing names.
@@ -27,7 +27,8 @@ Before the Bounce is a React/FastAPI application for exploring observed basketba
 
 - `frontend/src/App.tsx`: application state, API loading, and page composition.
 - `frontend/src/ReboundCanvas.tsx`: observed replay and probabilistic simulation.
-- `frontend/src/PlayDesigner.tsx`: draggable counterfactual and coaching profiles.
+- `frontend/src/planEdit.ts`: Real play's Edit recommendation: each rebounder's reach, the defender's answer and the edited plan's price. The plan court of `ReboundCanvas.tsx` takes the edits.
+- `frontend/src/ShotMap.tsx`, `src/beforethebounce/shotmap.py`: the Whiteboard, any shot and setup.
 - `frontend/src/Evidence.tsx`: opening screen of observed findings, read from `backend/insights.json`.
 - `frontend/src/ReleaseAdvicePanel.tsx`, `src/beforethebounce/release.py`: release-position advice for the displayed plan.
 - `backend/main.py`: read-only FastAPI endpoints.

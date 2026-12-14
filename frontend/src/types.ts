@@ -269,7 +269,7 @@ export interface FrequencyFinding {
   mean_loser_second_chance_points?: number;
   games_second_chance_points_exceed_margin: Range;
   games_higher_rate_team_won: Range;
-  games: Array<{ game_id: number; margin: number; second_chance_points: number; winner_points: number; loser_points: number; winner?: string; loser?: string; date?: string }>;
+  games: Array<{ game_id: number; margin: number; second_chance_points: number; winner_points: number; loser_points: number; winner?: string; loser?: string; date?: string; home?: string; away?: string; home_points?: number; away_points?: number }>;
 }
 
 export interface PotentialFinding {
@@ -529,6 +529,8 @@ export interface ShotMapPayload {
   bestNetRebounders: number;
   shooterAtTheRim: boolean;
   options: ShotMapOption[];
+  /** The plan with the coach's own roles, when roles were sent. */
+  custom?: ShotMapOption | null;
   reboundValue: number;
 }
 

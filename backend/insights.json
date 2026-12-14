@@ -31,6 +31,10 @@
    ],
    "games": [
     {
+     "home": "Dreamland Gran Canaria",
+     "away": "Bitci Baskonia",
+     "home_points": 75,
+     "away_points": 97,
      "game_id": 114086,
      "margin": 22,
      "winner": "Bitci Baskonia",
@@ -45,6 +49,10 @@
      "loser_rate": 0.25
     },
     {
+     "home": "Basquet Girona",
+     "away": "San Pablo Burgos",
+     "home_points": 77,
+     "away_points": 71,
      "game_id": 114099,
      "margin": 6,
      "winner": "Basquet Girona",
@@ -59,6 +67,10 @@
      "loser_rate": 0.34615384615384615
     },
     {
+     "home": "CB UCAM Murcia",
+     "away": "Club Joventut Badalona",
+     "home_points": 80,
+     "away_points": 77,
      "game_id": 114169,
      "margin": 3,
      "winner": "CB UCAM Murcia",
@@ -73,6 +85,10 @@
      "loser_rate": 0.3111111111111111
     },
     {
+     "home": "Casademont Zaragoza",
+     "away": "Leche Rio Breogan",
+     "home_points": 84,
+     "away_points": 88,
      "game_id": 114234,
      "margin": 4,
      "winner": "Leche Rio Breogan",
@@ -87,6 +103,10 @@
      "loser_rate": 0.36363636363636365
     },
     {
+     "home": "BAXI Manresa",
+     "away": "Coviran Granada",
+     "home_points": 83,
+     "away_points": 68,
      "game_id": 114243,
      "margin": 15,
      "winner": "BAXI Manresa",
@@ -101,6 +121,10 @@
      "loser_rate": 0.4117647058823529
     },
     {
+     "home": "BC MoraBanc Andorra",
+     "away": "Bilbao Basket",
+     "home_points": 98,
+     "away_points": 102,
      "game_id": 178442,
      "margin": 4,
      "winner": "Bilbao Basket",
@@ -115,6 +139,10 @@
      "loser_rate": 0.25
     },
     {
+     "home": "Malaga",
+     "away": "Valencia BC",
+     "home_points": 89,
+     "away_points": 96,
      "game_id": 179612,
      "margin": 7,
      "winner": "Valencia BC",
@@ -129,6 +157,10 @@
      "loser_rate": 0.24242424242424243
     },
     {
+     "home": "Real Madrid",
+     "away": "Lenovo Tenerife",
+     "home_points": 90,
+     "away_points": 95,
      "game_id": 184439,
      "margin": 5,
      "winner": "Lenovo Tenerife",
@@ -143,6 +175,10 @@
      "loser_rate": 0.3611111111111111
     },
     {
+     "home": "BC Barcelona",
+     "away": "Dreamland Gran Canaria",
+     "home_points": 91,
+     "away_points": 69,
      "game_id": 188630,
      "margin": 22,
      "winner": "BC Barcelona",
@@ -157,6 +193,10 @@
      "loser_rate": 0.14705882352941177
     },
     {
+     "home": "Leche Rio Breogan",
+     "away": "Casademont Zaragoza",
+     "home_points": 94,
+     "away_points": 95,
      "game_id": 191313,
      "margin": 1,
      "winner": "Casademont Zaragoza",

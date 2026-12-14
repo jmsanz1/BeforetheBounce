@@ -14,7 +14,7 @@ Pick any missed shot from the ten public games. Two synchronized courts show **w
 - A **fitted rebound contest** decides who wins a ball at each spot.
 - **How many to send** is a curve the coach clicks, not a verdict, with transition-unsafe plans marked.
 - **Heatmap coverage** measures how much landing probability each team controls when the ball reaches the rim.
-- A **Play Designer** lets you drag any player, pick a risk profile and watch rebound probability and expected possession value respond.
+- **Edit recommendation** lets you drag where each rebounder ends, within the ground their run can cover, and shows how close each real player was to that spot; a **Whiteboard** places any shot and setup and recommends where each player should be.
 
 The question it answers for a coach is not "who is a good rebounder" but: **for a shot from here, which positions are worth occupying when the ball reaches the rim, which of these five can own each one, and what does sending them cost in transition.** The attack is never left outnumbered — defenders already positioned to run are counted, and at least that many players get back.
 

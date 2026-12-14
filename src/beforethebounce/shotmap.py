@@ -378,6 +378,47 @@ class _Planner:
             attackers[index] = {**attackers[index], "end": spot}
         return _shortest_moves(self._fewer_runs(attackers), self.reach)
 
+    def plan_with_roles(self, roles: list[str]) -> list[dict]:
+        """The coach's own roles, shooter first: each player does the chosen job as well as the flight allows.
+
+        Rebounders take the reachable spots that add most, one at a time; hold
+        players go to a balance spot (or stay put when none is reachable);
+        players getting back run to the safety spots, deepest first.
+        """
+        side = 1.0 if self.shot[1] >= 0 else -1.0
+        safety = [(HOOP_X_M + SAFETY_DEPTH_M, 0.0), (HOOP_X_M + SAFETY_DEPTH_M - 0.8, -3.2 * side), (HOOP_X_M + SAFETY_DEPTH_M + 1.5, 3.2 * side)]
+        starts = [self.shot, *self.teammates]
+        attackers = [
+            {"role": "hold", "start": start, "end": start if index == 0 else self._rough_balance(start), "shooter": index == 0}
+            for index, start in enumerate(starts)
+        ]
+        backs = sorted((index for index, role in enumerate(roles) if role == "retreat"), key=lambda index: -starts[index][0])
+        for spot, index in zip(safety * 2, backs):
+            attackers[index] = {**attackers[index], "role": "retreat", "end": _toward(starts[index], spot, self.reach)}
+        if roles[0] == "rebound":
+            end = self.shooter_end()
+            if math.dist(end, HOOP) > CRASH_RADIUS_M:
+                end = clear_of_the_rim(*_toward(self.shot, HOOP, self.reach))
+            attackers[0] = {**attackers[0], "role": "rebound", "end": end}
+        for index in (index for index in range(1, 5) if roles[index] == "rebound"):
+            start, best, best_value = starts[index], None, -math.inf
+            for spot in self.spots_for(start):
+                if math.dist(start, spot) > self.reach:
+                    continue
+                if any(math.dist(spot, other["end"]) < MIN_SEPARATION_M for other in attackers if other["role"] == "rebound"):
+                    continue
+                trial = [*attackers]
+                trial[index] = {**attackers[index], "role": "rebound", "end": (float(spot[0]), float(spot[1]))}
+                value = self.chance(trial)[0] - MOVE_PENALTY_PER_M * math.dist(start, spot)
+                if value > best_value:
+                    best, best_value = trial[index]["end"], value
+            end = best if best is not None else clear_of_the_rim(*_toward(start, HOOP, self.reach))
+            attackers[index] = {**attackers[index], "role": "rebound", "end": end}
+        for index in (index for index in range(1, 5) if roles[index] == "hold"):
+            spot = self._balance_spot(attackers, index)
+            attackers[index] = {**attackers[index], "end": spot if spot is not None else starts[index]}
+        return attackers
+
     def _fewer_runs(self, attackers: list[dict]) -> list[dict]:
         """Swap a rebounder with a hold teammate who is nearer the spot, while the chance holds up."""
         running = lambda plan: sum(math.dist(p["start"], p["end"]) ** 2 for p in plan[1:])  # noqa: E731
@@ -536,6 +577,7 @@ def shot_map(
     rebounders: int | None = None,
     crasher_logit_slope: float | None = None,
     observed_logit_at_two: dict[str, float] | None = None,
+    roles: list[str] | None = None,
 ) -> dict:
     """The shot map payload; see the module docstring.
 
@@ -616,6 +658,28 @@ def shot_map(
     )["rebounders"]
     shown = recommended if rebounders is None or rebounders not in plans else int(rebounders)
     attackers, won, defender_plan = plans[shown]
+    custom = None
+    if roles is not None:
+        if len(roles) != 5 or any(role not in ("rebound", "hold", "retreat") for role in roles):
+            raise ValueError("Roles need five entries, shooter first: rebound, hold or retreat.")
+        # The coach's roles: the contest prices the plan, then the same calibration
+        # as the plan with as many players at the rim.
+        attackers = planner.plan_with_roles(list(roles))
+        contest, won, defender_plan = planner.chance(attackers)
+        crashers = sum(player["role"] == "rebound" for player in attackers)
+        back = sum(player["role"] == "retreat" for player in attackers)
+        level = next((count for count in sorted(calibrated, key=lambda count: abs(count - crashers))), None)
+        chance = contest if level is None else 1 / (1 + math.exp(-(_logit(contest) + _logit(calibrated[level]) - _logit(contest_chance[level]))))
+        won = won * (chance / max(contest, 1e-9))
+        transition, support = _transition_points(quick_strike_grid, crashers, back)
+        conceded = None if transition is None else (1.0 - chance) * transition
+        custom = {
+            "rebounders": int(crashers), "crashers": int(crashers), "back": int(back),
+            "offensiveReboundChance": chance, "contestChance": contest,
+            "transitionPointsPerDefensiveRebound": transition, "transitionSupport": support,
+            "transitionPointsPerMiss": conceded,
+            "netPointsPerMiss": None if conceded is None else chance * rebound_value - conceded,
+        }
 
     relative = surface["relative_probability"].to_numpy(dtype=float)
     visible = relative >= 0.03
@@ -649,5 +713,6 @@ def shot_map(
         "bestNetRebounders": int(best_rebounders),
         "shooterAtTheRim": bool(attackers[0]["role"] == "rebound"),
         "options": options,
+        "custom": custom,
         "reboundValue": float(rebound_value),
     }

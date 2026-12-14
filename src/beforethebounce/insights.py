@@ -327,8 +327,9 @@ def load_game_context(data_root: str | Path) -> tuple[pd.DataFrame, pd.DataFrame
         for chance in events["chances"]:
             if chance["startType"] in SECOND_CHANCE_STARTS:
                 totals[int(chance["offTeamId"])]["second_chance_points"] += int(points[chance["id"]])
+        home_id = int(game["homeTeam"]["teamId"]) if "homeTeam" in game else None
         team_rows.extend(
-            {"game_id": game_id, "team_id": team_id, "team": team_names.get(team_id, str(team_id)), "date": str(game.get("date", ""))[:10], **values}
+            {"game_id": game_id, "team_id": team_id, "team": team_names.get(team_id, str(team_id)), "home": team_id == home_id, "date": str(game.get("date", ""))[:10], **values}
             for team_id, values in totals.items()
         )
     return pd.DataFrame(chance_rows), pd.DataFrame(team_rows)
@@ -746,8 +747,13 @@ def finding_frequency(chances: pd.DataFrame, team_games: pd.DataFrame) -> dict:
             continue
         ordered = pair.sort_values("points")
         loser, winner = ordered.iloc[0], ordered.iloc[1]
+        venue = {}
+        if "home" in pair and int(pair["home"].sum()) == 1:
+            home, away = pair[pair["home"]].iloc[0], pair[~pair["home"]].iloc[0]
+            venue = {"home": str(home["team"]), "away": str(away["team"]), "home_points": int(home["points"]), "away_points": int(away["points"])}
         games.append(
             {
+                **venue,
                 "game_id": int(game_id),
                 "margin": int(winner["points"] - loser["points"]),
                 "winner": str(winner.get("team", "")),

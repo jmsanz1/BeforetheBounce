@@ -1164,7 +1164,7 @@ main.is-cover{padding-top:clamp(8px,2.5vh,28px)}
 .shotmap-svg.is-editable{cursor:crosshair}
 .shotmap-handle{cursor:grab}.shotmap-handle:active{cursor:grabbing}
 .shotmap-player-number{fill:#fff;font:800 15px Manrope;pointer-events:none}
-.shotmap-ball{fill:#e0702f;stroke:#090b0f;stroke-width:1.5}
+.shotmap-ball circle{fill:#e8762f;stroke:#1a0d06;stroke-width:1.3}.shotmap-ball path{fill:none;stroke:#1a0d06;stroke-width:1}
 .shotmap-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0;padding:6px 16px 12px;list-style:none;color:#9aa4b1;font-size:10.5px}
 .shotmap-legend li{display:flex;align-items:center;gap:6px}.shotmap-legend i{display:inline-block;width:10px;height:10px;border-radius:50%}
 .shotmap-legend i.is-defender{border-radius:2px;background:#3d6d99}.shotmap-legend i.is-heat{border-radius:2px;background:linear-gradient(90deg,#78301499,#ff7838,#ffd696)}
@@ -1287,3 +1287,81 @@ main.is-cover{padding-top:clamp(8px,2.5vh,28px)}
 .real-play-summary .plan-action{font-size:12px;color:#c3cad3}
 .real-play-summary .plan-headline small{margin-top:1px}
 .plan-verdict strong{color:#77d59a!important}
+.games-strip.is-columns{max-width:680px;margin:6px auto 0}
+.games-strip.is-columns .games-strip-game{cursor:default}
+.games-strip.is-columns .games-strip-game rect{fill:#3a4350;transition:fill .15s}
+.games-strip.is-columns .games-strip-game.is-flipped rect{fill:#ff7748}
+.games-strip.is-columns .games-strip-game:hover rect,.games-strip.is-columns .games-strip-game:focus-visible rect{stroke:#f0f2f5;stroke-width:1.5}
+.games-strip.is-columns .games-strip-margin{fill:#c3cad3;font:800 12px Manrope,system-ui,sans-serif}
+.games-strip.is-columns .is-flipped .games-strip-margin{fill:#ff956e}
+.games-strip.is-columns .games-strip-score{fill:#7f8a98;font:600 10px "DM Sans",system-ui,sans-serif}
+.games-strip.is-columns .games-strip-line{stroke-dasharray:5 4}
+.games-strip.is-columns .games-strip-margin{paint-order:stroke;stroke:#0b0f14;stroke-width:4px;stroke-linejoin:round}
+.is-story .evidence-hero.is-bar.is-bar{width:min(760px,100%)}
+/* Why it matters: the headline chart and the cards share one screen. */
+.is-story .argument-chart{min-height:166px;max-height:min(280px,27vh)}
+.evidence-page.is-story{padding-bottom:8px}
+.is-story .evidence-title+.evidence-hero.is-bar{margin-top:-8px}
+.is-story .games-strip-lead{line-height:1.35}
+.games-strip.is-columns{margin-top:2px}
+.is-story .argument-stats dt,.is-story .argument-stats dd,.is-story .argument-card.is-defence .argument-stats dt{font-size:12px;line-height:1.3}
+/* Decision lab: centered view names. */
+.lab-views button{align-items:center;justify-content:center;height:34px;text-align:center}
+.shotmap-counts.shotmap-shooter{grid-template-columns:repeat(5,minmax(0,1fr))}
+.shotmap-shooter button{padding:4px 0 3px}
+.lab-views button{height:30px}
+.lab-views{margin-bottom:8px}
+/* The lab header now holds the view names and the guide. */
+.analysis-layout.lab-screen,.shotmap-layout{height:calc(100dvh - 53px - 56px - 37px)}
+/* One box under the view names, as wide as the three of them: what to edit, and where the result is. */
+.lab-guide{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:min(792px,100%);margin:6px auto 0;padding:5px;border:1px solid #29323d;border-radius:10px;background:#0f1319}
+.lab-guide p{display:flex;flex-direction:column;gap:2px;margin:0;padding:5px 12px;border-radius:7px;background:#151a21;color:#c3cad3;font-size:12px;line-height:1.35;text-align:center}
+.lab-guide b{font:800 9.5px Manrope,system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase}
+.lab-guide .is-edit{border:1px solid #5a3426}.lab-guide .is-edit b{color:#ff956e}
+.lab-guide .is-result{border:1px solid #333c48}.lab-guide .is-result b{color:#e9edf2}
+.analysis-layout.lab-screen,.shotmap-layout{height:calc(100dvh - 53px - 97px - 37px)}
+/* Smaller courts, still centered. */
+.real-play-pair>.paired-panel .canvas-stage canvas{height:86%}
+.designer-court-stage svg{width:84%;height:84%}
+.play-designer{grid-template-columns:minmax(0,1fr)}
+.designer-court-panel{border-right:0}
+.shotmap-main>.shotmap-svg{padding:1.5% 0 2.5%}
+.real-play-pair>.paired-panel .canvas-stage canvas{height:auto;width:auto;max-width:86%;max-height:86%}
+.lab-views>.lab-guide{grid-template-columns:1fr 1fr;justify-content:stretch}
+/* Whiteboard: one row per player to set their role. */
+.shotmap-roles-head{display:flex;align-items:center;justify-content:space-between}.shotmap-roles-head>span{color:#77818e;font:800 9px Manrope;text-transform:uppercase;letter-spacing:.1em}
+.shotmap-roles{display:flex;flex-direction:column;gap:3px}
+.shotmap-role-row{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center;gap:6px}
+.shotmap-role-row>i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#ff7847;color:#1a0d06;font:800 11px Manrope;font-style:normal}
+.shotmap-role-row .role-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.shotmap-role-row .role-picker button{height:22px;padding:0;font-size:10.5px}
+/* Real play: the model's plan or the coach's edit of it, one switch above the result. */
+.plan-mode{flex:none;display:flex;padding:3px;border:1px solid #303844;border-radius:10px;background:#0b0e13}
+.plan-mode button{height:32px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:#aeb6c0;font:800 12px Manrope,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.plan-mode button.active{background:#ff7445;color:#1a0d06}
+.plan-mode button:not(.active):hover{color:#f0f2f5;background:#1a2028}
+.real-play-summary .plan-text:empty{display:none}
+.lab-views>div[role=tablist]{grid-template-columns:repeat(2,minmax(0,393px))}
+.shotmap-svg.shotmap-setup{max-height:min(200px,24vh)}
+.shotmap-panel-body{gap:8px}
+.shotmap-panel-body .shotmap-control{gap:5px}
+.shotmap-counts button{padding:4px 0 3px}
+/* Whiteboard: the setup at the shot and the ideal positioning, side by side. */
+.shotmap-main .shotmap-pair-heading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:8px 0 0}
+.shotmap-pair-heading>div{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
+.shotmap-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1;min-height:0}
+.shotmap-pair>.shotmap-svg,.shotmap-pair>.shotmap-svg.shotmap-setup{width:100%;height:100%;max-height:none;min-height:0;padding:1.5% 3% 2%;border-radius:0}
+.shotmap-pair>.shotmap-svg+.shotmap-svg{border-left:1px solid var(--line)}
+
+/* Real play · Edit recommendation: the same courts, the plan court takes the pencil. */
+.canvas-stage.is-editing canvas{cursor:crosshair;touch-action:none}
+.real-play-shared-controls.plan-edit-hint{justify-content:space-between;gap:16px;color:#aeb6c0;font:600 12px Manrope,system-ui,sans-serif}
+.plan-edit-hint b{color:#fff}.plan-edit-match{flex:none;color:#aeb6c0}
+.real-play-court-heading .plan-edit-reset{margin-left:12px;height:26px;padding:0 10px;border:1px solid #3a4350;border-radius:7px;background:#141a22;color:#d8dee7;font:700 11px Manrope,system-ui,sans-serif;cursor:pointer}
+.real-play-court-heading .plan-edit-reset:hover{border-color:#ff7847;color:#fff}
+.comparison-phases button:disabled{opacity:.45;cursor:default}
+.shotmap-pair .shotmap-player-number{font-size:11.5px}
+.shotmap-pair>.shotmap-svg,.shotmap-pair>.shotmap-svg.shotmap-setup{padding:3.5% 8% 3%}
+/* The two number rows read as separate questions. */
+.shotmap-panel-body .shotmap-control+.shotmap-control{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
+.reset-recommendation{font-weight:800}

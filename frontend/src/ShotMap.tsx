@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { loadShotMap } from "./api";
+import { ATTACK_COLOR, loadShotMap } from "./api";
 import { BASELINE, CORNER_Y, HALF_WIDTH, HOOP_X, THREE_RADIUS } from "./court";
 import type { Point, ShotMapJob, ShotMapOption, ShotMapPayload, ShotMapRole } from "./types";
 
@@ -24,10 +24,21 @@ const JOB_NAMES: Record<ShotMapJob, string> = {
   step: "One step in, then hold",
   safety: "Get back",
 };
-const ROLE_COLORS: Record<ShotMapRole, string> = { rebound: "#e4572e", hold: "#c99a2e", retreat: "#3f9a6b" };
-const SETUP_ATTACK = "#d1495b";
+// One attack color; the job list and the dash pattern tell the roles apart.
+const ROLE_COLORS: Record<ShotMapRole, string> = { rebound: ATTACK_COLOR, hold: ATTACK_COLOR, retreat: ATTACK_COLOR };
+const SETUP_ATTACK = ATTACK_COLOR;
 const DEFENSE = "#3d6d99";
 const percent = (value: number) => `${Math.round(100 * value)}%`;
+// Positions by number, as a coach calls them.
+const POSITIONS: Array<[number, string]> = [[1, "PG"], [2, "SG"], [3, "SF"], [4, "PF"], [5, "C"]];
+// The numbers left once the shooter has one: the farthest from the rim gets the lowest, so the bigs sit inside.
+const numbersFor = (teammates: Point[], shooter: number): number[] => {
+  const left = POSITIONS.map(([number]) => number).filter((number) => number !== shooter);
+  const order = teammates.map((point, index) => ({ index, gap: distance(point, [HOOP_X, 0]) })).sort((a, b) => b.gap - a.gap);
+  const numbers = new Array<number>(teammates.length);
+  order.forEach(({ index }, rank) => { numbers[index] = left[rank]; });
+  return numbers;
+};
 // Landing heat on the dark court: dim ember for unlikely cells to a bright glow where the ball most often comes down.
 const HEAT_STOPS: Array<[number, [number, number, number]]> = [[0, [120, 48, 20]], [0.5, [255, 120, 56]], [1, [255, 214, 150]]];
 const heatColor = (value: number) => {
@@ -84,10 +95,23 @@ function Arrow({ from, to, color, dashed, marker }: { from: Point; to: Point; co
  * modeled best response and defenders reacting to them. Not tied to any
  * tracked play.
  */
+// A basketball, so it is clear at a glance who has it.
+function Ball({ x, y, faded = false }: { x: number; y: number; faded?: boolean }) {
+  return <g className="shotmap-ball" opacity={faded ? 0.55 : 1} pointerEvents="none">
+    <circle cx={x} cy={y} r={10} />
+    <path d={`M${x - 10},${y} H${x + 10} M${x},${y - 10} V${y + 10} M${x - 7},${y - 7} Q${x - 2.2},${y} ${x - 7},${y + 7} M${x + 7},${y - 7} Q${x + 2.2},${y} ${x + 7},${y + 7}`} />
+  </g>;
+}
+
 export default function ShotMap() {
   const [shot, setShot] = useState<Point>(DEFAULT_SHOT);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [rebounders, setRebounders] = useState<number | null>(null);
+  // Who has the ball, by position number, and the teammates' numbers once the setup is edited (so nobody is renumbered).
+  const [shooterNumber, setShooterNumber] = useState(1);
+  const [fixedNumbers, setFixedNumbers] = useState<number[] | null>(null);
+  // The coach's own roles, shooter first, once one player's role is changed; null follows the model.
+  const [customRoles, setCustomRoles] = useState<ShotMapRole[] | null>(null);
   const [data, setData] = useState<ShotMapPayload | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -99,11 +123,11 @@ export default function ShotMap() {
   useEffect(() => {
     const controller = new AbortController();
     setPending(true); setError("");
-    loadShotMap(shot, setup, rebounders, controller.signal)
+    loadShotMap(shot, setup, rebounders, controller.signal, customRoles)
       .then((payload) => { setData(payload); setPending(false); })
       .catch((reason: Error) => { if (reason.name !== "AbortError") { setError(reason.message); setPending(false); } });
     return () => controller.abort();
-  }, [shot, setup, rebounders]);
+  }, [shot, setup, rebounders, customRoles]);
 
   const courtPoint = (event: { clientX: number; clientY: number }): Point | null => {
     const matrix = svgRef.current?.getScreenCTM();
@@ -113,6 +137,20 @@ export default function ShotMap() {
   };
   // The setup on screen: the user's, or the default the server chose for this shot.
   const shown: Setup | null = setup ?? (data ? data.setup : null);
+  const teammateNumbers = fixedNumbers ?? (shown ? numbersFor(shown.teammates, shooterNumber) : [2, 3, 4, 5]);
+  const numberOf = (index: number) => index === 0 ? shooterNumber : teammateNumbers[index - 1];
+  // Give the ball to another player where they stand: they become the shooter, the old shooter takes his spot, and so do their defenders.
+  const chooseShooter = (number: number) => {
+    const spot = teammateNumbers.indexOf(number);
+    if (!shown || number === shooterNumber || spot < 0) return;
+    const teammates = [...shown.teammates]; const defenders = [...shown.defenders]; const numbers = [...teammateNumbers];
+    const ball = teammates[spot];
+    teammates[spot] = shot; numbers[spot] = shooterNumber;
+    [defenders[0], defenders[spot + 1]] = [defenders[spot + 1], defenders[0]];
+    setShot(ball); setSetup({ teammates, defenders }); setFixedNumbers(numbers); setShooterNumber(number);
+    // A new shooter changes the whole plan: start again from the model, then edit.
+    setCustomRoles(null);
+  };
   const moveShot = (point: Point) => {
     const next = clampPoint(point);
     setShot(next);
@@ -150,6 +188,7 @@ export default function ShotMap() {
       next.teammates[current.index] = final;
       next.defenders[current.index + 1] = clampPoint([guard[0] + final[0] - from[0], guard[1] + final[1] - from[1]]);
     } else next.defenders[current.index] = final;
+    if (!fixedNumbers) setFixedNumbers(teammateNumbers);
     setSetup(next);
   };
   const clickCourt = (event: React.MouseEvent<SVGSVGElement>) => {
@@ -172,13 +211,19 @@ export default function ShotMap() {
     }
     return best;
   }, [data]);
-  const selected = data?.options.find((option) => option.rebounders === data.rebounders);
+  const planOption = data?.options.find((option) => option.rebounders === data.rebounders);
+  const selected = (customRoles && data?.custom) || planOption;
+  const shownRoles: ShotMapRole[] = customRoles ?? data?.attackers.map((player) => player.role) ?? [];
+  const setRole = (index: number, role: ShotMapRole) => {
+    if (!shownRoles.length) return;
+    const next = [...shownRoles]; next[index] = role; setCustomRoles(next);
+  };
   const recommended = data?.options.find((option) => option.rebounders === data.recommendedRebounders);
   // Per 100 misses: points the offensive rebounds bring, points the rival scores in transition, and the net.
   const gained = (option: ShotMapOption) => 100 * option.offensiveReboundChance * (data?.reboundValue ?? 1.12);
   const conceded = (option: ShotMapOption) => 100 * (option.transitionPointsPerMiss ?? 0);
   const shooterPoint = at("shooter", 0, shot);
-  const choose = (count: number) => setRebounders(count === data?.recommendedRebounders ? null : count);
+  const choose = (count: number) => { setCustomRoles(null); setRebounders(count === data?.recommendedRebounders ? null : count); };
   const best = data?.options.find((option) => option.rebounders === data.bestNetRebounders);
   const shooterRole = !data ? "" : data.shot.shooterCanGetBack
     ? "The shooter gets back."
@@ -197,32 +242,17 @@ export default function ShotMap() {
           <h2>Your setup</h2>
           {data ? <p><b>{regionName(data.shot.region)}</b> · {data.shot.distance.toFixed(1)}m · ball at the rim in {data.shot.flightS.toFixed(1)}s</p> : <p>Click to place the shot.</p>}
         </header>
-        <svg ref={svgRef} className="shotmap-svg shotmap-setup is-editable" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Half court setup at release: drag the players, click to move the shot" onClick={clickCourt} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
-          <Court id="shotmap-setup" />
-          {shown?.defenders.map((point, index) => {
-            const place = at("defender", index, point);
-            return <rect key={index} className="shotmap-handle" x={sx(place[0]) - 9} y={sy(place[1]) - 9} width={18} height={18} rx={3} fill={DEFENSE} stroke="#fff" strokeWidth={1.5} onPointerDown={(event) => startDrag(event, "defender", index, point)}>
-              <title>{index === 0 ? "Shooter's defender" : `Defender on player ${index + 1}`}</title>
-            </rect>;
-          })}
-          {shown?.teammates.map((point, index) => {
-            const place = at("teammate", index, point);
-            return <g key={index} className="shotmap-handle" onPointerDown={(event) => startDrag(event, "teammate", index, point)}>
-              <title>{`Player ${index + 2}`}</title>
-              <circle cx={sx(place[0])} cy={sy(place[1])} r={15} fill={SETUP_ATTACK} stroke="#fff" strokeWidth={2} />
-              <text x={sx(place[0])} y={sy(place[1]) + 6} textAnchor="middle" className="shotmap-player-number">{index + 2}</text>
-            </g>;
-          })}
-          <g className="shotmap-handle" onPointerDown={(event) => startDrag(event, "shooter", 0, shot)}>
-            <title>Shooter: drag to move the shot</title>
-            <circle cx={sx(shooterPoint[0])} cy={sy(shooterPoint[1])} r={15} fill={SETUP_ATTACK} stroke="#fff" strokeWidth={3.5} />
-            <text x={sx(shooterPoint[0])} y={sy(shooterPoint[1]) + 6} textAnchor="middle" className="shotmap-player-number">1</text>
-            <circle cx={sx(shooterPoint[0]) + 12} cy={sy(shooterPoint[1]) - 12} r={6} className="shotmap-ball" />
-          </g>
-        </svg>
         <div className="shotmap-setup-foot">
-          <span>Click to move the shot, drag any player.</span>
-          {setup && <button type="button" className="reset-recommendation shotmap-reset" onClick={() => setSetup(null)}>Reset</button>}
+          {setup && <button type="button" className="reset-recommendation shotmap-reset" onClick={() => { setSetup(null); setFixedNumbers(null); setShooterNumber(1); setShot(DEFAULT_SHOT); setCustomRoles(null); }}>Reset</button>}
+        </div>
+
+        <div className="shotmap-control">
+          <span>Who has the ball</span>
+          <div className="shotmap-counts shotmap-shooter" role="group" aria-label="Who has the ball">
+            {POSITIONS.map(([number, name]) => <button key={number} type="button" className={number === shooterNumber ? "active" : ""} aria-pressed={number === shooterNumber} onClick={() => chooseShooter(number)} title={`Give the ball to the ${number} (${name}) where they stand`}>
+              <b>{number}</b><small>{name}</small>
+            </button>)}
+          </div>
         </div>
 
         <div className="shotmap-control">
@@ -230,15 +260,27 @@ export default function ShotMap() {
           <div className="shotmap-counts" role="group" aria-label="Players at the rim">
             {[0, 1, 2, 3, 4, 5].map((count) => {
               const option = data?.options.find((item) => item.rebounders === count);
-              return <button key={count} type="button" disabled={!option} className={`${count === data?.rebounders ? "active" : ""} ${count === data?.recommendedRebounders ? "is-recommended" : ""}`} aria-pressed={count === data?.rebounders} onClick={() => choose(count)}
+              return <button key={count} type="button" disabled={!option} className={`${!customRoles && count === data?.rebounders ? "active" : ""} ${count === data?.recommendedRebounders ? "is-recommended" : ""}`} aria-pressed={!customRoles && count === data?.rebounders} onClick={() => choose(count)}
                 title={option ? `${count} at the rim: +${gained(option).toFixed(0)} scored after OR, −${conceded(option).toFixed(0)} conceded in transition per 100 misses` : undefined}>
                 <b>{count}</b>
                 <small>{option?.netPointsPerMiss == null ? "—" : signed(100 * option.netPointsPerMiss)}</small>
               </button>;
             })}
           </div>
-          {data && recommended && <p className="shotmap-advice"><b>Recommended: {recommended.rebounders} at the rim, {recommended.back} back.</b> {shooterRole}{reason ? ` ${reason}` : ""}</p>}
+          {data && recommended && !customRoles && <p className="shotmap-advice"><b>Recommended: {recommended.rebounders} at the rim, {recommended.back} back.</b> {shooterRole}{reason ? ` ${reason}` : ""}</p>}
         </div>
+
+        {data && <div className="shotmap-control">
+          <div className="shotmap-roles-head"><span>Who does what{customRoles ? " · your roles" : " · model plan"}</span>{customRoles && <button type="button" className="reset-recommendation" onClick={() => setCustomRoles(null)}>↺ Model plan</button>}</div>
+          <div className="shotmap-roles">
+            {shownRoles.map((role, index) => ({ role, index })).sort((a, b) => numberOf(a.index) - numberOf(b.index)).map(({ role, index }) => <div key={index} className="shotmap-role-row">
+              <i>{numberOf(index)}</i>
+              <div className="role-picker" role="group" aria-label={`Role for the ${numberOf(index)}`}>
+                {(["rebound", "hold", "retreat"] as ShotMapRole[]).map((option) => <button key={option} type="button" className={role === option ? "active" : ""} aria-pressed={role === option} onClick={() => setRole(index, option)}>{ROLE_NAMES[option]}</button>)}
+              </div>
+            </div>)}
+          </div>
+        </div>}
 
         <details className="shotmap-how">
           <summary>How it is modeled</summary>
@@ -254,10 +296,34 @@ export default function ShotMap() {
         <div className="is-conceded"><span>Conceded in transition</span><strong>−{conceded(selected).toFixed(0)}</strong><small>pts per 100 misses</small></div>
         <div className="is-net"><span>Net</span><strong>{selected.netPointsPerMiss === null ? "—" : signed(100 * selected.netPointsPerMiss)}</strong><small>pts per 100 misses</small></div>
       </div>}
-      <header className="shotmap-court-heading">
-        <h2>Ideal positioning</h2>
-        <p>{pending ? "Recalculating…" : "Where each player should be when the ball reaches the rim."}</p>
+      <header className="shotmap-court-heading shotmap-pair-heading">
+        <div><h2>Your setup</h2><p>at the shot · click to move the shot, drag any player</p></div>
+        <div><h2>Ideal positioning</h2><p>{pending ? "Recalculating…" : "when the ball reaches the rim"}</p></div>
       </header>
+      <div className="shotmap-pair">
+        <svg ref={svgRef} className="shotmap-svg shotmap-setup is-editable" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Half court setup at release: drag the players, click to move the shot" onClick={clickCourt} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
+          <Court id="shotmap-setup" />
+          {shown?.defenders.map((point, index) => {
+            const place = at("defender", index, point);
+            return <rect key={index} className="shotmap-handle" x={sx(place[0]) - 7} y={sy(place[1]) - 7} width={14} height={14} rx={3} fill={DEFENSE} stroke="#fff" strokeWidth={1.5} onPointerDown={(event) => startDrag(event, "defender", index, point)}>
+              <title>{index === 0 ? "Shooter's defender" : `Defender on the ${numberOf(index)}`}</title>
+            </rect>;
+          })}
+          {shown?.teammates.map((point, index) => {
+            const place = at("teammate", index, point);
+            return <g key={index} className="shotmap-handle" onPointerDown={(event) => startDrag(event, "teammate", index, point)}>
+              <title>{`The ${teammateNumbers[index]}`}</title>
+              <circle cx={sx(place[0])} cy={sy(place[1])} r={11} fill={SETUP_ATTACK} stroke="#fff" strokeWidth={1.6} />
+              <text x={sx(place[0])} y={sy(place[1]) + 4.5} textAnchor="middle" className="shotmap-player-number">{teammateNumbers[index]}</text>
+            </g>;
+          })}
+          <g className="shotmap-handle" onPointerDown={(event) => startDrag(event, "shooter", 0, shot)}>
+            <title>{`Shooter, the ${shooterNumber}: drag to move the shot`}</title>
+            <circle cx={sx(shooterPoint[0])} cy={sy(shooterPoint[1])} r={11} fill={SETUP_ATTACK} stroke="#fff" strokeWidth={2.5} />
+            <text x={sx(shooterPoint[0])} y={sy(shooterPoint[1]) + 4.5} textAnchor="middle" className="shotmap-player-number">{shooterNumber}</text>
+            <Ball x={sx(shooterPoint[0]) + 15} y={sy(shooterPoint[1]) - 15} />
+          </g>
+        </svg>
       <svg className="shotmap-svg" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Half court: landing heatmap and attacker routes on the modeled best response">
         <defs>
           <filter id="shotmap-blur" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="3" /></filter>
@@ -269,24 +335,26 @@ export default function ShotMap() {
           </g></g>
         </Court>
         {data?.defenders.map((player, index) => <g key={`d${index}`}>
-          <title>{index === 0 ? "Shooter's defender" : `Defender on player ${index + 1}`}</title>
-          <rect x={sx(player.end[0]) - 8} y={sy(player.end[1]) - 8} width={16} height={16} rx={3} fill={DEFENSE} stroke="#fff" strokeWidth={1.5} />
+          <title>{index === 0 ? "Shooter's defender" : `Defender on the ${numberOf(index)}`}</title>
+          <rect x={sx(player.end[0]) - 7} y={sy(player.end[1]) - 7} width={14} height={14} rx={3} fill={DEFENSE} stroke="#fff" strokeWidth={1.5} />
         </g>)}
         {data?.attackers.map((player, index) => <g key={index}>
-          <title>{`${player.shooter ? "Shooter" : `Player ${index + 1}`}: ${player.job ? JOB_NAMES[player.job] : ROLE_NAMES[player.role]}, ${distance(player.start, player.end).toFixed(1)}m`}</title>
-          <circle cx={sx(player.start[0])} cy={sy(player.start[1])} r={9} fill={ROLE_COLORS[player.role]} opacity={0.3} />
+          <title>{`${player.shooter ? `Shooter, the ${numberOf(index)}` : `The ${numberOf(index)}`}: ${player.job ? JOB_NAMES[player.job] : ROLE_NAMES[player.role]}, ${distance(player.start, player.end).toFixed(1)}m`}</title>
+          <circle cx={sx(player.start[0])} cy={sy(player.start[1])} r={6} fill={ROLE_COLORS[player.role]} opacity={0.3} />
+          {player.shooter && <Ball x={sx(player.start[0]) + 12} y={sy(player.start[1]) - 12} faded />}
           <Arrow from={player.start} to={player.end} color={ROLE_COLORS[player.role]} dashed={player.role === "retreat" ? "3 6" : "9 6"} marker={`shotmap-arrow-${player.role}`} />
-          <circle cx={sx(player.end[0])} cy={sy(player.end[1])} r={15} fill={ROLE_COLORS[player.role]} stroke={player.shooter ? "#fff" : "#090b0f"} strokeWidth={player.shooter ? 3.5 : 2} />
-          <text x={sx(player.end[0])} y={sy(player.end[1]) + 6} textAnchor="middle" className="shotmap-player-number">{index + 1}</text>
+          <circle cx={sx(player.end[0])} cy={sy(player.end[1])} r={11} fill={ROLE_COLORS[player.role]} stroke={player.shooter ? "#fff" : "#090b0f"} strokeWidth={player.shooter ? 2.5 : 1.6} />
+          <text x={sx(player.end[0])} y={sy(player.end[1]) + 4.5} textAnchor="middle" className="shotmap-player-number">{numberOf(index)}</text>
         </g>)}
         {peak && <g className="shotmap-peak" pointerEvents="none">
           <circle cx={sx(peak[0])} cy={sy(peak[1])} r={19} />
           <text x={sx(peak[0])} y={sy(peak[1]) - 24} textAnchor="middle">most likely</text>
         </g>}
       </svg>
+      </div>
       {data && <ol className="shotmap-jobs">
-        {data.attackers.map((player, index) => <li key={index}>
-          <i style={{ background: ROLE_COLORS[player.role] }}>{index + 1}</i>
+        {data.attackers.map((player, index) => ({ player, index })).sort((a, b) => numberOf(a.index) - numberOf(b.index)).map(({ player, index }) => <li key={index}>
+          <i style={{ background: ROLE_COLORS[player.role] }}>{numberOf(index)}</i>
           {player.job ? JOB_NAMES[player.job] : ROLE_NAMES[player.role]}
         </li>)}
       </ol>}

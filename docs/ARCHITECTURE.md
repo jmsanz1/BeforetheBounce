@@ -9,7 +9,7 @@ Browser
   ├─ selectors and view state ───────── frontend/src/App.tsx
   ├─ observed/simulated canvas ──────── frontend/src/ReboundCanvas.tsx
   ├─ positioning maps ───────────────── frontend/src/CourtOverview.tsx
-  └─ draggable redesign ─────────────── frontend/src/PlayDesigner.tsx
+  └─ edited plan ────────────────────── frontend/src/planEdit.ts
                          │
                          ▼
 FastAPI ─────────────────────────────── backend/main.py

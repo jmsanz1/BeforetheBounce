@@ -1,4 +1,4 @@
-import type { AnalysisPayload, Point, ShotMapPayload, InsightsReport, ReleaseAdvice, ShotCatalogItem, AttackerAction, StrategyProfile, ValidationReport } from "./types";
+import type { AnalysisPayload, Point, ShotMapPayload, ShotMapRole, InsightsReport, ReleaseAdvice, ShotCatalogItem, AttackerAction, StrategyProfile, ValidationReport } from "./types";
 
 async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal });
@@ -8,6 +8,10 @@ async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
   }
   return response.json() as Promise<T>;
 }
+
+// Every attacker is drawn in one attack color, so the court reads as two teams, not five players.
+export const ATTACK_COLOR = "#ff7847";
+const oneAttackColor = (payload: AnalysisPayload): AnalysisPayload => ({ ...payload, attackers: payload.attackers.map((player) => ({ ...player, colour: ATTACK_COLOR })) });
 
 export async function loadCatalog(signal?: AbortSignal): Promise<ShotCatalogItem[]> {
   const body = await request<{ shots: ShotCatalogItem[] }>("/api/catalog", signal);
@@ -20,7 +24,7 @@ export function loadAnalysis(shotId: string, crashers: number, signal?: AbortSig
     params.set("rebounders", Object.entries(roles).filter(([,action]) => action === "rebound").map(([id]) => id).sort().join(","));
     params.set("retreat", Object.entries(roles).filter(([,action]) => action === "retreat").map(([id]) => id).sort().join(","));
   }
-  return request<AnalysisPayload>(`/api/analysis/${encodeURIComponent(shotId)}?${params}`, signal);
+  return request<AnalysisPayload>(`/api/analysis/${encodeURIComponent(shotId)}?${params}`, signal).then(oneAttackColor);
 }
 
 export function loadReleaseAdvice(shotId: string, signal?: AbortSignal, roles?: Record<number, AttackerAction>) {
@@ -66,13 +70,14 @@ export function loadDesigner(
       .join(";"));
   }
   if (profile) params.set("profile", profile);
-  return request<AnalysisPayload>(`/api/designer/${encodeURIComponent(shotId)}?${params}`, signal);
+  return request<AnalysisPayload>(`/api/designer/${encodeURIComponent(shotId)}?${params}`, signal).then(oneAttackColor);
 }
 
-export function loadShotMap(shot: Point, setup: { teammates: Point[]; defenders: Point[] } | null, rebounders: number | null, signal?: AbortSignal) {
+export function loadShotMap(shot: Point, setup: { teammates: Point[]; defenders: Point[] } | null, rebounders: number | null, signal?: AbortSignal, roles?: ShotMapRole[] | null) {
   const params = new URLSearchParams({ x: shot[0].toFixed(2), y: shot[1].toFixed(2) });
   const pack = (points: Point[]) => points.map(([x, y]) => `${x.toFixed(2)}:${y.toFixed(2)}`).join(";");
   if (setup) { params.set("teammates", pack(setup.teammates)); params.set("defenders", pack(setup.defenders)); }
   if (rebounders !== null) params.set("rebounders", String(rebounders));
+  if (roles) params.set("roles", roles.join(","));
   return request<ShotMapPayload>(`/api/shot-map?${params}`, signal);
 }

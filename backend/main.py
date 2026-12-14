@@ -761,9 +761,9 @@ def _shot_map_inputs() -> tuple[list[dict], float, float | None, dict[str, float
 
 
 @lru_cache(maxsize=256)
-def _shot_map(x_m: float, y_m: float, teammates: tuple, defenders: tuple, rebounders: int | None) -> dict:
+def _shot_map(x_m: float, y_m: float, teammates: tuple, defenders: tuple, rebounders: int | None, roles: tuple = ()) -> dict:
     grid, value, slope, anchors = _shot_map_inputs()
-    return shot_map(_choices(), x_m, y_m, grid, value, list(teammates) or None, list(defenders) or None, rebounders, slope, anchors)
+    return shot_map(_choices(), x_m, y_m, grid, value, list(teammates) or None, list(defenders) or None, rebounders, slope, anchors, list(roles) or None)
 
 
 def _points(value: str, count: int) -> tuple[tuple[float, float], ...]:
@@ -784,6 +784,7 @@ def shot_map_endpoint(
     teammates: str = Query(default="", description="Four teammates at release, x:y;x:y;x:y;x:y."),
     defenders: str = Query(default="", description="Five defenders at release, the shooter's first."),
     rebounders: int | None = Query(default=None, ge=0, le=5),
+    roles: str = Query(default="", description="The coach's roles, shooter first: five of rebound, hold, retreat, comma separated."),
 ) -> dict:
     """A free shot and five-on-five setup: landing heatmap and the modeled best response.
 
@@ -792,7 +793,8 @@ def shot_map_endpoint(
     recommended number of teammates is shown.
     """
     try:
-        return _shot_map(round(float(x), 2), round(float(y), 2), _points(teammates, 4), _points(defenders, 5), rebounders)
+        chosen = tuple(part.strip() for part in roles.split(",") if part.strip())
+        return _shot_map(round(float(x), 2), round(float(y), 2), _points(teammates, 4), _points(defenders, 5), rebounders, chosen)
     except (FileNotFoundError, ValueError, IndexError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

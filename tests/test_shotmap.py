@@ -196,3 +196,20 @@ def test_thin_transition_cells_never_charge_more_for_an_extra_player_back():
     ]
     assert _transition_points(grid, 3, 2) == (0.33, 36)
     assert _transition_points(grid, 3, 0) == (None, 0)
+
+
+def test_the_coach_roles_are_followed_and_priced(shots):
+    roles = ["hold", "rebound", "retreat", "hold", "rebound"]
+    plan = shot_map(shots, *TOP_THREE, GRID, 1.1, roles=roles)
+    assert [player["role"] for player in plan["attackers"]] == roles
+    custom = plan["custom"]
+    assert custom["crashers"] == 2 and custom["back"] == 1
+    assert 0.0 < custom["offensiveReboundChance"] < 1.0
+    reach = plan["shot"]["reachM"]
+    for player in plan["attackers"]:
+        assert math.dist(player["start"], player["end"]) <= reach + 0.01
+
+
+def test_roles_must_name_five_known_jobs(shots):
+    with pytest.raises(ValueError):
+        shot_map(shots, *TOP_THREE, GRID, 1.1, roles=["rebound", "hold"])
