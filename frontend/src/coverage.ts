@@ -65,3 +65,4 @@ export function recommendedCoverage(data: AnalysisPayload) {
   const positions = recommendedPositionsAtRim(data);
   return heatmapCoverage(data.surface, positions.attack, positions.defence);
 }
+

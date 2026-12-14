@@ -288,6 +288,9 @@ def load_game_context(data_root: str | Path) -> tuple[pd.DataFrame, pd.DataFrame
         game_id = int(game_dir.name)
         with (game_dir / f"{game_id}_dynamic_events.json").open(encoding="utf-8") as handle:
             events = json.load(handle)
+        game_file = game_dir / f"{game_id}_game_data.json"
+        game = json.loads(game_file.read_text(encoding="utf-8")) if game_file.exists() else {}
+        team_names = {int(game[side]["teamId"]): game[side]["teamName"] for side in ("homeTeam", "awayTeam") if side in game}
         points = _chance_points(events)
         shooting_fouls = {foul["chanceId"] for foul in events["fouls"] if foul.get("shooting")}
         for chance in events["chances"]:
@@ -324,7 +327,10 @@ def load_game_context(data_root: str | Path) -> tuple[pd.DataFrame, pd.DataFrame
         for chance in events["chances"]:
             if chance["startType"] in SECOND_CHANCE_STARTS:
                 totals[int(chance["offTeamId"])]["second_chance_points"] += int(points[chance["id"]])
-        team_rows.extend({"game_id": game_id, "team_id": team_id, **values} for team_id, values in totals.items())
+        team_rows.extend(
+            {"game_id": game_id, "team_id": team_id, "team": team_names.get(team_id, str(team_id)), "date": str(game.get("date", ""))[:10], **values}
+            for team_id, values in totals.items()
+        )
     return pd.DataFrame(chance_rows), pd.DataFrame(team_rows)
 
 
@@ -744,7 +750,14 @@ def finding_frequency(chances: pd.DataFrame, team_games: pd.DataFrame) -> dict:
             {
                 "game_id": int(game_id),
                 "margin": int(winner["points"] - loser["points"]),
+                "winner": str(winner.get("team", "")),
+                "loser": str(loser.get("team", "")),
+                "date": str(winner.get("date", "")),
+                "winner_points": int(winner["points"]),
+                "loser_points": int(loser["points"]),
                 "second_chance_points": int(pair["second_chance_points"].sum()),
+                "winner_second_chance_points": int(winner["second_chance_points"]),
+                "loser_second_chance_points": int(loser["second_chance_points"]),
                 "winner_rate": float(winner["offensive_rebounds"] / winner["misses"]),
                 "loser_rate": float(loser["offensive_rebounds"] / loser["misses"]),
             }
@@ -760,6 +773,11 @@ def finding_frequency(chances: pd.DataFrame, team_games: pd.DataFrame) -> dict:
         "second_chance_share_of_points": float(team_games["second_chance_points"].sum() / team_games["points"].sum()),
         "second_chance_share_ci": _cluster_bootstrap(team_games, lambda s: s["second_chance_points"].sum() / s["points"].sum()),
         "median_margin": float(game_frame["margin"].median()),
+        "mean_margin": float(game_frame["margin"].mean()),
+        "mean_winner_points": float(game_frame["winner_points"].mean()),
+        "mean_loser_points": float(game_frame["loser_points"].mean()),
+        "mean_winner_second_chance_points": float(game_frame["winner_second_chance_points"].mean()),
+        "mean_loser_second_chance_points": float(game_frame["loser_second_chance_points"].mean()),
         "games_second_chance_points_exceed_margin": (
             int((game_frame["second_chance_points"] > game_frame["margin"]).sum()),
             int(len(game_frame)),

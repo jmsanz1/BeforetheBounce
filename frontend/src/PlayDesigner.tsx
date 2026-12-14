@@ -68,45 +68,39 @@ function closeoutPosition(shooter: Point, preferred: Point, shooterGap: number, 
   }));
 }
 
-function followingDefenderPosition(attacker: Point, defender: Point, target: Point): Point {
-  const originalHoopDistance = Math.max(Math.hypot(attacker[0] - HOOP_X, attacker[1]), 0.001);
-  const targetHoopDistance = Math.hypot(target[0] - HOOP_X, target[1]);
-  const scale = targetHoopDistance / originalHoopDistance;
-  const originalRadial: Point = [
-    (attacker[0] - HOOP_X) / originalHoopDistance,
-    attacker[1] / originalHoopDistance,
-  ];
-  const originalTangent: Point = [-originalRadial[1], originalRadial[0]];
-  const defenderFromHoop: Point = [defender[0] - HOOP_X, defender[1]];
-  const radialComponent = defenderFromHoop[0] * originalRadial[0] + defenderFromHoop[1] * originalRadial[1];
-  const tangentComponent = defenderFromHoop[0] * originalTangent[0] + defenderFromHoop[1] * originalTangent[1];
-  const targetRadial: Point = targetHoopDistance > 0.001
-    ? [(target[0] - HOOP_X) / targetHoopDistance, target[1] / targetHoopDistance]
-    : originalRadial;
-  const targetTangent: Point = [-targetRadial[1], targetRadial[0]];
-  const lateralFactor = Math.abs(attacker[1]) > 0.75
-    ? clamp(target[1] / attacker[1], -1, 1)
-    : Math.hypot(target[0] - attacker[0], target[1] - attacker[1]) < 0.05
-      ? 1
-      : clamp(Math.abs(target[1]) / 7.62, 0, 1);
-  const attackerGap = Math.hypot(defender[0] - attacker[0], defender[1] - attacker[1]) * scale;
-  const hoopGap = Math.hypot(defender[0] - HOOP_X, defender[1]) * scale;
-  const targetTangentComponent = scale * lateralFactor * tangentComponent;
-  const attackerRadial = targetHoopDistance - Math.sqrt(Math.max(
-    attackerGap ** 2 - targetTangentComponent ** 2,
-    0,
-  ));
-  const hoopRadial = Math.sqrt(Math.max(
-    hoopGap ** 2 - targetTangentComponent ** 2,
-    0,
-  ));
-  const targetRadialComponent = 0.5 * (attackerRadial + hoopRadial);
-  const preferred: Point = [
-    HOOP_X + targetRadialComponent * targetRadial[0] + targetTangentComponent * targetTangent[0],
-    targetRadialComponent * targetRadial[1] + targetTangentComponent * targetTangent[1],
-  ];
-  return closeoutPosition(target, preferred, attackerGap, hoopGap);
+// Mirrors following_defender_position in the backend: the defender stays goal-side
+// on the attacker-rim line with the observed cushion, shaded at most 20 degrees.
+const FOLLOW_MAX_SHADE = (20 * Math.PI) / 180;
+function towardsRim(point: Point): Point {
+  const dx = HOOP_X - point[0], dy = -point[1];
+  const norm = Math.hypot(dx, dy);
+  return norm > 1e-9 ? [dx / norm, dy / norm] : [-1, 0];
 }
+function inwardNormal(attacker: Point, line: Point): Point {
+  const normal: Point = [-line[1], line[0]];
+  const side = -Math.sign(attacker[1]) || 1;
+  return normal[1] * side >= 0 ? normal : [-normal[0], -normal[1]];
+}
+function followingDefenderPosition(attacker: Point, defender: Point, target: Point): Point {
+  const originalLine = towardsRim(attacker);
+  const offset: Point = [defender[0] - attacker[0], defender[1] - attacker[1]];
+  const originalNormal = inwardNormal(attacker, originalLine);
+  let cushion = Math.hypot(offset[0], offset[1]);
+  const along = offset[0] * originalLine[0] + offset[1] * originalLine[1];
+  const across = offset[0] * originalNormal[0] + offset[1] * originalNormal[1];
+  let shade = cushion > 1e-9 ? Math.atan2(across, along) : 0;
+  shade = clamp(shade, -FOLLOW_MAX_SHADE, FOLLOW_MAX_SHADE) * clamp(Math.abs(target[1]) / 1.0, 0, 1);
+  const line = towardsRim(target);
+  const normal = inwardNormal(target, line);
+  const rimGap = Math.hypot(HOOP_X - target[0], target[1]);
+  cushion = Math.max(0.5, Math.min(clamp(cushion, 0.7, 3.0), 0.55 * rimGap));
+  const direction: Point = [Math.cos(shade) * line[0] + Math.sin(shade) * normal[0], Math.cos(shade) * line[1] + Math.sin(shade) * normal[1]];
+  return clearOfTheRim([
+    clamp(target[0] + cushion * direction[0], BASELINE + COURT_MARGIN, -COURT_MARGIN),
+    clamp(target[1] + cushion * direction[1], -7.62 + COURT_MARGIN, 7.62 - COURT_MARGIN),
+  ]);
+}
+
 
 export default function PlayDesigner({
   data,

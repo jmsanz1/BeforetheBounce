@@ -152,19 +152,30 @@ def test_primary_defender_follows_a_manually_moved_attacker() -> None:
     assert positions[2] == pytest.approx((-8.0, 2.0))
     assert automatic == (7,)
     hoop = np.array([-41.75 * 0.3048, 0.0])
-    original_attacker = np.array([-11.0, 1.0])
-    original_defender = np.array([-11.4, 0.8])
     target_attacker = np.array(positions[2])
     target_defender = np.array(positions[7])
-    relative_scale = np.linalg.norm(target_attacker - hoop) / np.linalg.norm(original_attacker - hoop)
-    assert np.linalg.norm(target_defender - target_attacker) == pytest.approx(
-        np.linalg.norm(original_defender - original_attacker) * relative_scale,
-        abs=0.04,
-    )
-    assert np.linalg.norm(target_defender - hoop) == pytest.approx(
-        np.linalg.norm(original_defender - hoop) * relative_scale,
-        abs=0.04,
-    )
+    # Goal-side, at a guarding cushion, close to the attacker-rim line.
+    assert np.linalg.norm(target_defender - hoop) < np.linalg.norm(target_attacker - hoop)
+    assert 0.5 <= np.linalg.norm(target_defender - target_attacker) <= 3.0
+    to_rim = (hoop - target_attacker) / np.linalg.norm(hoop - target_attacker)
+    to_defender = (target_defender - target_attacker) / np.linalg.norm(target_defender - target_attacker)
+    assert np.degrees(np.arccos(np.clip(to_rim @ to_defender, -1, 1))) <= 20.0 + 1e-6
+
+
+def test_a_help_defender_does_not_stay_in_the_middle_when_the_attacker_moves_to_the_wing() -> None:
+    from beforethebounce.designer import following_defender_position
+    hoop = np.array([-41.75 * 0.3048, 0.0])
+    # Help defender sagging into the lane, 4m off an attacker in the corner.
+    attacker, defender = np.array([-13.5, 6.8]), np.array([-11.5, 2.0])
+    wing = np.array([-8.5, 4.5])
+    moved = following_defender_position(attacker, defender, wing)
+    to_rim = (hoop - wing) / np.linalg.norm(hoop - wing)
+    offset = moved - wing
+    assert np.linalg.norm(offset) <= 3.0 + 1e-6
+    assert np.degrees(np.arccos(np.clip(to_rim @ offset / np.linalg.norm(offset), -1, 1))) <= 20.0 + 1e-6
+    # At the top of the key the defender stands square, on the line to the rim.
+    top = following_defender_position(attacker, defender, np.array([-5.5, 0.0]))
+    assert abs(top[1]) < 1e-6 and top[0] < -5.5
 
 
 def test_primary_defender_mirrors_its_shade_when_attacker_crosses_court() -> None:
@@ -177,7 +188,9 @@ def test_primary_defender_mirrors_its_shade_when_attacker_crosses_court() -> Non
     positions = {player_id: (x_m, y_m) for player_id, x_m, y_m in expanded}
 
     assert automatic == (7,)
-    assert positions[7] == pytest.approx((-11.4, -0.8), abs=0.02)
+    from beforethebounce.designer import following_defender_position
+    same_side = following_defender_position(np.array([-11.0, 1.0]), np.array([-11.4, 0.8]), np.array([-11.0, 1.0]))
+    assert positions[7] == pytest.approx((same_side[0], -same_side[1]), abs=0.02)
 
 
 def test_manual_defender_position_overrides_automatic_following() -> None:

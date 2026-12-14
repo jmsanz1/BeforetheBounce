@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AnalysisPayload, Point, TrackPoint } from "./types";
 import { HOOP_X, BASELINE, HALF_WIDTH, displayPosition, shooterOffset } from "./court";
 import { observedRoute } from "./observed";
@@ -8,6 +8,13 @@ import { recommendedPositions } from "./movement";
 import { PRE_MS, FADE_MS, ROUTE_MS, MOVE_MS, RETURN_MS, REAL_ROUTE_STEP_MS, playbackTimeline, realPlayTimeline, realPlayPhaseFrames, PLAYBACK_BASE_RATE, delayedMovement, type ComparisonPhase } from "./timeline";
 
 type Mode = "actual" | "simulation";
+// Where the simulated miss comes down: sampled from the landing estimate, or
+// where the real ball came down.
+type LandingMode = "random" | "real";
+const LANDING_MODES: Array<[LandingMode, string, string]> = [
+  ["random", "Random", "New landing every run, drawn from the landing estimate"],
+  ["real", "Real", "The ball comes down where it did in the game"],
+];
 type Presentation = "still" | "playback";
 type Movement = "actual" | "recommended";
 export type PlaybackCommand = { id: number; action: "play" | "pause" | "restart" | "seek" | "overview" | "route"; phase?: ComparisonPhase; playerId?: number };
@@ -62,15 +69,13 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
   const previousShotRef = useRef(data.shot.id);
   const currentPhaseRef = useRef<ComparisonPhase>("build-up");
   const scenarioRef = useRef<Scenario | null>(null);
-  const selectedLandingRef = useRef<Point | null>(null);
-  const landingModeRef = useRef<"random" | "pick">("random");
+  const landingModeRef = useRef<LandingMode>("random");
   const commandRef = useRef(playbackCommand?.id ?? 0);
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState(mode === "actual" ? presentation === "still" ? `${movement === "actual" ? "Observed" : "Recommended"} movement at a glance` : "Ready — play the selected possession" : "Ready — sample a new outcome");
   const [speed, setSpeed] = useState(1);
   const [simulationStep, setSimulationStep] = useState(-1);
-  const [selectedLanding, setSelectedLanding] = useState<Point | null>(null);
-  const [landingMode, setLandingMode] = useState<"random" | "pick">("random");
+  const [landingMode, setLandingMode] = useState<LandingMode>("random");
 
   useEffect(() => { speedRef.current = speedOverride ?? speed; }, [speed, speedOverride]);
   useEffect(() => {
@@ -80,10 +85,6 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     if (engine && scenario) engine.draw(scenario, Math.min(elapsedRef.current, engine.total));
   }, [presentation]);
   useEffect(() => { onPlaybackStateChange?.(running); }, [running, onPlaybackStateChange]);
-  useEffect(() => {
-    selectedLandingRef.current = null;
-    setSelectedLanding(null);
-  }, [data.shot.id]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -230,7 +231,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       ...data.defenders.map((player, index) => ({ team: "defence" as const, index, name: player.name, score: contestUtility(contestants[data.attackers.length + index], point, data.contest) })),
     ];
     const randomScenario = (): Scenario => {
-      const point = landingModeRef.current === "pick" && selectedLandingRef.current ? selectedLandingRef.current : sampleLanding();
+      const point = landingModeRef.current === "real" ? data.actualLanding ?? at(data.ballTrack, data.actualReboundTime, data.shotStart)
+        : sampleLanding();
       const players = bases(point).map((player) => ({ ...player, score: player.score + gumbel() }));
       return { landing: point, winner: players.reduce((best, player) => player.score > best.score ? player : best) };
     };
@@ -647,11 +649,6 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       }
       labelBoxes = [];
       markerBoxes = [...data.attackers.map((item, index) => present(displayPosition(data, item.name, attack[index]))), ...defence.map(present)].map((point) => ({x:px(point[0]) - 11, y:py(point[1]) - 11, w:22, h:22}));
-      if (mode === "simulation" && landingModeRef.current === "pick" && selectedLandingRef.current) {
-        const chosen = selectedLandingRef.current; const x = px(chosen[0]); const y = py(chosen[1]);
-        ctx.beginPath(); ctx.arc(x, y, 22, 0, 2 * Math.PI); ctx.fillStyle = "rgba(255,120,71,.12)"; ctx.fill(); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
-        ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.lineTo(x + 8, y); ctx.moveTo(x, y - 8); ctx.lineTo(x, y + 8); ctx.stroke();
-      }
       const winnerVisible = mode === "actual" && phase === 2 && raw > 0.9;
       const winnerAttacker = recommended
         ? simulation.winner.team === "attack" ? simulation.winner.index : -1
@@ -737,7 +734,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const observer = new ResizeObserver(resize); observer.observe(canvas);
     setSimulationStep(-1);
     const initialStill = isStill();
-    setRunning(false); setStatus(mode === "actual" ? initialStill ? `${recommended ? "Recommended" : "Observed"} movement at a glance` : `Ready — play ${recommended ? "the recommended positioning" : "the observed possession"}` : landingModeRef.current === "random" ? "Ready — each run samples a new landing" : selectedLandingRef.current ? "Landing selected — run the simulation" : "Choose where the ball will land");
+    setRunning(false); setStatus(mode === "actual" ? initialStill ? `${recommended ? "Recommended" : "Observed"} movement at a glance` : `Ready — play ${recommended ? "the recommended positioning" : "the observed possession"}` : landingModeRef.current === "random" ? "Ready — each run samples a new landing" : "Ready — the ball lands where it did in the game");
     return () => { observer.disconnect(); engineRef.current = null; runRef.current += 1; if (frameRef.current) cancelAnimationFrame(frameRef.current); };
 
   }, [data, mode, compact, movement, paired, routePlayerIds, onClockChange, onPhaseChange]);
@@ -748,7 +745,6 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const engine = engineRef.current;
     if (!engine) return;
     if (mode === "actual" && presentationRef.current === "still") return;
-    if (mode === "simulation" && landingModeRef.current === "pick" && !selectedLandingRef.current) { setStatus("Choose a landing point on the court"); return; }
     phaseFrameRef.current = null;
     selectedRouteRef.current = null;
     if (elapsedRef.current >= engine.total) { elapsedRef.current = 0; scenarioRef.current = engine.scenario(); }
@@ -801,7 +797,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     elapsedRef.current = 0; const engine = engineRef.current;
     if (engine) { scenarioRef.current = engine.scenario(); engine.draw(scenarioRef.current, 0); }
     setSimulationStep(-1);
-    setRunning(false); setStatus(mode === "actual" ? `Ready — play ${movement === "recommended" ? "the recommended positioning" : "the observed possession"}` : landingModeRef.current === "random" ? "Ready — each run samples a new landing" : selectedLandingRef.current ? "Landing selected — run the simulation" : "Choose where the ball will land");
+    setRunning(false); setStatus(mode === "actual" ? `Ready — play ${movement === "recommended" ? "the recommended positioning" : "the observed possession"}` : landingModeRef.current === "random" ? "Ready — each run samples a new landing" : "Ready — the ball lands where it did in the game");
   };
 
   useEffect(() => {
@@ -830,38 +826,32 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     }
   }, [playbackCommand, play, running, startPlayback]);
 
-  const chooseLanding = (event: ReactMouseEvent<HTMLCanvasElement>) => {
-    if (mode !== "simulation" || landingModeRef.current !== "pick") return;
-    const canvas = event.currentTarget; const rect = canvas.getBoundingClientRect();
-    const sourceAspect = canvas.width / canvas.height; const boxAspect = rect.width / rect.height;
-    const contentWidth = boxAspect > sourceAspect ? rect.height * sourceAspect : rect.width;
-    const contentHeight = boxAspect > sourceAspect ? rect.height : rect.width / sourceAspect;
-    const left = rect.left + (rect.width - contentWidth) / 2; const top = rect.top + (rect.height - contentHeight) / 2;
-    const sourceX = ((event.clientX - left) / contentWidth) * 720; const sourceY = ((event.clientY - top) / contentHeight) * H;
-    const point: Point = [X_MIN + (sourceX - COURT.left) / SCALE, (325 - sourceY) / SCALE];
-    if (point[0] < X_MIN || point[0] > X_MAX || Math.abs(point[1]) > HALF_WIDTH) { setStatus("Choose a point inside the court"); return; }
-    selectedLandingRef.current = point; setSelectedLanding(point);
-    runRef.current += 1; if (frameRef.current) cancelAnimationFrame(frameRef.current);
-    elapsedRef.current = 0; const engine = engineRef.current; const next = engine?.scenario();
-    if (engine && next) { scenarioRef.current = next; engine.draw(next, 0); }
-    setSimulationStep(-1); setRunning(false); setStatus("Landing selected — run the simulation");
-  };
-
-  const changeLandingMode = (nextMode: "random" | "pick") => {
+  const changeLandingMode = (nextMode: LandingMode) => {
     if (nextMode === landingModeRef.current) return;
     landingModeRef.current = nextMode; setLandingMode(nextMode);
     runRef.current += 1; if (frameRef.current) cancelAnimationFrame(frameRef.current);
     elapsedRef.current = 0; const engine = engineRef.current; const next = engine?.scenario();
     if (engine && next) { scenarioRef.current = next; engine.draw(next, 0); }
     setSimulationStep(-1); setRunning(false);
-    setStatus(nextMode === "random" ? "Ready — each run samples a new landing" : selectedLandingRef.current ? "Landing selected — run the simulation" : "Choose where the ball will land");
+    setStatus(nextMode === "random" ? "Ready — each run samples a new landing" : "Ready — the ball lands where it did in the game");
   };
 
+  // With the real landing, the chance that these positions give the attack that
+  // exact ball: the same fitted contest the sampled winner is drawn from.
+  const realLandingChance = useMemo(() => {
+    if (mode !== "simulation") return null;
+    const landing = data.actualLanding ?? at(data.ballTrack, data.actualReboundTime, data.shotStart);
+    const players: Contestant[] = [
+      ...data.attackers.map((player) => ({ start: player.start, end: player.end, defender: false, friction: player.friction, outOfContest: player.action === "retreat" })),
+      ...data.defenders.map((player) => ({ start: player.start, end: player.end, defender: true })),
+    ];
+    return contestProbabilities(players, landing, data.contest).slice(0, data.attackers.length).reduce((sum, share) => sum + share, 0);
+  }, [data, mode]);
   const fullscreen = () => stageRef.current?.requestFullscreen?.();
   const actual = mode === "actual";
   const staticActual = actual && presentation === "still";
   const recommendedActual = actual && movement === "recommended";
-  const stage = <div className={`canvas-stage ${!actual && landingMode === "pick" ? "landing-picker" : ""}`} ref={stageRef}><canvas ref={canvasRef} width={W} height={H} role="img" aria-label={actual ? `${staticActual ? "Static" : "Playback"} ${recommendedActual ? "recommended positioning with projected defense" : "observed basketball movement"}` : landingMode === "pick" ? "Choose the simulated rebound landing point" : "Simulated rebound strategy"} title={!actual && landingMode === "pick" ? "Click inside the court to choose where the ball lands" : undefined} onClick={!actual ? chooseLanding : undefined} /></div>;
+  const stage = <div className="canvas-stage" ref={stageRef}><canvas ref={canvasRef} width={W} height={H} role="img" aria-label={actual ? `${staticActual ? "Static" : "Playback"} ${recommendedActual ? "recommended positioning with projected defense" : "observed basketball movement"}` : "Simulated rebound strategy"} /></div>;
   const routedPlayers = data.attackers.filter(player => player.active || player.action === "retreat");
   return (
     <section className={`panel simulation-panel ${actual ? "actual-panel" : "lab-panel"} ${compact ? "compact-panel" : ""} ${staticActual ? "static-panel" : ""} ${recommendedActual ? "recommended-panel" : ""} ${paired ? "paired-panel" : ""}`}>
@@ -872,7 +862,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       {compact && !actual ? <div className="compact-simulation-body">
         {stage}
         <div className="compact-simulation-info">
-          <section><span>Probabilistic lab</span><strong>{data.flightTime.toFixed(1)} s</strong><div className="landing-mode-toggle" role="group" aria-label="Landing selection mode"><button type="button" className={landingMode === "random" ? "active" : ""} onClick={() => changeLandingMode("random")}>Random</button><button type="button" className={landingMode === "pick" ? "active" : ""} onClick={() => changeLandingMode("pick")}>Choose</button></div><div className={`landing-choice ${landingMode === "pick" && selectedLanding ? "is-selected" : ""}`}>{landingMode === "random" ? "New landing every run" : selectedLanding ? "Landing selected" : "Click court to choose landing"}</div><ol>{["Landing heatmap", "Player routes", "Sample rebound"].map((label, index) => <li key={label} className={simulationStep === index ? "is-active" : simulationStep > index ? "is-complete" : ""} aria-current={simulationStep === index ? "step" : undefined}>{label}</li>)}</ol></section>
+          <section><span>Probabilistic lab</span><strong>{data.flightTime.toFixed(1)} s</strong><div className="landing-mode-toggle" role="group" aria-label="Landing selection mode">{LANDING_MODES.map(([value, label, hint]) => <button key={value} type="button" title={hint} className={landingMode === value ? "active" : ""} onClick={() => changeLandingMode(value)}>{label}</button>)}</div><div className="landing-choice">{landingMode === "random" ? "New landing every run" : realLandingChance == null ? "Real landing" : <>Real landing · attack wins it <b>{Math.round(100 * realLandingChance)}%</b></>}</div><ol>{["Landing heatmap", "Player routes", "Sample rebound"].map((label, index) => <li key={label} className={simulationStep === index ? "is-active" : simulationStep > index ? "is-complete" : ""} aria-current={simulationStep === index ? "step" : undefined}>{label}</li>)}</ol></section>
           <section><span>Observed tracking</span><strong>{routedPlayers.length} movement routes</strong><ul>{routedPlayers.map(player => <li key={player.id}><i style={{background:player.colour}} /><span>{surname(player.name)}<em>{player.action === "retreat" ? "Get back" : "Rebound"}</em></span><small>{data.assignments.find(row => row.player === player.name)?.distance_m.toFixed(1)}m</small></li>)}</ul><small>Hold stays at release; Get back is included.</small></section>
         </div>
       </div> : stage}

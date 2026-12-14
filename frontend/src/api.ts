@@ -1,4 +1,4 @@
-import type { AnalysisPayload, InsightsReport, ReleaseAdvice, ShotCatalogItem, AttackerAction, StrategyProfile, ValidationReport } from "./types";
+import type { AnalysisPayload, Point, ShotMapPayload, InsightsReport, ReleaseAdvice, ShotCatalogItem, AttackerAction, StrategyProfile, ValidationReport } from "./types";
 
 async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal });
@@ -67,4 +67,12 @@ export function loadDesigner(
   }
   if (profile) params.set("profile", profile);
   return request<AnalysisPayload>(`/api/designer/${encodeURIComponent(shotId)}?${params}`, signal);
+}
+
+export function loadShotMap(shot: Point, setup: { teammates: Point[]; defenders: Point[] } | null, rebounders: number | null, signal?: AbortSignal) {
+  const params = new URLSearchParams({ x: shot[0].toFixed(2), y: shot[1].toFixed(2) });
+  const pack = (points: Point[]) => points.map(([x, y]) => `${x.toFixed(2)}:${y.toFixed(2)}`).join(";");
+  if (setup) { params.set("teammates", pack(setup.teammates)); params.set("defenders", pack(setup.defenders)); }
+  if (rebounders !== null) params.set("rebounders", String(rebounders));
+  return request<ShotMapPayload>(`/api/shot-map?${params}`, signal);
 }

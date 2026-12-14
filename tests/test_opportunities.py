@@ -157,3 +157,12 @@ def test_automatic_plan_stops_at_the_largest_crash_the_games_support(monkeypatch
     _, _, free = recommend_model_plan(choice, pd.DataFrame(), 1.7, evidence_cap=5)
     assert free["selectedRebounders"] == 5
     assert free["evidenceCapApplied"] is False
+
+
+def test_plan_points_price_rebound_gain_against_transition():
+    from beforethebounce.opportunities import plan_points
+    grid = [{"crashers": "2", "back": "1", "quick_points": 0.3, "shots": 100}]
+    points = plan_points(0.4, 2, 1, grid, 1.1)
+    assert points["gainedPerMiss"] == pytest.approx(0.44)
+    assert points["transitionPointsPerMiss"] == pytest.approx(0.18)
+    assert points["netPerMiss"] == pytest.approx(0.26)

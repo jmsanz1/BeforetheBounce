@@ -135,7 +135,7 @@ def positions_with_following_defenders(
         attacker = indexed.loc[attacker_id]
         defender = indexed.loc[defender_id]
         target = np.asarray(explicit[attacker_id], dtype=float)
-        defender_target, _ = _proportional_closeout_geometry(
+        defender_target = following_defender_position(
             attacker[["x_m", "y_m"]].to_numpy(dtype=float),
             defender[["x_m", "y_m"]].to_numpy(dtype=float),
             target,
@@ -147,6 +147,68 @@ def positions_with_following_defenders(
         for player_id, coordinates in sorted(expanded.items())
     )
     return expanded_positions, pairs, tuple(sorted(automatic))
+
+
+# A defender who follows a moved attacker stays goal-side, on the line from the
+# attacker to the rim, keeping their observed cushion. They may shade a little
+# towards the middle or the baseline, as observed, but never more than this.
+FOLLOW_MAX_SHADE_DEG = 20.0
+FOLLOW_CUSHION_M = (0.7, 3.0)
+# The cushion never reaches past this share of the attacker's distance to the rim.
+FOLLOW_MAX_SAG = 0.55
+# Within this distance of the middle line the attacker is at the top: no side to shade to.
+FOLLOW_TOP_BAND_M = 1.0
+
+
+def _inward_normal(attacker: np.ndarray, towards_rim: np.ndarray) -> np.ndarray:
+    """Unit normal to the attacker-rim line pointing to the middle of the court."""
+    normal = np.array([-towards_rim[1], towards_rim[0]])
+    side = -np.sign(attacker[1]) or 1.0
+    return normal if normal[1] * side >= 0 else -normal
+
+
+def following_defender_position(
+    original_attacker: np.ndarray,
+    original_defender: np.ndarray,
+    target_attacker: np.ndarray,
+) -> np.ndarray:
+    """Where a primary defender goes when their attacker is dragged.
+
+    The defender keeps the observed cushion (clamped to a guarding distance) and
+    stands goal-side on the attacker-rim line, shaded by the observed angle to the
+    middle or the baseline, capped at `FOLLOW_MAX_SHADE_DEG`. An attacker at the
+    top of the key gets a defender square in front of them. Rotating the observed
+    offset instead, as before, left a help defender sitting in the middle of the
+    court after their attacker had moved to the wing.
+    """
+    hoop = np.array([HOOP_X_M, 0.0])
+
+    def towards(point: np.ndarray) -> np.ndarray:
+        gap = hoop - point
+        norm = float(np.linalg.norm(gap))
+        return gap / norm if norm > 1e-9 else np.array([-1.0, 0.0])
+
+    original_line = towards(original_attacker)
+    offset = original_defender - original_attacker
+    cushion = float(np.linalg.norm(offset))
+    along = float(np.dot(offset, original_line))
+    across = float(np.dot(offset, _inward_normal(original_attacker, original_line)))
+    shade = float(np.degrees(np.arctan2(across, along))) if cushion > 1e-9 else 0.0
+    shade = float(np.clip(shade, -FOLLOW_MAX_SHADE_DEG, FOLLOW_MAX_SHADE_DEG))
+    shade *= float(np.clip(abs(target_attacker[1]) / FOLLOW_TOP_BAND_M, 0.0, 1.0))
+
+    target_line = towards(target_attacker)
+    rim_gap = float(np.linalg.norm(hoop - target_attacker))
+    cushion = float(np.clip(cushion, *FOLLOW_CUSHION_M))
+    cushion = max(0.5, min(cushion, FOLLOW_MAX_SAG * rim_gap))
+    angle = np.radians(shade)
+    direction = np.cos(angle) * target_line + np.sin(angle) * _inward_normal(target_attacker, target_line)
+    point = target_attacker + cushion * direction
+    point = np.array([
+        np.clip(point[0], BASELINE_M + COURT_MARGIN_M, -COURT_MARGIN_M),
+        np.clip(point[1], -HALF_WIDTH_M + COURT_MARGIN_M, HALF_WIDTH_M - COURT_MARGIN_M),
+    ])
+    return np.array(clear_of_the_rim(point[0], point[1]))
 
 
 def _closeout_position(

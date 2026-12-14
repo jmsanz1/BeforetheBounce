@@ -246,19 +246,76 @@ function SplitLegend() {
 }
 
 /**
- * Points a game from offensive rebounds today and with the modeled extra
- * rebounds, on one scale with the average final margin marked.
+ * The final margin of every game as a dot, against the modeled extra points
+ * from offensive rebounds. Only the extra points can move a margin: the
+ * offensive-rebound points both teams already score are inside it.
  */
-function MarginBar({ now, extra, margin, nowLabel, extraLabel, marginLabel }: { now: number; extra: number; margin: number; nowLabel?: string; extraLabel?: string; marginLabel?: string }) {
-  const scale = Math.max(now + extra, margin) * 1.04;
-  const pct = (value: number) => `${100 * value / scale}%`;
-  return <div className="margin-bar" role="img" aria-label={`${now.toFixed(1)} points a game after offensive rebounds today, plus ${extra.toFixed(1)} still on the table, against an average margin of ${margin.toFixed(1)}`}>
-    <div className="margin-track">
-      <span className="margin-now" style={{ width: pct(now) }}><b>{now.toFixed(1)}</b>{nowLabel && <small>{nowLabel}</small>}</span>
-      <span className="margin-extra" style={{ width: pct(extra) }}><b>+{extra.toFixed(1)}</b>{extraLabel && <small>{extraLabel}</small>}</span>
-      <span className="margin-line" style={{ left: pct(margin) }}><em>{margin.toFixed(1)}</em>{marginLabel && <small>{marginLabel}</small>}</span>
-    </div>
-  </div>;
+type StripGame = FrequencyFinding["games"][number];
+
+/**
+ * One marker per game at its final margin, the number inside. Two games are
+ * labeled by default (the closest and the widest) so it reads as games;
+ * hovering or focusing a marker labels that game instead.
+ */
+function GamesStrip({ games, extra, range }: { games: StripGame[]; extra: number; range?: [number, number] }) {
+  const [active, setActive] = useState<number | null>(null);
+  const width = 620; const left = 14; const right = 14; const radius = 10; const gap = 2 * radius + 3; const labels = 50;
+  const max = Math.max(25, Math.ceil(Math.max(...games.map((game) => game.margin)) / 5) * 5);
+  const x = (value: number) => left + (width - left - right) * value / max;
+  const seen = new Map<number, number>();
+  const dots = [...games].sort((a, b) => a.margin - b.margin).map((game) => {
+    const stack = seen.get(game.margin) ?? 0; seen.set(game.margin, stack + 1);
+    return { game, stack };
+  });
+  const tallest = Math.max(...dots.map((dot) => dot.stack)) + 1;
+  const axis = labels + 8 + tallest * gap;
+  const cy = (stack: number) => axis - radius - 3 - stack * gap;
+  const top = labels + 2;
+  const defaults = dots.length ? [0, dots.length - 1] : [];
+  const shown = active === null ? defaults : [active];
+  const closer = games.filter((game) => game.margin < extra).length;
+  return <svg className="games-strip" viewBox={`0 0 ${width} ${axis + 36}`} role="img" aria-label={`Final margin of each of ${games.length} games. ${closer} were decided by fewer than the ${extra.toFixed(1)} extra points.`} onMouseLeave={() => setActive(null)}>
+    {range && <rect className="games-strip-range" x={x(range[0])} y={top} width={x(range[1]) - x(range[0])} height={axis - top} />}
+    <rect className="games-strip-zone" x={x(0)} y={top} width={x(extra) - x(0)} height={axis - top} />
+    <line className="games-strip-line" x1={x(extra)} x2={x(extra)} y1={top} y2={axis + 22} />
+    <line className="games-strip-axis" x1={x(0)} x2={x(max)} y1={axis} y2={axis} />
+    {Array.from({ length: max / 5 + 1 }, (_, index) => index * 5).map((tick) => <g key={tick}>
+      <line className="games-strip-tick" x1={x(tick)} x2={x(tick)} y1={axis} y2={axis + 4} />
+      <text className="games-strip-tick-label" x={x(tick)} y={axis + 15} textAnchor="middle">{tick}</text>
+    </g>)}
+    <text className="games-strip-line-label" x={x(extra) + 6} y={axis + 30}><tspan className="is-value">+{extra.toFixed(1)}</tspan> pts within reach</text>
+    <text className="games-strip-axis-label" x={x(max)} y={axis + 30} textAnchor="end">final margin of each game, in points →</text>
+    {dots.map(({ game, stack }, index) => {
+      const flipped = game.margin < extra;
+      return <g key={game.game_id} className={`games-strip-game ${flipped ? "is-flipped" : ""} ${shown.includes(index) ? "is-active" : ""}`} tabIndex={0}
+        onMouseEnter={() => setActive(index)} onFocus={() => setActive(index)} onBlur={() => setActive(null)}>
+        <title>{gameSummary(game, extra)}</title>
+        <circle cx={x(game.margin)} cy={cy(stack)} r={radius} />
+        <text x={x(game.margin)} y={cy(stack) + 3.5} textAnchor="middle">{game.margin}</text>
+      </g>;
+    })}
+    {shown.map((index) => {
+      const { game, stack } = dots[index];
+      const gx = x(game.margin);
+      const anchor = gx < width * 0.3 ? "start" : gx > width * 0.7 ? "end" : "middle";
+      const tx = anchor === "start" ? Math.max(left, gx - 12) : anchor === "end" ? Math.min(width - right, gx + 12) : gx;
+      const flipped = game.margin < extra;
+      return <g key={`label-${game.game_id}`} className="games-strip-callout" pointerEvents="none">
+        <line x1={gx} x2={gx} y1={labels - 2} y2={cy(stack) - radius - 2} />
+        <text x={tx} y={11} textAnchor={anchor}>
+          <tspan className="is-teams">{game.winner || "Winner"} <tspan className="is-score">{game.winner_points}</tspan></tspan>
+          <tspan x={tx} dy={13} className="is-loser">{game.loser || "Loser"} <tspan className="is-score">{game.loser_points}</tspan></tspan>
+          <tspan x={tx} dy={13} className={flipped ? "is-flipped" : ""}>{flipped ? `Decided by ${game.margin}: less than the points within reach` : `Decided by ${game.margin}`}</tspan>
+        </text>
+      </g>;
+    })}
+  </svg>;
+}
+
+function gameSummary(game: StripGame, extra: number) {
+  const teams = game.winner ? `${game.winner} ${game.winner_points}–${game.loser_points} ${game.loser}` : `${game.winner_points}–${game.loser_points}`;
+  const date = game.date ? ` (${game.date})` : "";
+  return `${teams}${date}. Decided by ${game.margin}, ${game.margin < extra ? "less" : "more"} than the ${extra.toFixed(1)} extra points.`;
 }
 
 /**
@@ -381,7 +438,6 @@ export default function Evidence({ report, methodRequest, methodOnly = false }: 
 
   // The observed rate when the attack is level in the hot zone, as in the chart.
   const hotEven = hotNet?.rates.find((row) => row.label === "0");
-  const averageMargin = frequency?.games.length ? frequency.games.reduce((sum, game) => sum + game.margin, 0) / frequency.games.length : 0;
   // Share of the defense's rebounds an attacker fights for, by where the rebound is caught.
   const contestZones = free ? (() => {
     const zone = (label: string, rows: typeof free.by_rebound_length) => {
@@ -521,14 +577,19 @@ export default function Evidence({ report, methodRequest, methodOnly = false }: 
   // On the lab screen only the method panel is used.
   if (methodOnly) return methodDialog || null;
 
+  // Games decided by fewer points than the offensive rebound puts within reach.
+  const swingable = headline && frequency ? frequency.games.filter((game) => game.margin < headline.extra_points_per_game).length : 0;
+  const swingableShare = frequency?.games.length ? swingable / frequency.games.length : 0;
+
   return <div className="evidence-page is-story" role="tabpanel" aria-label="Why the offensive rebound matters">
-    <h1 className="evidence-title">Offensive rebounds can <em>win games</em>.</h1>
+    {headline && frequency
+      ? <h1 className="evidence-title"><em>{Math.round(100 * swingableShare)}% of games</em> could swing on the offensive rebound.</h1>
+      : <h1 className="evidence-title">Offensive rebounds can <em>win games</em>.</h1>}
 
     {headline && frequency && <section className="evidence-hero is-bar" aria-label="The opportunity">
-      <MarginBar now={frequency.second_chance_points_per_team_game} extra={headline.extra_points_per_game} margin={averageMargin}
-        nowLabel={`pts on average from ${headline.offensive_rebounds_now_per_game.toFixed(1)} OR`}
-        extraLabel={`pts possible from ${headline.extra_offensive_rebounds_per_game.toFixed(0)} extra OR`}
-        marginLabel="pts decide a game on average" />
+      <p className="games-strip-lead">Matching their bodies at the rim and keeping one back is worth <b>{headline.extra_points_per_game.toFixed(1)} more points a game</b>. <b>{swingable} of {frequency.games.length} games</b> were decided by less.</p>
+      <GamesStrip games={frequency.games} extra={headline.extra_points_per_game}
+        range={[headline.extra_offensive_rebounds_ci[0] * headline.value_points, headline.extra_offensive_rebounds_ci[1] * headline.value_points]} />
     </section>}
 
     <section className="argument-grid" aria-label="The opportunity and the risk">

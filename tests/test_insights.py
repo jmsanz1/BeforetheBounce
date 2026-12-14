@@ -139,6 +139,12 @@ def test_frequency_compares_second_chance_points_with_the_margin():
     assert result["second_chance_share_of_points"] == pytest.approx(22 / 316)
     assert result["games_second_chance_points_exceed_margin"] == (1, 2)
     assert result["games_higher_rate_team_won"] == (1, 2)
+    # The average final score: winners 85, losers 73, losers' second chances 4.5.
+    assert result["mean_winner_points"] == pytest.approx(85.0)
+    assert result["mean_loser_points"] == pytest.approx(73.0)
+    assert result["mean_margin"] == pytest.approx(12.0)
+    assert result["mean_loser_second_chance_points"] == pytest.approx(4.5)
+    assert result["mean_winner_second_chance_points"] == pytest.approx(6.5)
 
 
 def test_weak_side_ignores_central_rebounds_and_central_shots():

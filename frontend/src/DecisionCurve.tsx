@@ -38,6 +38,6 @@ export default function DecisionCurve({ candidates, selected, displayed, onPick 
         </button>;
       })}
     </div>
-    <p className="decision-axis">Rebounders · bar height is expected offensive rebound under the fitted contest{ordered.length < 6 ? ` · only ${ordered.length - 1} can reach the rebounding area from where they stood at release` : ""}</p>
+    <p className="decision-axis">Rebounders · bar height is expected offensive rebound under the fitted contest{ordered.some((c) => c.reachesArea === false) ? ` · only ${ordered.filter((c) => c.reachesArea !== false).length - 1} can reach the rebounding area from where they stood at release` : ""}</p>
   </section>;
 }

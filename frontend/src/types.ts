@@ -156,6 +156,10 @@ export interface AnalysisPayload {
     transitionFloorApplied: boolean;
     unattendedRunners: string[];
     coverCheckRejectedPlans: number;
+    // The model's own first choice, before it had to beat the real play on points.
+    modelChoice?: number;
+    // No plan the model can build is worth more points than what the players did.
+    realWasFine?: boolean;
     planAttackCoverage: number;
     planDefenceCoverage: number;
     holdAttackCoverage: number;
@@ -170,9 +174,15 @@ export interface AnalysisPayload {
       retreatIds: number[];
       transitionSafe: boolean;
       withinEvidence: boolean;
+      reachesArea?: boolean;
+      netPerMiss?: number;
+      transitionPointsPerMiss?: number;
     }[];
   } | null;
   recommendationSummary?: { action: string; reason: string };
+  // Points per miss of the real positioning at rim time and of the displayed plan.
+  realPlay?: PlanPoints;
+  planPoints?: PlanPoints;
   longRebounds?: LongReboundSplit;
   conversion?: { baseline: number; recommended: number; gain: number };
   surface: [number, number, number, number, boolean, number?][];
@@ -252,9 +262,14 @@ export interface FrequencyFinding {
   second_chance_share_of_points: number;
   second_chance_share_ci: Range;
   median_margin: number;
+  mean_margin?: number;
+  mean_winner_points?: number;
+  mean_loser_points?: number;
+  mean_winner_second_chance_points?: number;
+  mean_loser_second_chance_points?: number;
   games_second_chance_points_exceed_margin: Range;
   games_higher_rate_team_won: Range;
-  games: Array<{ game_id: number; margin: number; second_chance_points: number }>;
+  games: Array<{ game_id: number; margin: number; second_chance_points: number; winner_points: number; loser_points: number; winner?: string; loser?: string; date?: string }>;
 }
 
 export interface PotentialFinding {
@@ -480,4 +495,49 @@ export interface SafetyDepthFinding {
   rows: Array<{ label: string; transition_rate: number; transition_points: number; defensive_rebounds: number }>;
   deep_minus_shallow: number | null;
   deep_minus_shallow_ci: [number, number];
+}
+
+export type ShotMapJob = "peak" | "crash" | "balance" | "step" | "safety";
+export type ShotMapRole = "rebound" | "hold" | "retreat";
+
+export interface ShotMapOption {
+  /** Teammates sent to the rebound; the shooter is never one of them. */
+  rebounders: number;
+  /** Attackers within the crash radius when the ball reaches the rim, the shooter included. */
+  crashers: number;
+  back: number;
+  offensiveReboundChance: number;
+  transitionPointsPerDefensiveRebound: number | null;
+  transitionSupport: number;
+  transitionPointsPerMiss: number | null;
+  netPointsPerMiss: number | null;
+}
+
+/** A free shot and five-on-five setup with the modeled best response. */
+export interface ShotMapPayload {
+  shot: { x: number; y: number; three: boolean; region: string; distance: number; shotType: string; flightS: number; reachM: number; shooterCanGetBack: boolean };
+  evidence: { effectiveSamples: number; nearbyShots: number };
+  heatmap: { step: number; cells: Array<[number, number, number]> };
+  /** The setup the plan was computed from: four teammates, then five defenders (the shooter's first). */
+  setup: { teammates: Point[]; defenders: Point[] };
+  /** Shooter first, then the teammates in setup order. */
+  attackers: Array<{ role: ShotMapRole; shooter: boolean; start: Point; end: Point; reboundShare: number; job?: ShotMapJob }>;
+  peak?: Point;
+  defenders: Array<{ start: Point; end: Point }>;
+  rebounders: number;
+  recommendedRebounders: number;
+  bestNetRebounders: number;
+  shooterAtTheRim: boolean;
+  options: ShotMapOption[];
+  reboundValue: number;
+}
+
+export interface PlanPoints {
+  chance: number;
+  crashers: number;
+  back: number;
+  gainedPerMiss: number;
+  transitionPointsPerMiss: number;
+  netPerMiss: number;
+  transitionShots: number;
 }

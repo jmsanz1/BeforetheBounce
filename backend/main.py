@@ -53,7 +53,8 @@ from beforethebounce.explain import describe_plan  # noqa: E402
 from beforethebounce.kinematics import release_velocities, with_release_velocities  # noqa: E402
 from beforethebounce.release import release_position_advice  # noqa: E402
 from beforethebounce.simulation import rebound_simulation_payload  # noqa: E402
-from beforethebounce.opportunities import conversion_estimate, defensive_rebound_shots, recommend_model_plan  # noqa: E402
+from beforethebounce.shotmap import shot_map  # noqa: E402
+from beforethebounce.opportunities import BEATS_REAL_BY, conversion_estimate, defensive_rebound_shots, plan_points, real_play_points, recommend_model_plan  # noqa: E402
 
 app = FastAPI(title="Before the Bounce", version="0.2.0")
 app.add_middleware(
@@ -167,8 +168,51 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
         defenders,
         available_time_s,
     )
+    # Price the real play and every plan in points per miss. The automatic plan
+    # must beat what the players really did; when the model's first choice does
+    # not, the best plan that does replaces it, and when none does the real
+    # positioning is reported as already right.
+    grid, value, _, _ = _shot_map_inputs()
+    rim_time = payload.get("observedRimTimeS") or estimated_rim_arrival_s(float(shooter["shot_distance_m"]))
+    real_points = real_play_points(payload, surface, float(rim_time), grid, value)
+    if model_recommendation:
+        for candidate in model_recommendation["candidates"]:
+            candidate.update(plan_points(
+                candidate["expectedOffensiveRebound"], candidate["rebounders"], len(candidate["retreatIds"]), grid, value,
+            ))
+        eligible = [item for item in model_recommendation["candidates"] if item.get("reachesArea", True) and item["transitionSafe"]]
+        chosen = next(item for item in model_recommendation["candidates"] if item["rebounders"] == model_recommendation["selectedRebounders"])
+        model_recommendation["modelChoice"] = chosen["rebounders"]
+        model_recommendation["realWasFine"] = False
+        if chosen["netPerMiss"] <= real_points["netPerMiss"] + BEATS_REAL_BY:
+            better = [item for item in eligible if item["netPerMiss"] > real_points["netPerMiss"] + BEATS_REAL_BY]
+            if better:
+                pick = max(better, key=lambda item: (item["netPerMiss"], -item["rebounders"]))
+                recommendations = assign_attacker_zones(
+                    choice_set, surface, available_time_s,
+                    selected_player_ids=tuple(pick["rebounderIds"]), retreat_player_ids=tuple(pick["retreatIds"]),
+                )
+                defenders = project_defender_positions(choice_set, recommendations, surface)
+                payload = rebound_simulation_payload(shot_tracking, surface, recommendations, defenders, available_time_s)
+                model_recommendation["selectedRebounders"] = pick["rebounders"]
+                model_recommendation["expectedOffensiveRebound"] = pick["expectedOffensiveRebound"]
+            else:
+                model_recommendation["realWasFine"] = True
+        model_recommendation["planPoints"] = next(
+            item for item in model_recommendation["candidates"] if item["rebounders"] == model_recommendation["selectedRebounders"]
+        )
     for player, row in zip(payload["attackers"], recommendations.itertuples(index=False)):
         player["action"] = "rebound" if row.active else "retreat" if row.role == ROLE_TRANSITION else "hold"
+    payload["realPlay"] = real_points
+    if model_recommendation is None:
+        # Manual roles: price the chosen plan the same way.
+        crashers = int(recommendations["active"].sum())
+        back = int((recommendations["role"] == ROLE_TRANSITION).sum())
+        payload["planPoints"] = plan_points(
+            simulated_offensive_rebound_probability(surface, recommendations, defenders), crashers, back, grid, value,
+        )
+    else:
+        payload["planPoints"] = model_recommendation["planPoints"]
     actual_landing = None
     if pd.notna(shooter["rebound_x_m"]) and pd.notna(shooter["rebound_y_m"]):
         actual_landing = [
@@ -683,6 +727,73 @@ def designer(
     except ShotNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Shot not found.") from exc
     except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@lru_cache(maxsize=1)
+@lru_cache(maxsize=1)
+def _shot_map_inputs() -> tuple[list[dict], float, float | None, dict[str, float] | None]:
+    """Rival transition points by crashers and players back, the value of an offensive rebound and the observed lift per crasher."""
+    report = json.loads((PROJECT_ROOT / "backend" / "insights.json").read_text(encoding="utf-8"))
+    grid = next(item for item in report["importance"] if item["id"] == "quick_strike")["grid"]
+    value = next(item for item in report["findings"] if item["id"] == "value")["value_points"]
+    crash = next((item for item in report["findings"] if item["id"] == "crash_cost"), None)
+    slope = None
+    if crash:
+        rates = {row["label"]: float(row["offensive_rebound_rate"]) for row in crash["by_crashers"]}
+        if {"0-1", "3+"} <= set(rates):
+            logit = lambda p: math.log(p / (1 - p))  # noqa: E731
+            # The buckets 0-1, 2 and 3+ sit about one crasher apart: 1, 2 and 3.
+            slope = (logit(rates["3+"]) - logit(rates["0-1"])) / 2
+    # The observed level with two crashers, shifted by how this kind of shot
+    # (close, mid, three) is rebounded against the average.
+    anchors = None
+    helpers = next((item for item in report["importance"] if item["id"] == "helpers"), None)
+    overall = next(item for item in report["findings"] if item["id"] == "value").get("offensive_rebound_rate")
+    if crash and helpers and overall and "2" in rates:
+        logit = lambda p: math.log(p / (1 - p))  # noqa: E731
+        anchors = {}
+        for kind in helpers["by_class"]:
+            shots = sum(row["shots"] for row in kind["rates"])
+            rate = sum(row["rate"] * row["shots"] for row in kind["rates"]) / shots
+            anchors[kind["label"]] = logit(rates["2"]) + logit(rate) - logit(float(overall))
+    return grid, float(value), slope, anchors
+
+
+@lru_cache(maxsize=256)
+def _shot_map(x_m: float, y_m: float, teammates: tuple, defenders: tuple, rebounders: int | None) -> dict:
+    grid, value, slope, anchors = _shot_map_inputs()
+    return shot_map(_choices(), x_m, y_m, grid, value, list(teammates) or None, list(defenders) or None, rebounders, slope, anchors)
+
+
+def _points(value: str, count: int) -> tuple[tuple[float, float], ...]:
+    """`x:y;x:y;...` with exactly `count` points, or none at all."""
+    points = tuple(
+        (round(float(part.split(":")[0]), 2), round(float(part.split(":")[1]), 2))
+        for part in value.split(";") if part.strip()
+    )
+    if points and len(points) != count:
+        raise ValueError(f"Expected {count} positions, got {len(points)}.")
+    return points
+
+
+@app.get("/api/shot-map")
+def shot_map_endpoint(
+    x: float = Query(ge=-14.325, le=0.0),
+    y: float = Query(ge=-7.62, le=7.62),
+    teammates: str = Query(default="", description="Four teammates at release, x:y;x:y;x:y;x:y."),
+    defenders: str = Query(default="", description="Five defenders at release, the shooter's first."),
+    rebounders: int | None = Query(default=None, ge=0, le=5),
+) -> dict:
+    """A free shot and five-on-five setup: landing heatmap and the modeled best response.
+
+    Not tied to any tracked play. Positions are a modeled counterfactual for a
+    generic shot; see `beforethebounce.shotmap`. Without `rebounders`, the
+    recommended number of teammates is shown.
+    """
+    try:
+        return _shot_map(round(float(x), 2), round(float(y), 2), _points(teammates, 4), _points(defenders, 5), rebounders)
+    except (FileNotFoundError, ValueError, IndexError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 

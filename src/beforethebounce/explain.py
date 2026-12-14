@@ -149,7 +149,7 @@ def _reason_line(recommendation: pd.DataFrame, detail: dict) -> str:
             f"attackers at the rim and none with five, too few to back it, so the automatic plan "
             f"stops at {count}. Pick it on the curve below to see it."
         )
-    reachable = max((int(item["rebounders"]) for item in detail.get("candidates") or []), default=5)
+    reachable = max((int(item["rebounders"]) for item in detail.get("candidates") or [] if item.get("reachesArea", True)), default=5)
     if better is None and count == reachable and reachable < cap:
         if count == 0:
             return "Nobody can reach the rebounding area from where they stood at release, so everyone protects the transition."

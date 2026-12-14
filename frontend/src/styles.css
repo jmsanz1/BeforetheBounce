@@ -1150,3 +1150,140 @@ main.is-cover{padding-top:clamp(8px,2.5vh,28px)}
 .checks-figures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .checks-figures .stake-figure{margin-top:0}
 @media(max-width:900px){.checks-facts,.checks-figures{grid-template-columns:minmax(0,1fr)}}
+/* Shot map: a free shot, an editable five-on-five setup and the modeled best response. */
+.lab-screen .view-switch button,.shotmap-panel .view-switch button{padding:0 4px;font-size:10.5px}
+.shotmap-panel{display:flex;flex-direction:column;min-width:0;margin:0;overflow:auto}
+.shotmap-panel .view-switch{width:calc(100% - 24px);margin:10px 12px 0}
+.shotmap-panel .view-switch>div{min-width:0;height:36px}
+.shotmap-panel-body{display:flex;flex-direction:column;gap:13px;padding:14px 16px 16px}
+.shotmap-reset{align-self:flex-start}
+.shotmap-court{display:flex;flex-direction:column;min-width:0;min-height:0;margin:0;transition:opacity .18s}
+.shotmap-court.is-updating{opacity:.8}
+.shotmap-court-heading{display:flex;flex-direction:column;gap:2px;padding:12px 16px 4px}.shotmap-court-heading h2{margin:0;font:800 15px Manrope}.shotmap-court-heading p{margin:0;color:#8d97a5;font-size:11px}
+.shotmap-svg{flex:1;min-height:0;width:100%;user-select:none;touch-action:none}
+.shotmap-svg.is-editable{cursor:crosshair}
+.shotmap-handle{cursor:grab}.shotmap-handle:active{cursor:grabbing}
+.shotmap-player-number{fill:#fff;font:800 15px Manrope;pointer-events:none}
+.shotmap-ball{fill:#e0702f;stroke:#090b0f;stroke-width:1.5}
+.shotmap-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0;padding:6px 16px 12px;list-style:none;color:#9aa4b1;font-size:10.5px}
+.shotmap-legend li{display:flex;align-items:center;gap:6px}.shotmap-legend i{display:inline-block;width:10px;height:10px;border-radius:50%}
+.shotmap-legend i.is-defender{border-radius:2px;background:#3d6d99}.shotmap-legend i.is-heat{border-radius:2px;background:linear-gradient(90deg,#78301499,#ff7838,#ffd696)}
+.shotmap-error{margin:0 16px 12px;color:#ff8c7d;font-size:11px}
+/* Hero: every game's final margin against the modeled extra points. */
+.evidence-hero.is-bar{display:flex;flex-direction:column;align-items:center;gap:2px}
+.games-strip-lead{margin:0;color:#c3cad3;font-size:14px;text-align:center}.games-strip-lead b{color:#f0f2f5}
+.games-strip{display:block;width:100%;max-width:620px;height:auto;overflow:visible}
+.games-strip-game{cursor:pointer;outline:none}
+.games-strip-game circle{fill:#3a4350;stroke:#0b0f14;stroke-width:1.5;transition:fill .15s}
+.games-strip-game text{fill:#c3cad3;font:700 10px "DM Sans",system-ui,sans-serif;pointer-events:none}
+.games-strip-game.is-flipped circle{fill:#ff7748}.games-strip-game.is-flipped text{fill:#1a0d06}
+.games-strip-game:hover circle,.games-strip-game:focus-visible circle,.games-strip-game.is-active circle{stroke:#f0f2f5;stroke-width:2}
+.games-strip-game:not(.is-flipped).is-active circle{fill:#5b6676}
+.games-strip-callout line{stroke:#6b7685;stroke-width:1;stroke-dasharray:2 3}
+.games-strip-callout text{fill:#8d97a5;font:600 10.5px "DM Sans",system-ui,sans-serif}
+.games-strip-callout .is-teams{fill:#f0f2f5;font-weight:700;font-size:11px}.games-strip-callout .is-loser{fill:#aeb6c1;font-size:11px}.games-strip-callout .is-score{font-weight:800}.games-strip-callout .is-flipped{fill:#ff956e}
+.games-strip-zone{fill:rgba(255,119,72,.14)}.games-strip-range{fill:rgba(255,119,72,.07)}
+.games-strip-axis,.games-strip-tick{stroke:#4a5462;stroke-width:1}
+.games-strip-tick-label{fill:#7f8a98;font:600 10px "DM Sans",system-ui,sans-serif}
+.games-strip-line{stroke:#ff956e;stroke-width:1.5}
+.games-strip-line-label{fill:#ff956e;font:700 11px "DM Sans",system-ui,sans-serif}.games-strip-line-label .is-value{font-weight:800}
+.games-strip-axis-label{fill:#8d97a5;font:600 10.5px "DM Sans",system-ui,sans-serif}
+.shotmap-peak circle{fill:none;stroke:#fff;stroke-width:1.5;stroke-dasharray:3 3}.shotmap-peak text{fill:#fff;font:700 10px "DM Sans",system-ui,sans-serif;paint-order:stroke;stroke:#090b0f;stroke-width:3px}
+
+.shotmap-layout{display:grid;grid-template-columns:330px minmax(0,1fr);gap:12px;height:calc(100dvh - 53px - 37px);min-height:460px}
+.shotmap-setup-heading h2{margin:0;font:800 14px Manrope}.shotmap-setup-heading p{margin:2px 0 0;color:#8d97a5;font-size:11px}.shotmap-setup-heading b{color:#e9edf2}
+.shotmap-svg.shotmap-setup{flex:none;height:auto;border-radius:8px}
+.shotmap-setup-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:-6px;color:#77818e;font-size:10.5px}
+.shotmap-control{display:flex;flex-direction:column;gap:7px}.shotmap-control>span{color:#77818e;font:800 9px Manrope;text-transform:uppercase;letter-spacing:.1em}
+.shotmap-counts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.shotmap-counts button{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 0 5px;border:1px solid #303844;border-radius:8px;background:#141920;color:#c3cad3;cursor:pointer}
+.shotmap-counts button b{font:800 15px Manrope}.shotmap-counts button small{color:#7f8a98;font:700 10px Manrope;font-variant-numeric:tabular-nums}
+.shotmap-counts button:disabled{opacity:.3;cursor:not-allowed}
+.shotmap-counts button.active{border-color:#ff7445;background:#2b211d;color:#fff}.shotmap-counts button.active small{color:#ff956e}
+.shotmap-counts button.is-recommended::after{content:"";position:absolute;top:4px;right:5px;width:6px;height:6px;border-radius:50%;background:#77d59a}
+.shotmap-advice{margin:0;color:#8d97a5;font-size:11px;line-height:1.45}.shotmap-advice b{color:#77d59a}
+.shotmap-how{color:#77818e;font-size:10.5px}.shotmap-how summary{cursor:pointer;color:#9aa4b1;font-weight:700}.shotmap-how p{margin:6px 0 0;line-height:1.5}
+.shotmap-main{display:flex;flex-direction:column;min-width:0;min-height:0;margin:0;transition:opacity .18s}.shotmap-main.is-updating{opacity:.8}
+.shotmap-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:12px 16px 0}
+.shotmap-metrics>div{display:flex;flex-direction:column;padding:9px 12px 8px;border:1px solid #29323d;border-radius:8px;background:#0d1218;min-width:0}
+.shotmap-metrics span{color:#7f8a98;font:800 8.5px Manrope;text-transform:uppercase;letter-spacing:.06em}
+.shotmap-metrics strong{margin-top:3px;color:#f0f2f5;font:800 24px Manrope;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.shotmap-metrics small{color:#7f8a98;font-size:9.5px}
+.shotmap-metrics .is-gained strong{color:#ff956e}.shotmap-metrics .is-conceded strong{color:#65aef2}
+.shotmap-metrics .is-net{border-color:#6b3b2a;background:#261914}.shotmap-metrics .is-net strong{color:#fff}
+.shotmap-jobs{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0;padding:4px 16px 12px;list-style:none;color:#aeb6c0;font-size:11px}
+.shotmap-jobs li{display:flex;align-items:center;gap:6px}
+.shotmap-jobs i{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;color:#fff;font:800 10px Manrope;font-style:normal}
+@media(max-width:1000px){.shotmap-layout{grid-template-columns:1fr;height:auto}.shotmap-main .shotmap-svg{height:min(70vh,520px)}.shotmap-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.shotmap-main .shotmap-court-heading{flex-direction:row;align-items:baseline;gap:10px;padding:10px 16px 0}
+.shotmap-panel-body{gap:10px;padding:12px 16px 14px}
+.shotmap-metrics strong{font-size:22px}.shotmap-metrics>div{padding:7px 12px 6px}
+/* Decision lab: three views, always in the same bar above the lab */
+.lab-views{margin:0 0 8px}
+.lab-views>div{display:grid;grid-template-columns:repeat(3,minmax(0,260px));justify-content:center;gap:6px}
+.lab-views button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;height:42px;padding:5px 14px;border:1px solid #29323d;border-radius:9px;background:#11161d;color:#aeb6c0;cursor:pointer;text-align:left}
+.lab-views button b{font:800 12.5px Manrope;color:#e9edf2}.lab-views button small{color:#7f8a98;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.lab-views button.active{border-color:#ff7445;background:#2b211d}.lab-views button.active b{color:#ff956e}
+.shotmap-layout{height:calc(100dvh - 53px - 50px - 37px)}
+.lab-play-picker{display:flex;flex-direction:column;gap:6px;padding:12px 14px 10px;border-bottom:1px solid var(--line)}
+.lab-play-picker .segmented>div{display:flex;height:30px;background:#171c24;border:1px solid #303844;border-radius:8px;padding:3px}
+.lab-play-picker .segmented button{flex:1;padding:0;font-size:11px}
+.lab-play-picker select{height:32px;width:100%;min-width:0;padding:0 28px 0 10px;border:1px solid #303844;border-radius:8px;background-color:#11161d;color:#e7ebf0;font:600 12px "DM Sans",system-ui,sans-serif}
+.lab-count{display:flex;flex-direction:column;gap:6px;padding:8px 14px 4px}
+.lab-count>span{color:#77818e;font:800 9px Manrope;text-transform:uppercase;letter-spacing:.1em}
+.lab-count-buttons{display:flex;gap:4px}
+.lab-count-buttons button{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 0 4px;border:1px solid #303844;border-radius:8px;background:#141920;color:#c3cad3;cursor:pointer}
+.lab-count-buttons button b{font:800 14px Manrope}.lab-count-buttons button small{color:#7f8a98;font:700 10px Manrope}
+.lab-count-buttons button.active{border-color:#ff7445;background:#2b211d;color:#fff}.lab-count-buttons button.active small{color:#ff956e}
+.lab-count-buttons button.is-recommended::after{content:"";position:absolute;top:4px;right:5px;width:6px;height:6px;border-radius:50%;background:#77d59a}
+.role-label{justify-self:end;padding:3px 9px;border-radius:999px;font:800 9px Manrope;text-transform:uppercase;letter-spacing:.06em;background:#1b2028;color:#aeb6c0}
+.role-label.is-rebound{background:rgba(228,87,46,.18);color:#ff956e}.role-label.is-retreat{background:rgba(63,154,107,.18);color:#77d59a}.role-label.is-hold{background:rgba(201,154,46,.16);color:#e3bf62}
+@media(max-width:1000px){.lab-views>div{grid-template-columns:repeat(3,minmax(0,1fr))}.lab-views button small{display:none}}
+.lab-count-buttons button.is-out-of-reach{border-style:dashed;color:#8a94a1}
+/* Real play: the plan in one strip above both courts */
+.analysis-content.is-real .real-play-workspace.has-summary{grid-template-rows:auto 50px minmax(0,1fr) 50px}
+.real-play-workspace:fullscreen.has-summary{grid-template-rows:auto 64px minmax(0,1fr) 58px}
+.real-play-summary{display:flex;align-items:center;gap:18px;padding:10px 16px;border-bottom:1px solid var(--line);background:#0d1117}
+.real-play-summary .plan-headline{flex:none;display:flex;gap:22px;padding:0}
+.real-play-summary .plan-headline strong{font-size:26px}.real-play-summary .plan-headline div+div strong{font-size:18px;line-height:1.45}
+.real-play-summary .plan-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;padding-left:18px;border-left:1px solid var(--line)}
+.real-play-summary .plan-action{padding:0;font-size:12.5px}
+.real-play-summary .plan-flag{margin:0}
+@media(max-width:900px){.real-play-summary{flex-direction:column;align-items:stretch}.real-play-summary .plan-text{padding-left:0;border-left:0}}
+.real-play-workspace.has-summary>.real-play-pair-heading{grid-row:2}
+.real-play-workspace.has-summary>.real-play-pair{grid-row:3}
+.real-play-workspace.has-summary>.real-play-shared-controls{grid-row:4}
+/* Real play side panel: only what changes the view, no scrolling */
+.role-strategy.is-compact-panel .lab-play-picker{gap:5px;padding:10px 12px 8px}
+.role-strategy.is-compact-panel .lab-count{padding:8px 12px 6px}
+.analysis-layout.lab-screen>.role-strategy.is-compact-panel .role-strategy-copy{padding:8px 12px 2px}
+.role-strategy.is-compact-panel .role-strategy-copy .eyebrow{margin:0;font-size:9px}
+.analysis-layout.lab-screen>.role-strategy.is-compact-panel .role-roster{padding:0 12px 4px}
+.analysis-layout.lab-screen>.role-strategy.is-compact-panel .role-player{display:flex;align-items:center;justify-content:space-between;gap:8px;height:auto;min-height:0;padding:3px 0}
+.role-strategy.is-compact-panel .route-player-button{width:auto;flex:1;min-width:0}
+.role-strategy.is-compact-panel .role-player-identity{display:flex;align-items:baseline;gap:8px;min-width:0}
+.role-strategy.is-compact-panel .role-player-identity small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.analysis-layout.lab-screen>.role-strategy.is-compact-panel .role-roster{flex:none;align-content:start;grid-template-rows:none;grid-auto-rows:auto}
+.role-strategy.is-compact-panel .role-player-name{margin:0}
+.role-strategy.is-compact-panel .lab-detail-buttons{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:8px 10px 10px}
+.role-strategy.is-compact-panel .lab-detail-buttons button{flex:1;padding:0 4px;font-size:10px;white-space:nowrap}
+/* Both plan numbers read real → plan, at the same size */
+.plan-headline strong,.real-play-summary .plan-headline strong{font-size:22px;line-height:1.3}
+.plan-headline div+div strong,.real-play-summary .plan-headline div+div strong{font-size:22px;line-height:1.3}
+.plan-headline div:first-child strong{color:#c9a08e}.plan-headline div:first-child strong.is-gain{color:#ff956e}
+/* Play designer: the plan strip above the court, as in Real play */
+.designer-with-summary{display:flex;flex-direction:column;height:100%;min-height:0}
+.designer-with-summary>.play-designer{flex:1;min-height:0;height:auto}
+.analysis-layout.lab-screen>.role-strategy.is-compact-panel .role-picker{flex:none;width:168px}
+.analysis-layout.lab-screen>.role-strategy.is-compact-panel .role-picker button{height:24px}
+.role-strategy.is-compact-panel .role-player:has(.role-picker) .role-player-identity small{display:none}
+.analysis-layout.lab-screen>.role-strategy.is-compact-panel .role-picker{width:180px}
+.landing-mode-toggle{grid-template-columns:repeat(3,minmax(0,1fr))}
+.landing-mode-toggle button{min-width:0;padding-inline:2px}
+/* Four plan numbers in a row, the plan sentence under them */
+.real-play-summary{flex-wrap:wrap;row-gap:6px;padding:8px 16px}
+.real-play-summary .plan-headline{gap:28px}
+.real-play-summary .plan-text{flex:1 1 100%;padding-left:0;border-left:0}
+.real-play-summary .plan-action{font-size:12px;color:#c3cad3}
+.real-play-summary .plan-headline small{margin-top:1px}
+.plan-verdict strong{color:#77d59a!important}

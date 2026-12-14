@@ -1,8 +1,9 @@
 """Defensive-rebound opportunities, not claims of causal conversion."""
 
+import numpy as np
 import pandas as pd
 
-from .designer import simulated_offensive_rebound_probability
+from .designer import HOOP_X_M, simulated_offensive_rebound_probability
 from .landing import (
     ROLE_TRANSITION,
     assign_attacker_zones,
@@ -101,9 +102,13 @@ def recommend_model_plan(
             initial = assign_attacker_zones(
                 choice_set, surface, available_time_s, crashers=count, require_rebound_area=True
             )
+            reaches = True
         except ValueError:
-            # Fewer than `count` attackers can reach the rebounding area.
-            break
+            # Fewer than `count` attackers can reach the rebounding area. The plan
+            # is still evaluated so a coach can pick any count, but the automatic
+            # choice never sends someone who cannot get there.
+            initial = assign_attacker_zones(choice_set, surface, available_time_s, crashers=count)
+            reaches = False
         rebounders = tuple(sorted(initial.loc[initial["active"], "player_id"].astype(int)))
         retreaters = tuple(player_id for player_id in attacker_ids if player_id not in rebounders)
         recommendation = assign_attacker_zones(
@@ -114,8 +119,9 @@ def recommend_model_plan(
         probability = simulated_offensive_rebound_probability(surface, recommendation, defenders)
         coverage = _plan_coverage(choice_set, surface, recommendation, defenders, available_time_s)
         unattended = _unattended_runners(recommendation, running_names)
-        candidates.append((count, probability, recommendation, defenders, coverage, unattended, rebounders, retreaters))
-    allowed = [item for item in candidates if item[0] <= max_rebounders] or candidates
+        candidates.append((count, probability, recommendation, defenders, coverage, unattended, rebounders, retreaters, reaches))
+    reachable = [item for item in candidates if item[8]] or candidates[:1]
+    allowed = [item for item in reachable if item[0] <= max_rebounders] or reachable
     # Plans that leave a running defender unattended are not eligible at all.
     safe = [item for item in allowed if not item[5]]
     allowed = safe or allowed
@@ -143,9 +149,9 @@ def recommend_model_plan(
         "evidenceCap": evidence_cap,
         # True when the model alone would have sent more than the games support.
         "evidenceCapApplied": uncapped[0] > selected[0],
-        "transitionFloorApplied": any(item[0] > max_rebounders for item in candidates),
+        "transitionFloorApplied": any(item[0] > max_rebounders for item in reachable),
         "unattendedRunners": unattended,
-        "coverCheckRejectedPlans": sum(1 for item in allowed_or_all(candidates, max_rebounders) if item[5]),
+        "coverCheckRejectedPlans": sum(1 for item in allowed_or_all(reachable, max_rebounders) if item[5]),
         "planAttackCoverage": coverage["attack"],
         "planDefenceCoverage": coverage["defence"],
         "holdAttackCoverage": hold_coverage,
@@ -164,6 +170,8 @@ def recommend_model_plan(
                 "transitionSafe": item[0] <= max_rebounders and not item[5],
                 # Inside the largest crash the observed games contain in number.
                 "withinEvidence": item[0] <= evidence_cap,
+                # Every rebounder of this plan can reach within 4.5 m of the rim.
+                "reachesArea": item[8],
             }
             for item in candidates
         ],
@@ -209,3 +217,81 @@ def summarize_opportunities(rows):
         "recommended_rate": recommended / count if count else None,
         "interpretation": "Modeled opportunities among observed defensive rebounds; not proven conversions or a causal effect.",
     }
+
+
+# --- Real play against the plan, in points -----------------------------------
+# A plan is only recommended when it is worth more than what the players really
+# did: offensive-rebound value gained minus the rival's transition points
+# conceded, per missed shot. Crashers and players back use the evidence screen's
+# definitions, so the transition grid read here is the one measured there.
+REAL_CRASH_RADIUS_M = 4.0
+REAL_BACK_DEPTH_M = 6.75
+# A plan has to beat the real play by at least this many points per miss.
+BEATS_REAL_BY = 0.005
+
+
+def _position_at(track: list, time_s: float, fallback: list) -> np.ndarray:
+    """Tracked position at `time_s` after release, as the browser reads it."""
+    if not track:
+        return np.asarray(fallback, dtype=float)
+    if time_s <= track[0][0]:
+        return np.asarray(track[0][1:3], dtype=float)
+    for before, after in zip(track, track[1:]):
+        if after[0] < time_s:
+            continue
+        span = max(after[0] - before[0], 1e-9)
+        share = (time_s - before[0]) / span
+        return np.asarray(before[1:3], dtype=float) + share * (np.asarray(after[1:3], dtype=float) - np.asarray(before[1:3], dtype=float))
+    return np.asarray(track[-1][1:3], dtype=float)
+
+
+def plan_points(chance: float, crashers: int, back: int, grid: list[dict], value: float) -> dict:
+    """Points per miss of a positioning: gained on the offensive glass, conceded in transition."""
+    from .shotmap import _transition_points
+
+    conceded, shots = _transition_points(grid, crashers, back)
+    conceded = float(conceded or 0.0)
+    gained = chance * value
+    lost = (1.0 - chance) * conceded
+    return {
+        "chance": float(chance),
+        "crashers": int(crashers),
+        "back": int(back),
+        "gainedPerMiss": float(gained),
+        "transitionPointsPerMiss": float(lost),
+        "netPerMiss": float(gained - lost),
+        "transitionShots": int(shots),
+    }
+
+
+def real_play_points(payload: dict, surface: pd.DataFrame, rim_time_s: float, grid: list[dict], value: float) -> dict:
+    """Modeled value of where the players really were when the ball reached the rim.
+
+    The fitted contest is scored on release positions as the start and tracked
+    rim-time positions as the end, the case it was fitted on. Crashers are the
+    attackers within 4m of the rim at that moment, players back those more than
+    6.75m out from it. A model estimate, never the observed outcome.
+    """
+    from .contest import contest_features, load_coefficients, win_probabilities
+
+    attackers, defenders = payload["attackers"], payload["defenders"]
+    players = [*attackers, *defenders]
+    start = np.array([player["start"] for player in players], dtype=float)
+    end = np.array([_position_at(player.get("track") or [], rim_time_s, player["start"]) for player in players])
+    defender = np.r_[np.zeros(len(attackers)), np.ones(len(defenders))]
+    coefficients = load_coefficients()
+    shares = win_probabilities(
+        contest_features(
+            start, end, defender, surface[["x_m", "y_m"]].to_numpy(dtype=float), None,
+            coefficients.friction_distance_m,
+            surface["catch_s"].to_numpy(dtype=float) if "catch_s" in surface.columns else None,
+        ),
+        coefficients,
+    )
+    mass = surface["mass"].to_numpy(dtype=float)
+    chance = float(np.dot(mass, shares[: len(attackers)].sum(axis=0)) / max(float(mass.sum()), 1e-12))
+    attack_end = end[: len(attackers)]
+    rim = np.array([HOOP_X_M, 0.0])
+    crashers = int((np.linalg.norm(attack_end - rim, axis=1) < REAL_CRASH_RADIUS_M).sum())
+    back = int(((attack_end[:, 0] - HOOP_X_M) > REAL_BACK_DEPTH_M).sum())
+    return plan_points(chance, crashers, back, grid, value)
