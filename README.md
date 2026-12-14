@@ -6,15 +6,15 @@ Entry for the PySport × SkillCorner Analytics Cup 2.0, basketball track. It use
 
 ## What it does
 
-Pick any missed shot from the ten public games. The app then shows, side by side on two synchronized courts, **what actually happened** and **what the model would have asked for** — against the same recorded miss, the same ball flight and the same landing point, so the only thing that changes is positioning.
+Pick any missed shot from the ten public games. Two synchronized courts show **what actually happened** and **what the model would have asked for**, against the same recorded miss and landing point, so only positioning changes.
 
 - A **shot-conditioned landing surface** estimates where the miss is likely to come down, using release-time information only.
 - An **assignment layer** sends rebounders to distinct reachable staging zones, trading landing mass against travel, spacing, transition risk and defensive friction, with reach starting from each player's release velocity.
-- **Projected defenders** pursue their matched attacker, reacting a measured 0.125 s later, so a plan has to beat a body and an attacker who moves first can win the inside.
+- **Projected defenders** pursue their matched attacker, reacting a measured 0.125 s later, so a plan has to beat a body.
 - A **fitted rebound contest** decides who wins a ball at each spot.
 - **How many to send** is a curve the coach clicks, not a verdict, with transition-unsafe plans marked.
 - **Heatmap coverage** measures how much landing probability each team controls when the ball reaches the rim.
-- A **Play Designer** lets you drag any player, pick a risk profile and watch defenders, rebound probability and expected possession value respond.
+- A **Play Designer** lets you drag any player, pick a risk profile and watch rebound probability and expected possession value respond.
 
 The question it answers for a coach is not "who is a good rebounder" but: **for a shot from here, which positions are worth occupying when the ball reaches the rim, which of these five can own each one, and what does sending them cost in transition.** The attack is never left outnumbered — defenders already positioned to run are counted, and at least that many players get back.
 
@@ -33,15 +33,15 @@ Without Docker, one command does the same from a clean checkout (Python 3.11+, N
 python run.py
 ```
 
-It installs the package, clones the dataset into `data/`, builds the caches and the React bundle, and starts the API, skipping finished steps. Then open <http://127.0.0.1:8000>. [docs/USAGE.md](docs/USAGE.md) covers the interface, every script and the API.
+It installs the package, clones the dataset into `data/`, builds the caches and the React bundle, and starts the API. Then open <http://127.0.0.1:8000>. [docs/USAGE.md](docs/USAGE.md) covers the interface, every script and the API.
 
 ## What the data says
 
 Before any model, on the app's opening screen, from the ten public games ([docs/INSIGHTS.md](docs/INSIGHTS.md), game-cluster bootstrap intervals):
 
-- **35% of chances end in a missed field goal**, and winning the rebound is worth **1.1 points** [0.9, 1.4]. Second-chance points exceed the margin in 8/10 games.
+- **35% of chances end in a missed field goal**, and winning the rebound is worth **1.12 points** [0.88, 1.38]. Second-chance points exceed the margin in 8/10 games.
 - Each extra attacker within 3 m **when the ball reaches the rim** multiplies offensive-rebound odds by 1.66 [1.22, 2.23]; counted at release, only 1.26.
-- Each extra crasher nets **+0.12 points per miss** [0.01, 0.22]. Transition baskets conceded depend mostly on who stays back: 26% with nobody beyond the arc, 14% with one.
+- Each extra crasher nets **+0.12 points per miss** [0.01, 0.22]. Transition baskets conceded depend on who stays back: 26% with no attacker beyond the arc, 7% with one beyond 9 m.
 - The **weak-side maxim fails**: side misses are secured on the opposite side 50% [42, 56].
 
 ## Validation
@@ -56,11 +56,11 @@ Leave-one-game-out evaluation of the rebound-winner choice model, 655 shots acro
 
 Reproduce with `python scripts/validate.py` (add `--json` for the machine-readable report).
 
-Modest gains on a small sample. The positioning layer is checked separately (`python scripts/validate_positioning.py`): with each game held out of both the landing surface and the fitted contest, real rim-time positions predict the outcome with Brier 0.204 against 0.216, calibrated from 16% to 44%, and the offense wins 18% of misses in the lowest quartile of attack coverage against 42% in the highest. The quantities the plan optimises track real rebounds; that does not prove a recommended move would have won one.
+Modest gains on a small sample. The positioning layer is checked separately (`python scripts/validate_positioning.py`): with each game held out, real rim-time positions predict the outcome with Brier 0.204 against 0.216, and the offense wins 18% of misses in the lowest quartile of attack coverage against 42% in the highest. The quantities the plan optimizes track real rebounds; that does not prove a recommended move would have won one.
 
 ## Method, in one paragraph
 
-Each eligible miss becomes a 12-option choice set: ten players plus two team rebounds. A regularised conditional softmax estimates the winner from release-time geometry alone. A shot-conditioned empirical surface estimates the landing distribution. The assignment layer optimises staging jointly; the defense pursues; a conditional logit fitted on rim-time positions decides each landing cell. Expected points are `P(make) × shot value + P(miss) × P(OREB | miss) × observed points after an offensive rebound`.
+Each eligible miss becomes a 12-option choice set: ten players plus two team rebounds. A regularized conditional softmax estimates the winner from release-time geometry alone. A shot-conditioned empirical surface estimates the landing distribution. The assignment layer optimizes staging jointly; the defense pursues; a conditional logit fitted on rim-time positions decides each landing cell. Expected points are `P(make) × shot value + P(miss) × P(OREB | miss) × observed points after an offensive rebound`.
 
 Full assumptions, leakage controls, defender geometry and limitations: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
