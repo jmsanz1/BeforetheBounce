@@ -12,7 +12,7 @@ A submission has exactly three parts:
 |---|---|---|
 | Video | YouTube video of **at most three minutes**, presented and voiced by the entrant or teammate. It must cover what you did, why you chose this problem and how you solved it, and **end with the project's implications and open-source potential** | **Outstanding — must be recorded** |
 | Repository | Public GitHub repo under an open-source licence, with `LICENSE.md`, containing all resources, files and code (except the data); it should work out of the box | Content ready at <https://github.com/jmsanz1/BeforetheBounce>: MIT, `run.py`, Dockerfile, data cloned at runtime. **Still private by choice — switch to public before submitting** (`gh repo edit jmsanz1/BeforetheBounce --visibility public`). The history was audited and contains no data, pickles, secrets or env files; the largest blob ever committed is 73 KB. |
-| README | `README.md` of at most 1,000 words with at most two figures or tables in total, **written in your own words and aligned with the three-minute video**, with enough documentation to reproduce the results in a clean environment | Draft updated 2026-12-16 to match the video: 986 words by `wc -w`, one table, no figures; one figure slot left for the hero GIF. **Rewrite in your own words before submitting** |
+| README | `README.md` of at most 1,000 words with at most two figures or tables in total, **written in your own words and aligned with the three-minute video**, with enough documentation to reproduce the results in a clean environment | Draft updated 2026-12-16 to match the video: 966 words by `wc -w`, one table, no figures; one figure slot left for the hero GIF. **Rewrite in your own words before submitting** |
 
 Open items before submitting:
 

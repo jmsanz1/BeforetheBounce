@@ -23,20 +23,24 @@ The question it answers is not "who is a good rebounder" but: **for a shot from 
 
 ## Run it
 
-The fastest path needs only Docker. It builds the frontend, fetches the public dataset, prepares the caches and serves the app:
+**New computer? Follow [docs/INSTALL.md](docs/INSTALL.md)**, step by step.
+
+With Docker only:
 
 ```bash
 docker build -t before-the-bounce .
 docker run --rm -p 8000:8000 before-the-bounce
 ```
 
-Without Docker, one command does the same from a clean checkout (Python 3.11+, Node 24+, Git LFS):
+Without Docker (Python 3.11+, Node 24+, Git with Git LFS):
 
 ```bash
+git clone https://github.com/jmsanz1/BeforetheBounce.git
+cd BeforetheBounce
 python run.py
 ```
 
-It installs the package, clones the dataset into `data/`, builds the caches and the React bundle, and starts the API. Then open <http://127.0.0.1:8000>. [docs/USAGE.md](docs/USAGE.md) covers the interface, every script and the API.
+Then open <http://127.0.0.1:8000>. The first start downloads the public dataset and builds the app, which takes several minutes. [docs/USAGE.md](docs/USAGE.md) covers the interface, scripts and API.
 
 ## What the data says
 
