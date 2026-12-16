@@ -145,11 +145,11 @@ export function Tour({ steps, onView, onClose }: { steps: TourStep[]; onView: (v
     else cardStyle = { left: clampLeft(rect.left + rect.width - CARD_W - 12), top: clampTop(rect.top + rect.height - cardH - 12) };
   }
 
-  return <div className="tour" role="dialog" aria-modal="true" aria-label="Decision lab demo">
+  return <div className="tour" role="dialog" aria-modal="true" aria-label="How to use the decision lab">
     <div className="tour-catcher" onClick={next} />
     {rect ? <div className="tour-spot" style={rect} /> : <div className="tour-dim" />}
     <div className="tour-card" ref={cardRef} style={{ ...cardStyle, width: CARD_W }}>
-      <span className="eyebrow">Demo · {index + 1} of {steps.length}</span>
+      <span className="eyebrow">How to use · {index + 1} of {steps.length}</span>
       <h3>{step.title}</h3>
       <p>{step.body}</p>
       <div className="tour-dots" aria-hidden="true">{steps.map((_, i) => <i key={i} className={i === index ? "is-on" : ""} />)}</div>

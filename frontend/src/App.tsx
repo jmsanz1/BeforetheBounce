@@ -392,7 +392,7 @@ export default function App() {
       <header className="topbar app-header">
         <a className="brand" href="#evidence" aria-label="Before the Bounce home"><span className="brand-mark">B</span><span><b>Before the Bounce</b></span></a>
         <nav className="page-nav" aria-label="Screen"><div role="tablist"><button type="button" role="tab" aria-selected={page === "evidence"} className={page === "evidence" ? "active" : ""} onClick={() => openPage("evidence")}>Why it matters</button><button type="button" role="tab" aria-selected={page === "lab"} className={page === "lab" ? "active" : ""} onClick={() => openPage("lab")}>Decision lab</button></div></nav>
-        <div className="header-actions">{page === "lab" && <button type="button" className="method-button demo-button" aria-haspopup="dialog" title="A short guided tour of the lab" onClick={() => setTouring(true)}>▶ Demo</button>}<button type="button" className="method-button" aria-haspopup="dialog" onClick={() => setMethodRequest((count) => count + 1)}>Data &amp; method</button></div>
+        <div className="header-actions">{page === "lab" && <button type="button" className="method-button demo-button" aria-haspopup="dialog" title="A short guided tour of the lab" onClick={() => setTouring(true)}>How to use</button>}<button type="button" className="method-button" aria-haspopup="dialog" onClick={() => setMethodRequest((count) => count + 1)}>Data &amp; method</button></div>
       </header>
 
       <main id="top" className={`is-onescreen ${page === "evidence" ? "is-cover" : ""}`}>
