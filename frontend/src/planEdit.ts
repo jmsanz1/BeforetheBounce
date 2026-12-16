@@ -228,7 +228,13 @@ export function followAnswer(target: Point, man: Attacker, defender: { start: Po
   const [along, across] = components(defender.velocity ?? [0, 0], defender.start, follow);
   const pursuit = reachMeters(flightS, along, across, REACTION_S + DEFENDER_EXTRA_REACTION_S);
   const fraction = Math.min(1, pursuit / Math.max(run, 1e-12));
-  const end: Point = [defender.start[0] + fraction * (follow[0] - defender.start[0]), defender.start[1] + fraction * (follow[1] - defender.start[1])];
+  let end: Point = [defender.start[0] + fraction * (follow[0] - defender.start[0]), defender.start[1] + fraction * (follow[1] - defender.start[1])];
+  // Goal-side: a defender who starts nearer the rim than their man is not run past (landing.goal_side).
+  const rimGapOf = (point: Point) => Math.hypot(point[0] - HOOP_X, point[1]);
+  if (rimGapOf(defender.start) < rimGapOf(man.start)) {
+    const level = rimGapOf(target), now = rimGapOf(end);
+    if (now > level && now > 1e-9) end = [HOOP_X + (end[0] - HOOP_X) * level / now, end[1] * level / now];
+  }
   // Never farther from the rim than at release (landing.no_further_from_the_rim).
   const limit = Math.hypot(defender.start[0] - HOOP_X, defender.start[1]);
   const away = Math.hypot(end[0] - HOOP_X, end[1]);
@@ -310,6 +316,15 @@ export function reachOutline(reach: Reach, directions = 90): Point[] {
 
 // ---------------------------------------------------------------- the plan
 
+/** In Real play a defender does at least what they really did (landing.at_least_as_close). */
+export function atLeastAsClose(end: Point, floor?: Point): Point {
+  if (!floor) return end;
+  const rim = (point: Point) => Math.hypot(point[0] - HOOP_X, point[1]);
+  const limit = rim(floor), now = rim(end);
+  // Along their own line, as near the rim as they really got.
+  return limit < now && now > 1e-9 ? clearOfTheRim([HOOP_X + (end[0] - HOOP_X) * limit / now, end[1] * limit / now]) : end;
+}
+
 /** The plan with the coach's end spots; a moved player takes the role of their spot and their defender answers them. */
 export function editedPlan(data: AnalysisPayload, ends: Record<number, Point>): AnalysisPayload {
   const starts = data.defenders.map(item => item.start);
@@ -326,8 +341,8 @@ export function editedPlan(data: AnalysisPayload, ends: Record<number, Point>): 
     const end = man ? ends[man.id] : undefined;
     if (!man || !end) return player;
     // A player getting back leaves their defender free: they go to the rebound (landing.free_defender_to_rebound).
-    if (roleAt(end) === "retreat") return { ...player, end: freeDefenderToRebound(player, data.metrics.estimatedRimArrivalS) };
-    return { ...player, end: followAnswer(end, man, player, data.metrics.estimatedRimArrivalS) };
+    if (roleAt(end) === "retreat") return { ...player, end: atLeastAsClose(freeDefenderToRebound(player, data.metrics.estimatedRimArrivalS), player.floor) };
+    return { ...player, end: atLeastAsClose(followAnswer(end, man, player, data.metrics.estimatedRimArrivalS), player.floor) };
   });
   return { ...data, attackers, defenders };
 }
@@ -419,6 +434,36 @@ function reachableSpots(reach: Reach, step: number): Point[] {
   return spots;
 }
 
+/** The run towards the rim a player has before the ball gets there, with the momentum they had at release. */
+export function crashRun(model: AnalysisPayload, shown: AnalysisPayload, id: number): number | null {
+  const player = model.attackers.find(item => item.id === id);
+  if (!player) return null;
+  const toward: Point = [HOOP_X, 0];
+  const [along, across] = components(player.velocity ?? [0, 0], player.start, toward);
+  const run = Math.min(7.2, Math.max(0.5, reachMeters(model.flightTime, along, across, REACTION_S)));
+  return player.name === shown.shot.shooter ? Math.min(run, 2) : run;
+}
+
+/** Whether a player can end inside the 4m crash zone in time, going round the defenders and clear of teammates. */
+export function canCrash(model: AnalysisPayload, shown: AnalysisPayload, id: number): boolean {
+  const reach = reachFor(model, shown, id);
+  const player = model.attackers.find(item => item.id === id);
+  const run = crashRun(model, shown, id);
+  if (!reach || !player || run === null) return false;
+  if (rimGap(player.start) < CRASH_RADIUS_M) return true;
+  for (let dx = -CRASH_RADIUS_M; dx <= CRASH_RADIUS_M + 1e-9; dx += 0.25) {
+    for (let dy = -CRASH_RADIUS_M; dy <= CRASH_RADIUS_M + 1e-9; dy += 0.25) {
+      const point = legal([HOOP_X + dx, dy]);
+      if (rimGap(point) >= CRASH_RADIUS_M) continue;
+      const [along, across] = components(player.velocity ?? [0, 0], player.start, point);
+      const own = Math.min(7.2, Math.max(0.5, reachMeters(model.flightTime, along, across, REACTION_S)));
+      const meters = player.name === shown.shot.shooter ? Math.min(own, 2) : own;
+      if (gap(point, player.start) + routeCost(player.start, point, reach.defenders, reach.matchup) <= meters + 1e-9 && spaced(reach, point)) return true;
+    }
+  }
+  return false;
+}
+
 /** The roles a player can still take in Edit: those with at least one spot they reach in time. */
 export function reachableRoles(model: AnalysisPayload, shown: AnalysisPayload, id: number): Set<Role> {
   const reach = reachFor(model, shown, id);
@@ -426,12 +471,18 @@ export function reachableRoles(model: AnalysisPayload, shown: AnalysisPayload, i
   if (!reach) return roles;
   const current = shown.attackers.find(item => item.id === id);
   if (current) roles.add(roleAt(current.end));
-  reachableSpots(reach, 0.5).forEach(point => roles.add(roleAt(point)));
+  reachableSpots(reach, 0.5).forEach(point => { const role = roleAt(point); if (role !== "rebound") roles.add(role); });
+  // Crash means inside 4m when the ball reaches the rim, on the player's own run towards it,
+  // as the model's counts judge it (landing.assign_attacker_zones: momentum reach, minus route costs).
+  if (crashRun(model, shown, id) !== null && canCrash(model, shown, id)) roles.add("rebound");
   // As in landing.shooter_can_get_back: the shooter gets back only after a shot from the top.
   const player = shown.attackers.find(item => item.id === id);
   if (player && player.name === shown.shot.shooter && !shooterCanGetBack(shown.shot.region, shown.shot.distanceM) && (!current || roleAt(current.end) !== "retreat")) roles.delete("retreat");
   return roles;
 }
+
+/** Mirrors refine.BOX_OUT_M. */
+const BOX_OUT_M = 0.5;
 
 /** Mirror refine.HOLD_RIM_M and refine.HOLD_WIDEN_M. */
 const HOLD_RIM_M = 4.5;
@@ -496,8 +547,17 @@ export function bestSpotForRole(model: AnalysisPayload, shown: AnalysisPayload, 
   }
   // As refine.py: the model's long rebound starts a step outside the crash line and
   // never drifts towards a sideline.
-  const pool = role === "hold" ? inRole.filter(point => rimGap(point) >= HOLD_RIM_M && Math.abs(point[1]) <= Math.abs(reach.start[1]) + HOLD_WIDEN_M) : inRole;
-  const candidates = pool.length ? pool : inRole;
+  const held = role === "hold" ? inRole.filter(point => rimGap(point) >= HOLD_RIM_M && Math.abs(point[1]) <= Math.abs(reach.start[1]) + HOLD_WIDEN_M) : inRole;
+  // As refine.BOX_OUT_M: a defender level with or inside his man is in front of him, 0.5m nearer the rim.
+  const player = model.attackers.find(item => item.id === id);
+  const guard = model.defenders.find(item => item.matchup === player?.name);
+  const clear = (point: Point) => {
+    if (!player || !guard) return true;
+    const guardRim = rimGap(atLeastAsClose(followAnswer(point, player, guard, model.metrics.estimatedRimArrivalS), guard.floor));
+    return rimGap(point) >= guardRim + BOX_OUT_M - 1e-6 || guardRim > rimGap(point) + 1e-6;
+  };
+  const pool = held.filter(clear);
+  const candidates = pool.length ? pool : held.length ? held : inRole;
   // The heaviest landing cells carry the verdict; the rest barely move it.
   const cells = [...model.surface].sort((a, b) => b[2] - a[2]).slice(0, 140);
   const light = { ...model, surface: cells };

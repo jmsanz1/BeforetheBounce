@@ -66,6 +66,35 @@ def observed_rim_arrival_s(tracking: pd.DataFrame, orientation: float) -> float 
     return round((int(ball.loc[closest, "frame"]) - shot_frame) / 25.0, 3)
 
 
+def observed_defender_ends(tracking: pd.DataFrame, choice_set: pd.DataFrame, fallback_rim_s: float) -> dict[int, tuple[float, float]]:
+    """Where each defender really was when the ball reached the rim, in the model's coordinates.
+
+    The floor a plan's defense is held to in Real play: a defender never does
+    less than they did (`landing.at_least_as_close`).
+    """
+    tracked = choice_set[choice_set["player_id"].notna()]
+    if tracking.empty or tracked.empty:
+        return {}
+    release = pd.DataFrame({
+        "player_id": tracked["player_id"].astype(int).to_numpy(),
+        "x_current": tracked["x_m"].astype(float).to_numpy(),
+        "y_current": tracked["y_m"].astype(float).to_numpy(),
+    })
+    orientation = _tracking_transform(tracking, release, release.iloc[:0])
+    rim_s = observed_rim_arrival_s(tracking, orientation) or float(fallback_rim_s)
+    shot_frame = int(tracking["shot_frame"].iloc[0])
+    ends: dict[int, tuple[float, float]] = {}
+    for player_id in tracked.loc[tracked["offense"] == 0, "player_id"].astype(int):
+        track = tracking[(tracking["player_id"] == player_id) & tracking["x_m"].notna() & tracking["y_m"].notna()].sort_values("frame")
+        if track.empty:
+            continue
+        times = (track["frame"].to_numpy(dtype=float) - shot_frame) / 25.0
+        x = float(np.interp(rim_s, times, orientation * track["x_m"].to_numpy(dtype=float)))
+        y = float(np.interp(rim_s, times, orientation * track["y_m"].to_numpy(dtype=float)))
+        ends[player_id] = (x, y)
+    return ends
+
+
 def rebound_simulation_payload(
     tracking: pd.DataFrame,
     surface: pd.DataFrame,

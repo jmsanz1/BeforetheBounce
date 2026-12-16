@@ -1453,3 +1453,29 @@ main.is-cover{padding-top:clamp(8px,2.5vh,28px)}
 .fact-lines>span::before{content:"\2022";position:absolute;left:0;color:#ff956e}
 .fact-lines.is-plain>span{padding-left:0}
 .fact-lines.is-plain>span::before{content:none}
+.shooter-ball{flex:0 0 12px;margin-left:2px}
+/* A role or count the player can't carry out: blocked, with the reason on hover. */
+.role-picker button.is-blocked,.lab-count-buttons button[aria-disabled="true"]{opacity:.38;cursor:not-allowed}
+.role-picker button.is-blocked:hover{border-color:#bfc6b6}
+/* The plan actions sit above the players, the one place to edit or go back to the model's plan. */
+.role-strategy-copy .plan-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.plan-actions button{height:26px;padding:0 10px;border-radius:6px;font:800 10px Manrope,system-ui;letter-spacing:.03em;cursor:pointer;white-space:nowrap}
+.plan-actions .edit-positions{border:1px solid #ff7445;background:#ff7445;color:#1a0d06}
+.plan-actions .edit-positions:hover{background:#ff8b62}
+.plan-actions .back-recommendation{border:1px solid #3a4350;background:#141920;color:#ff956e}
+.plan-actions .back-recommendation:hover{border-color:#ff7445;color:#fff}
+.plan-mode-slot{min-width:0}
+.real-play-court-heading{display:flex;align-items:center;justify-content:center;gap:12px}
+.team-odds{display:inline-flex;gap:6px}
+.team-odds b{padding:3px 9px;border-radius:999px;font:800 12px Manrope,system-ui;white-space:nowrap}
+.team-odds .is-offense{background:rgba(74,28,10,.94);border:1px solid #ff7847;color:#fff}
+.team-odds .is-defense{background:rgba(17,52,86,.94);border:1px solid #3985d1;color:#fff}
+/* Full screen: the court keeps its 1000:650 shape inside whatever room the panel has.
+   Width and height at 100% stretched the drawing, names included, when the panel was taller. */
+.real-play-workspace:fullscreen .real-play-pair>.paired-panel .canvas-stage{container-type:size}
+.real-play-workspace:fullscreen .real-play-pair>.paired-panel .canvas-stage canvas,
+.real-play-workspace:fullscreen .real-play-pair>.paired-panel .canvas-stage.is-half-court canvas{width:min(100cqw,calc(100cqh * 1000 / 650));height:auto;max-width:none;max-height:none;aspect-ratio:1000/650;object-fit:fill}
+
+/* Whiteboard: a role the run cannot complete is kept, with how short it falls. */
+.shotmap-role-row .role-picker button.is-short.active{background:#5a3b12;border-color:#ffb547;color:#ffd99a}
+.shotmap-role-short{grid-column:2;margin:2px 0 4px;color:#ffc879;font-size:11px;line-height:1.35}

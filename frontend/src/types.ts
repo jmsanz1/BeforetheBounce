@@ -48,6 +48,8 @@ export interface Defender {
   distance: number;
   track: TrackPoint[];
   velocity?: Point;
+  /** Where the defender really was when the ball reached the rim: the plan never has them do less. */
+  floor?: Point;
 }
 
 export interface Assignment {

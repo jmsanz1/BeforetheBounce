@@ -281,12 +281,17 @@ def _follow_targets(man_start: np.ndarray, defender_start: np.ndarray, targets: 
     return np.c_[np.clip(out[:, 0], -14.325, 14.325), np.clip(out[:, 1], -7.62, 7.62)]
 
 
+# A man boxed out by a goal-side defender ends at least this much farther from the rim than him.
+BOX_OUT_M = 0.5
+
+
 def follow_answers(
     targets: np.ndarray,
     man_start: np.ndarray,
     defender_start: np.ndarray,
     defender_velocity: np.ndarray,
     flight_s: float,
+    floor: np.ndarray | None = None,
 ) -> np.ndarray:
     """The matched defender's end for each attacker end, by the projection's own rule.
 
@@ -311,11 +316,23 @@ def follow_answers(
     pursuit = _reach(float(flight_s), along, across, REACTION_S + DEFENDER_EXTRA_REACTION_S)
     fraction = np.minimum(1.0, pursuit / np.maximum(run, 1e-12))
     end = defender_start + fraction[:, None] * (target - defender_start)
+    # Goal-side: a defender who starts nearer the rim than their man is not run past (`landing.goal_side`).
+    if np.linalg.norm(defender_start - hoop) < np.linalg.norm(man_start - hoop):
+        level = np.linalg.norm(targets - hoop, axis=1)
+        reach_gap = np.linalg.norm(end - hoop, axis=1)
+        end = np.where((reach_gap > level)[:, None], hoop + (end - hoop) * (level / np.maximum(reach_gap, 1e-9))[:, None], end)
     # Never farther from the rim than at release (`landing.no_further_from_the_rim`).
     limit = np.linalg.norm(defender_start - hoop)
     gap = np.linalg.norm(end - hoop, axis=1)
     end = np.where((gap > limit)[:, None], hoop + (end - hoop) * (limit / np.maximum(gap, 1e-9))[:, None], end)
-    return _clear_of_the_rim(end)
+    end = _clear_of_the_rim(end)
+    # In Real play, never less than the defender really did (`landing.at_least_as_close`).
+    if floor is not None and np.isfinite(floor).all():
+        limit = float(np.linalg.norm(np.asarray(floor, dtype=float) - hoop))
+        gaps = np.linalg.norm(end - hoop, axis=1)
+        closer = (gaps > limit) & (gaps > 1e-9)
+        end = _clear_of_the_rim(np.where(closer[:, None], hoop + (end - hoop) * (limit / np.maximum(gaps, 1e-9))[:, None], end))
+    return end
 
 
 # -------------------------------------------------------------------- search
@@ -399,6 +416,11 @@ class _Search:
         self.anchor = self.attack_end.copy()
         self.defence_start = defenders[["x_current", "y_current"]].to_numpy(dtype=float)
         self.defence_end = defenders[["x_target", "y_target"]].to_numpy(dtype=float).copy()
+        self.defence_floor = (
+            defenders[["x_floor", "y_floor"]].to_numpy(dtype=float)
+            if {"x_floor", "y_floor"} <= set(defenders.columns)
+            else np.full((len(defenders), 2), np.nan)
+        )
         self.roles = recommendations["role"].astype(str).to_numpy()
         self.friction = recommendations["contact_cost_m"].fillna(0.0).to_numpy(dtype=float).copy()
         index = {int(pid): i for i, pid in enumerate(defenders["player_id"])}
@@ -501,7 +523,17 @@ class _Search:
         if self.roles[player] != ROLE_TRANSITION and guard >= 0:
             defence = follow_answers(
                 candidates, self.attack_start[player], self.defence_start[guard], self.defence_velocity[guard], self.flight_s,
+                self.defence_floor[guard],
             )
+            # Boxed out: a defender who gets level with or inside their man is in front of him,
+            # BOX_OUT_M nearer the rim; a man is never left side by side with his defender.
+            hoop = np.array([HOOP_X_M, 0.0])
+            man_rim = np.hypot(candidates[:, 0] - HOOP_X_M, candidates[:, 1])
+            guard_rim = np.linalg.norm(defence - hoop, axis=1)
+            clear = (man_rim >= guard_rim + BOX_OUT_M - 1e-6) | (guard_rim > man_rim + 1e-6)
+            if not clear.any():
+                return -np.inf, None, 0.0, None
+            candidates, frictions, defence = candidates[clear], frictions[clear], defence[clear]
         if self.out[player]:
             chances = np.full(len(candidates), self._chances(player, self.attack_end[[player]], self.friction[[player]], None)[0])
         else:

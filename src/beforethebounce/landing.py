@@ -517,7 +517,24 @@ def defender_answer(
     along, across = route_components(velocity[None, :], defender_start[None, :], target[None, None, :])
     reach = float(reach_m(float(flight_s), float(along[0, 0]), float(across[0, 0]), REACTION_S + DEFENDER_EXTRA_REACTION_S)) if pursuit_m is None else float(pursuit_m)
     fraction = min(1.0, reach / max(run, 1e-12))
-    return clear_of_the_rim(*no_further_from_the_rim(defender_start, defender_start + fraction * (target - defender_start)))
+    end = goal_side(man_start, defender_start, man_end, defender_start + fraction * (target - defender_start))
+    return clear_of_the_rim(*no_further_from_the_rim(defender_start, end))
+
+
+def goal_side(man_start, defender_start, man_end, end) -> np.ndarray:
+    """A defender who starts between their man and the rim is not run past.
+
+    They box out: they end no farther from the rim than the man does. Without
+    it an attacker with a head of steam could finish inside a defender who
+    started nearer the rim, a gain no box-out allows.
+    """
+    hoop = np.array([HOOP_X_M, 0.0])
+    end = np.asarray(end, dtype=float)
+    if np.linalg.norm(np.asarray(defender_start, dtype=float) - hoop) >= np.linalg.norm(np.asarray(man_start, dtype=float) - hoop):
+        return end
+    level = float(np.linalg.norm(np.asarray(man_end, dtype=float) - hoop))
+    gap = float(np.linalg.norm(end - hoop))
+    return end if gap <= level or gap <= 1e-9 else hoop + (end - hoop) * (level / gap)
 
 
 def no_further_from_the_rim(start: np.ndarray, end: np.ndarray) -> np.ndarray:
@@ -532,6 +549,30 @@ def no_further_from_the_rim(start: np.ndarray, end: np.ndarray) -> np.ndarray:
     limit = float(np.linalg.norm(start - hoop))
     gap = float(np.linalg.norm(end - hoop))
     return end if gap <= limit or gap <= 1e-9 else hoop + (end - hoop) * (limit / gap)
+
+def at_least_as_close(end, floor) -> tuple[float, float]:
+    """In Real play a defender does at least what they really did.
+
+    `floor` is where they were when the ball reached the rim. When the
+    projection leaves them farther from the rim than that, they close in along
+    their own line, still answering their man, to as near the rim as they
+    really got: a plan may beat the defense with better attacking spots and
+    more bodies, never by taking defenders out of the rebound. Moving them to
+    the very spot they reached left them beside a man who had gone elsewhere.
+    """
+    end = np.asarray(end, dtype=float)
+    if floor is None:
+        return float(end[0]), float(end[1])
+    floor = np.asarray(floor, dtype=float)
+    if not np.isfinite(floor).all():
+        return float(end[0]), float(end[1])
+    hoop = np.array([HOOP_X_M, 0.0])
+    limit, gap = float(np.linalg.norm(floor - hoop)), float(np.linalg.norm(end - hoop))
+    if limit < gap and gap > 1e-9:
+        closer = hoop + (end - hoop) * (limit / gap)
+        return clear_of_the_rim(float(closer[0]), float(closer[1]))
+    return float(end[0]), float(end[1])
+
 
 # Beyond the arc and on the midcourt side of the free-throw line extended: a
 # defender there cannot contest this rebound, so they are an outlet threat.
@@ -1136,7 +1177,9 @@ def project_defender_positions(
     velocities = dict(zip(tracked["player_id"].astype(int), _release_velocity(tracked)))
     flight_s = estimated_rim_arrival_s(float(tracked["shot_distance_m"].iloc[0])) if "shot_distance_m" in tracked.columns and len(tracked) else 1.2
     rows: list[dict] = []
+    has_floor = {"x_floor", "y_floor"} <= set(defenders.columns)
     for _, defender in defenders.iterrows():
+        floor = (float(defender["x_floor"]), float(defender["y_floor"])) if has_floor else None
         matchup = recommendations[recommendations["defender_id"] == int(defender["player_id"])]
         if matchup.empty:
             target_x, target_y = float(defender["x_m"]), float(defender["y_m"])
@@ -1155,6 +1198,7 @@ def project_defender_positions(
                     velocities.get(int(defender["player_id"]), np.zeros(2)),
                     flight_s,
                 )
+                target_x, target_y = at_least_as_close((target_x, target_y), floor)
                 rows.append({
                     "player_id": int(defender["player_id"]),
                     "player": defender["player"],
@@ -1169,6 +1213,8 @@ def project_defender_positions(
                     "y_target": target_y,
                     "distance_m": float(np.hypot(target_x - defender["x_m"], target_y - defender["y_m"])),
                     "flight_s": flight_s,
+                    "x_floor": np.nan if floor is None else floor[0],
+                    "y_floor": np.nan if floor is None else floor[1],
                 })
                 continue
             # Pursuit, not construction: the defender answers the man's run
@@ -1183,6 +1229,7 @@ def project_defender_positions(
             )
             matchup_name = attacker["player"]
             role = DEFENDER_ROLE_CLOSE_OUT if attacker["active"] else DEFENDER_ROLE_FOLLOW if attacker_travel > 1e-9 else DEFENDER_ROLE_HOLD_MATCHUP
+        target_x, target_y = at_least_as_close((target_x, target_y), floor)
         transition_ready = False
         transition_x = min(target_x + 2.0, -0.25) if transition_ready else np.nan
         transition_y = target_y * 0.94 if transition_ready else np.nan
@@ -1202,6 +1249,8 @@ def project_defender_positions(
                 "y_target": target_y,
                 "distance_m": distance,
                 "flight_s": flight_s,
+                "x_floor": np.nan if floor is None else floor[0],
+                "y_floor": np.nan if floor is None else floor[1],
             }
         )
     return pd.DataFrame(rows)

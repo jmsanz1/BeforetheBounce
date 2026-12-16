@@ -1,11 +1,13 @@
 import { LAB_TOUR, Tour, type TourView } from "./Tour";
 import { surname } from "./names";
+import { favoriteAt, type Contestant } from "./contest";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadAnalysis, loadCatalog, loadInsights, loadValidation } from "./api";
 import DecisionCurve from "./DecisionCurve";
 import DetailsDialog from "./DetailsDialog";
 import Evidence from "./Evidence";
-import { bestSpotForRole, editedChance, editedPlan, planPrice, playerShares, reachFor, reachableRoles, shooterCanGetBack } from "./planEdit";
+import { HOOP_X } from "./court";
+import { bestSpotForRole, crashRun, editedChance, editedPlan, planPrice, playerShares, reachFor, reachableRoles, shooterCanGetBack } from "./planEdit";
 import ShotMap from "./ShotMap";
 import { longReboundLines } from "./longRebounds";
 import ReboundCanvas, { type PlanEdit, type PlaybackCommand } from "./ReboundCanvas";
@@ -213,7 +215,26 @@ export default function App() {
       .sort((a, b) => (rank[a.action] ?? 1) - (rank[b.action] ?? 1) || (planShares?.[String(b.id)] ?? 0) - (planShares?.[String(a.id)] ?? 0))
       .map(player => player.id);
   }, [analysis, planShares]);
+  // Who does what, in Real play: most aggressive on the rebound first (crash, long rebound, get back),
+  // and within a role the likeliest to win the ball first.
+  const rosterOrder = <T extends { id: number; action: string }>(players: T[]) => {
+    if (activeView === "shotmap") return players;
+    const rank = { rebound: 0, hold: 1, retreat: 2 } as Record<string, number>;
+    const actionOf = (player: T) => editing ? player.action : roles?.[player.id] ?? player.action;
+    return [...players].sort((a, b) => (rank[actionOf(a)] ?? 1) - (rank[actionOf(b)] ?? 1) || (planShares?.[String(b.id)] ?? 0) - (planShares?.[String(a.id)] ?? 0));
+  };
+  const isShooter = (name: string) => !!observed && observed.shot.shooter === name;
   useEffect(() => { setSelectedRouteId(null); }, [analysis, activeView]);
+  // After a count is picked, the new plan starts from the beginning when it arrives.
+  const restartOnLoad = useRef(false);
+  useEffect(() => {
+    if (!restartOnLoad.current || !analysis) return;
+    restartOnLoad.current = false;
+    if (activeView === "designer") issueComparisonCommand("overview");
+    else if (comparisonPresentation === "playback") issueComparisonCommand("restart");
+    else issueComparisonCommand("overview");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysis]);
   const issueComparisonCommand = (action: PlaybackCommand["action"], phase?: ComparisonPhase) => {
     if (action !== "pause") setSelectedRouteId(null);
     setComparisonCommand(previous => ({ id: previous.id + 1, action, phase }));
@@ -226,6 +247,13 @@ export default function App() {
     if (presentation === "still") issueComparisonCommand("overview");
     else issueComparisonCommand("restart");
     setComparisonPresentation(presentation);
+  };
+  // Player routes is the still of every route over the landing heatmap; Play carries on from there.
+  // In Edit it is also where players are dragged.
+  const showAllRoutes = () => {
+    setSelectedRouteId(null);
+    if (activeView === "designer") setComparisonPresentation("still");
+    issueComparisonCommand("overview");
   };
   const toggleComparisonFullscreen = () => {
     if (document.fullscreenElement === realPlayRef.current) void document.exitFullscreen();
@@ -269,10 +297,34 @@ export default function App() {
     onSelect: setEditPlayerId,
     onMove: (id: number, point: Point) => setEdits(previous => ({ key: editKey, ends: { ...(previous?.key === editKey ? previous.ends : {}), [id]: point } })),
   } : null;
+  // The roles each player can reach in time, in both modes: the rest are blocked, with the reason on hover.
   // In Edit a role button moves the player to the best spot of that role they reach in time.
-  const editRoles = useMemo(() => activeView === "designer" && analysis && displayed
-    ? new Map(displayed.attackers.map(player => [player.id, reachableRoles(analysis, displayed, player.id)]))
-    : null, [activeView, analysis, displayed]);
+  const editRoles = useMemo(() => {
+    if (activeView === "shotmap" || !analysis || !displayed) return null;
+    // A player the model itself sends inside 4m in one of its counts can always crash.
+    const crashers = new Set((observed?.shot.id === displayed.shot.id ? observed.modelRecommendation?.candidates ?? [] : [])
+      .filter(item => item.reachesArea !== false).flatMap(item => item.rebounderIds));
+    return new Map(displayed.attackers.map(player => {
+      const roles = reachableRoles(analysis, displayed, player.id);
+      if (crashers.has(player.id)) roles.add("rebound");
+      return [player.id, roles];
+    }));
+  }, [activeView, analysis, displayed, observed]);
+  const blockedReason = (player: { id: number; name: string; start: Point }, option: AttackerAction): string | null => {
+    const name = surname(player.name);
+    if (option === "retreat" && observed && player.name === observed.shot.shooter && !shooterCanGetBack(observed.shot.region, observed.shot.distanceM)) return "A shooter gets back only after a shot from the top";
+    if (!editRoles || editRoles.get(player.id)?.has(option)) return null;
+    const reach = analysis && displayed ? reachFor(analysis, displayed, player.id) : null;
+    const from = Math.hypot(player.start[0] - HOOP_X, player.start[1]);
+    const meters = option === "rebound" && analysis && displayed ? crashRun(analysis, displayed, player.id) : reach ? reach.meters : null;
+    const run = meters != null ? ` They start ${from.toFixed(1)}m from the rim and cover about ${meters.toFixed(1)}m, going round the defenders, before the ball comes down.` : "";
+    if (option === "rebound") return `${name} can't get within 4m of the rim in time.${run}`;
+    if (option === "hold") return `${name} can't reach a long-rebound spot, at least 4.5m from the rim and short of the 6.75m line, in time.${run}`;
+    // Getting back is measured along the court, not from the rim.
+    const short = 6.75 - (player.start[0] - HOOP_X);
+    const back = meters != null ? ` They start ${short.toFixed(1)}m short of it, may not drift towards the sideline, and cover about ${meters.toFixed(1)}m, going round the defenders, before the ball comes down.` : "";
+    return `${name} can't get back behind the 6.75m line in time.${back}`;
+  };
   const moveToRole = (id: number, role: AttackerAction) => {
     if (!analysis || !displayed) return;
     const spot = bestSpotForRole(analysis, displayed, ends ?? {}, id, role);
@@ -305,10 +357,6 @@ export default function App() {
     })}
   </div></nav>;
   // The play being looked at, chosen inside the panel of the views that use real plays.
-  const planMode = <div className="plan-mode" role="group" aria-label="Plan shown">
-    <button type="button" className={activeView === "real" ? "active" : ""} aria-pressed={activeView === "real"} onClick={showRecommendation} title="The model's plan for this play; also undoes roles and moves">Recommendation</button>
-    <button type="button" className={activeView === "designer" ? "active" : ""} aria-pressed={activeView === "designer"} onClick={() => enterEdit()} title="Drag players on the right court">✎ Edit</button>
-  </div>;
   const playPicker = <div className="lab-play-picker" aria-label="Choose a play">
     <div className="lab-filters" role="group" aria-label="Shot sample">
       <select aria-label="Shot type" title="Shot type" value={shotKind} onChange={(event) => setShotKind(event.target.value as ShotKind)}>{SHOT_KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
@@ -321,10 +369,19 @@ export default function App() {
   const candidates = observed?.shot.id === shotId ? observed.modelRecommendation?.candidates ?? [] : [];
   const modelCount = observed?.shot.id === shotId ? observed.modelRecommendation?.selectedRebounders : undefined;
   const editing = activeView === "designer";
+  // The most rebounders this play allows: everyone else is too far from the rim to get there in time.
+  const reachableCount = Math.max(0, ...candidates.filter(item => item.reachesArea !== false).map(item => item.rebounders));
   const shownCount = ends && displayed ? displayed.attackers.filter((player) => player.action === "rebound").length : roles ? Object.values(roles).filter((action) => action === "rebound").length : modelCount;
+  // A new count is a new plan, in either mode: dragged spots go, and the courts start over
+  // once it loads (Recommendation plays it from the start, Edit shows its routes to drag from).
   const pickCount = (count: number) => {
     const candidate = candidates.find((item) => item.rebounders === count);
     if (!candidate || !observed) return;
+    setEdits(null);
+    setEditPlayerId(null);
+    // The plan on screen already has this count: nothing to load, start over now.
+    if (count === shownCount && !ends) { issueComparisonCommand(activeView === "designer" || comparisonPresentation === "still" ? "overview" : "restart"); return; }
+    restartOnLoad.current = true;
     if (count === modelCount) { setManual(null); return; }
     const picked: Record<number, AttackerAction> = {};
     observed.attackers.forEach((player) => { picked[player.id] = candidate.rebounderIds.includes(player.id) ? "rebound" : candidate.retreatIds.includes(player.id) ? "retreat" : "hold"; });
@@ -354,23 +411,22 @@ export default function App() {
   // What the plan is worth and what it asks for. Real play shows it in a strip above
   // the two courts, so its side panel keeps only what can be changed.
   const leaking = displayed?.modelRecommendation?.leakingDefenders ?? 0;
-  // One sentence under the strip, for every play: who wins, by how much, and where it comes from.
-  const planVerdict = ((): [string, string] | null => {
-    if (!displayed || !realPoints || !planPoints) return null;
-    const crash = displayed.attackers.filter(player => player.action === "rebound").length;
-    const back = displayed.attackers.filter(player => player.action === "retreat").length;
-    const hold = displayed.attackers.length - crash - back;
-    const shape = [`${crash} crash`, hold ? `${hold} long rebound` : "", `${back} get${back === 1 ? "s" : ""} back`].filter(Boolean).join(", ");
-    const net = 100 * (planPoints.netPerMiss - realPoints.netPerMiss);
-    const rebound = 100 * (planPoints.chance - realPoints.chance);
-    const transition = 100 * (realPoints.transitionPointsPerMiss - planPoints.transitionPointsPerMiss);
-    const source = Math.abs(rebound) < 0.5 && Math.abs(transition) < 0.5 ? "" : Math.abs(rebound) >= Math.abs(transition) ? ` Mostly from the rebound: ${Math.round(100 * realPoints.chance)}% → ${Math.round(100 * planPoints.chance)}% offensive rebound.` : ` Mostly from transition: ${Math.round(100 * realPoints.transitionPointsPerMiss)} → ${Math.round(100 * planPoints.transitionPointsPerMiss)} points conceded per 100 misses.`;
-    const mine = Boolean(roles || ends);
-    if (realWasFine) return ["Real play was right.", `What the players did is worth as many net points as any plan the model builds, rebound and the rival's transition both counted. The plan (${shape}) is shown for comparison.`];
-    if (Math.abs(net) < 0.5) return [mine ? "Your plan matches real play." : "The plan matches real play.", `${shape[0].toUpperCase()}${shape.slice(1)}: within half a point per 100 misses of what the players did.`];
-    if (net > 0) return [`${mine ? "Your plan" : "The plan"} beats real play by ${Math.round(net)} net points per 100 misses.`, `${shape[0].toUpperCase()}${shape.slice(1)}.${source}`];
-    return [`${mine ? "Your plan" : "The plan"} loses ${Math.round(-net)} net points per 100 misses to real play.`, `${shape[0].toUpperCase()}${shape.slice(1)}.${source}`];
-  })();
+  // Under the strip: who the plan court gives the rebound to, and why, at the real landing.
+  const reboundStory = useMemo(() => {
+    if (!displayed?.actualLanding) return null;
+    const players: Contestant[] = [
+      ...displayed.attackers.map(player => ({ start: player.start, end: player.end, defender: false, friction: player.friction, outOfContest: player.action === "retreat" })),
+      ...displayed.defenders.map(player => ({ start: player.start, end: player.end, defender: true })),
+    ];
+    const names = [...displayed.attackers, ...displayed.defenders].map(player => surname(player.name));
+    const favorite = favoriteAt(players, names, displayed.actualLanding, displayed.contest);
+    if (!favorite) return null;
+    const team = favorite.index < displayed.attackers.length ? "offensive" : "defensive";
+    const head = `Most likely rebound: ${names[favorite.index]}, ${Math.round(100 * favorite.chance)}% (${team}).`;
+    const runner = favorite.runner === null ? "" : `Ahead of ${names[favorite.runner]} (${Math.round(100 * favorite.runnerChance)}%)`;
+    const why = favorite.reasons.length ? `${runner}: ${favorite.reasons.join(", and ")}.` : runner ? `${runner}, about even.` : "";
+    return [head, why] as const;
+  }, [displayed]);
   const planSummary = displayed && <>
     <div className="plan-headline">
       <span className="plan-headline-caption">Real play<i aria-hidden="true">→</i>{roles || ends ? "your plan" : "plan"}</span>
@@ -381,7 +437,7 @@ export default function App() {
       {match && <div className="plan-similarity" title="How close the players' real spots, when the ball reached the rim, were to the plan. Not a rebound chance."><span className="eyebrow">Similarity</span><strong>{Math.round(100 * match.team)}%</strong><span className="similarity-bar" aria-hidden="true"><i style={{ width: `${Math.round(100 * match.team)}%` }} /></span></div>}
     </div>
     <div className="plan-text">
-      {planVerdict && <p className="plan-action"><strong>{planVerdict[0]}</strong> {planVerdict[1]}</p>}
+      {reboundStory && <p className="plan-action"><strong>{reboundStory[0]}</strong> {reboundStory[1]}</p>}
       {leaking > 0 && displayed.modelRecommendation!.maximumRebounders <= 3 && <button type="button" className="plan-flag" onClick={() => setLabDetail("why")}><strong>{leaking} defender{leaking === 1 ? "" : "s"} already running:</strong> at most {displayed.modelRecommendation!.maximumRebounders} go to the rebound.</button>}
     </div>
   </>;
@@ -406,13 +462,13 @@ export default function App() {
                 {<div className={`real-play-workspace has-summary ${activeView === "designer" ? "is-editing" : ""}`} ref={realPlayRef} role="tabpanel" aria-label="Real play and recommended positioning">
                   <div className="real-play-summary">{planSummary}</div>
                   <header className="real-play-pair-heading">
-                    <div className="real-play-court-heading"><h2>Real play</h2></div>
-                    {planMode}
-                    <div className="real-play-court-heading"><h2>{roles || ends ? "Your plan" : "Recommended positioning"}</h2>{ends && <button type="button" className="plan-edit-reset" onClick={() => setEdits(null)}>↺ Model spots</button>}</div>
+                    <div className="real-play-court-heading"><h2>Real play</h2>{realChance != null && <TeamOdds attack={realChance} />}</div>
+                    <div className="plan-mode-slot" aria-hidden="true" />
+                    <div className="real-play-court-heading"><h2>{roles || ends ? "Your plan" : "Recommended positioning"}</h2>{offensiveRebound != null && <TeamOdds attack={offensiveRebound} />}{ends && <button type="button" className="plan-edit-reset" onClick={() => setEdits(null)}>↺ Model spots</button>}</div>
                   </header>
                   <div className="real-play-pair">
                     <ReboundCanvas key="real-actual" data={observed ?? analysis} mode="actual" presentation={comparisonPresentation} movement="actual" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onClockChange={setComparisonShotClock} onPhaseChange={setComparisonPhase} onPlaybackStateChange={setComparisonRunning} match={match} shares={realPoints?.shares} />
-                    <ol className="comparison-phases" aria-label="Comparison phase">{([['build-up','Build-up'],['landing','Landing heatmap'],['routes','Player routes'],['coverage','Heatmap coverage'],['outcome','Shot & rebound']] as const).map(([phase, label], index) => <li key={phase} className={comparisonPhase === phase ? "active" : ""}><button type="button" disabled={editing && comparisonPresentation === "still"} onClick={() => issueComparisonCommand("seek", phase)} aria-current={comparisonPhase === phase ? "step" : undefined} aria-label={`Show ${label} frame in both courts`}><b aria-hidden="true">{index + 1}</b><span>{label}</span></button></li>)}</ol>
+                    <ol className="comparison-phases" aria-label="Comparison phase">{([['build-up','Build-up'],['landing','Landing heatmap'],['routes','Player routes'],['coverage','Heatmap coverage'],['outcome','Shot & rebound']] as const).map(([phase, label], index) => <li key={phase} className={comparisonPhase === phase ? "active" : ""}><button type="button" onClick={() => phase === "routes" ? showAllRoutes() : issueComparisonCommand("seek", phase)} aria-current={comparisonPhase === phase ? "step" : undefined} aria-label={`Show ${label} frame in both courts`}><b aria-hidden="true">{index + 1}</b><span>{label}</span></button></li>)}</ol>
                     <ReboundCanvas key="real-recommended" data={displayed} mode="actual" presentation={comparisonPresentation} movement="recommended" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} match={match} edit={planEdit} shares={planShares} />
                   </div>
                   <div className="real-play-shared-controls">
@@ -421,7 +477,6 @@ export default function App() {
                     <button className="restart-button" type="button" disabled={comparisonPresentation === "still"} onClick={() => issueComparisonCommand("restart")} aria-label="Restart both playbacks">↻ Restart</button>
                     <label className="speed-control"><select aria-label="Playback speed" title="Playback speed" disabled={comparisonPresentation === "still"} value={comparisonSpeed} onChange={(event) => setComparisonSpeed(Number(event.target.value))}><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={0.75}>0.75×</option><option value={1}>1×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option></select></label>
                     <button className="icon-button comparison-fullscreen" type="button" onClick={toggleComparisonFullscreen} aria-label={comparisonFullscreen ? "Exit full screen comparison" : "Full screen comparison"} title={comparisonFullscreen ? "Exit full screen" : "Full screen"}>⛶</button>
-                    <div className="real-play-toggle comparison-presentation" role="group" aria-label="Comparison presentation"><button type="button" className={comparisonPresentation === "still" ? "active" : ""} aria-pressed={comparisonPresentation === "still"} onClick={() => changeComparisonPresentation("still")} title={editing ? "Stop on the routes to move players" : undefined}>{editing ? "✎ Still" : "Still"}</button><button type="button" className={comparisonPresentation === "playback" ? "active" : ""} aria-pressed={comparisonPresentation === "playback"} onClick={() => changeComparisonPresentation("playback")}>Playback</button></div>
                   </div>
                 </div>}
               </section>
@@ -430,7 +485,7 @@ export default function App() {
                 {candidates.length > 0 && <div className="lab-count">
                   <span>Players to the rebound · net pts per 100 misses · % OR</span>
                   <div className="lab-count-buttons" role="group" aria-label="Players to the rebound">
-                    {candidates.map((candidate) => <button key={candidate.rebounders} type="button" className={`${candidate.rebounders === shownCount ? "active" : ""} ${candidate.rebounders === modelCount ? "is-recommended" : ""} ${candidate.reachesArea === false ? "is-out-of-reach" : ""}`} aria-pressed={candidate.rebounders === shownCount} disabled={editing} onClick={() => pickCount(candidate.rebounders)} title={`${candidate.rebounders} to the rebound: ${candidate.netPerMiss == null ? "" : `${signed(100 * candidate.netPerMiss)} net points per 100 misses, the number the plan is chosen on; `}${Math.round(100 * candidate.expectedOffensiveRebound)}% offensive rebound${candidate.rebounders === modelCount ? " · the model's plan" : ""}${candidate.reachesArea === false ? " · someone cannot reach the rim area from where they stood" : ""}`}>
+                    {candidates.map((candidate) => <button key={candidate.rebounders} type="button" className={`${candidate.rebounders === shownCount ? "active" : ""} ${candidate.rebounders === modelCount ? "is-recommended" : ""} ${candidate.reachesArea === false ? "is-out-of-reach" : ""}`} aria-pressed={candidate.rebounders === shownCount} aria-disabled={candidate.reachesArea === false ? true : undefined} onClick={() => { if (candidate.reachesArea !== false) pickCount(candidate.rebounders); }} title={candidate.reachesArea === false ? `${candidate.rebounders} to the rebound can't be done: only ${reachableCount} can get within 4m of the rim before the ball comes down.` : `${candidate.rebounders} to the rebound: ${candidate.netPerMiss == null ? "" : `${signed(100 * candidate.netPerMiss)} net points per 100 misses, the number the plan is chosen on; `}${Math.round(100 * candidate.expectedOffensiveRebound)}% offensive rebound${candidate.rebounders === modelCount ? " · the model's plan" : ""}`}>
                       <b>{candidate.rebounders}</b><small>{candidate.netPerMiss != null && <>{signed(100 * candidate.netPerMiss)}<i> · </i></>}{Math.round(100 * candidate.expectedOffensiveRebound)}%</small>
                     </button>)}
                   </div>
@@ -438,19 +493,22 @@ export default function App() {
                 </div>}
                 <div className="role-strategy-copy">
                   <div><span className="eyebrow">Who does what · {roles || ends ? "your plan" : "model plan"}</span></div>
-                  {(roles || ends) && <button type="button" className="reset-recommendation" onClick={() => { setManual(null); setEdits(null); }}>↺ Model plan</button>}
+                  <div className="plan-actions" role="group" aria-label="Plan shown">
+                    {activeView !== "designer" && <button type="button" className="edit-positions" onClick={() => enterEdit()} title="Freeze the courts and drag players on the right court">✎ Edit positions</button>}
+                    {(activeView === "designer" || roles || ends) && <button type="button" className="back-recommendation" onClick={showRecommendation} title="The model's own plan: undoes any role or move you made">↺ Back to recommendation</button>}
+                  </div>
                 </div>
                 <div className="role-roster">
-                  {displayed.attackers.map((player, index) => {
+                  {rosterOrder(displayed.attackers).map((player, index) => {
                     const action = editing ? player.action : roles?.[player.id] ?? player.action;
                     const assignment = displayed.assignments.find(row => row.player === player.name);
                     const cue = action === "rebound"
                       ? `${Math.round((playerCoverage.get(player.id) ?? 0) * 100)}% heatmap coverage`
                       : action === "retreat" ? "" : "Preserve spacing";
                     return <div key={player.id} className="role-player">
-                      {activeView === "real" ? <button type="button" className="role-player-identity route-player-button" aria-label={`Show player route for ${player.name}`} aria-pressed={selectedRouteId === player.id} title={`Show ${player.name}'s route in both courts`} onClick={() => showPlayerRoute(player.id)}><span className="role-player-name">{surname(player.name)}</span><small>{cue}</small></button> : <div className="role-player-identity"><span className="role-player-name">{surname(player.name)}</span><small>{cue}</small></div>}
+                      {activeView === "real" ? <button type="button" className="role-player-identity route-player-button" aria-label={`Show player route for ${player.name}`} aria-pressed={selectedRouteId === player.id} title={`Show ${player.name}'s route in both courts`} onClick={() => showPlayerRoute(player.id)}><span className="role-player-name">{surname(player.name)}{isShooter(player.name) && <BallIcon />}</span><small>{cue}</small></button> : <div className="role-player-identity"><span className="role-player-name">{surname(player.name)}{isShooter(player.name) && <BallIcon />}</span><small>{cue}</small></div>}
                       {<div className="role-picker" role="group" aria-label={`Role for ${player.name}`}>
-                        {(["rebound", "hold", "retreat"] as AttackerAction[]).map(option => <button key={option} type="button" className={action === option ? "active" : ""} disabled={editing ? !editRoles?.get(player.id)?.has(option) : option === "retreat" && !!observed && player.name === observed.shot.shooter && !shooterCanGetBack(observed.shot.region, observed.shot.distanceM)} title={editing ? editRoles?.get(player.id)?.has(option) ? `Move ${surname(player.name)} to the best ${ROLE_LABELS[option]} spot they reach` : `${surname(player.name)} cannot reach a ${ROLE_LABELS[option]} spot in time` : option === "retreat" && !!observed && player.name === observed.shot.shooter && !shooterCanGetBack(observed.shot.region, observed.shot.distanceM) ? "A shooter gets back only after a shot from the top" : undefined} onClick={() => editing ? moveToRole(player.id, option) : changeRole(player.id, option)}>{ROLE_LABELS[option]}</button>)}
+                        {(["rebound", "hold", "retreat"] as AttackerAction[]).map(option => { const blocked = action === option ? null : blockedReason(player, option); return <button key={option} type="button" className={`${action === option ? "active" : ""} ${blocked ? "is-blocked" : ""}`} aria-disabled={blocked ? true : undefined} title={blocked ?? (editing ? `Move ${surname(player.name)} to the best ${ROLE_LABELS[option]} spot they reach` : undefined)} onClick={() => { if (blocked) return; if (editing) moveToRole(player.id, option); else changeRole(player.id, option); }}>{ROLE_LABELS[option]}</button>; })}
                       </div>}
 
                     </div>;
@@ -530,4 +588,20 @@ export default function App() {
       </main>
     </div>
   );
+}
+
+// A small basketball beside the shooter's name.
+function BallIcon() {
+  return <svg className="shooter-ball" viewBox="0 0 16 16" width="12" height="12" role="img" aria-label="Shooter">
+    <title>Shooter</title>
+    <circle cx="8" cy="8" r="7" fill="#f08a3c" stroke="#2a1408" strokeWidth="1.2" />
+    <path d="M1 8h14M8 1v14M3.2 3.2c2.4 2.4 2.4 7.2 0 9.6M12.8 3.2c-2.4 2.4-2.4 7.2 0 9.6" fill="none" stroke="#2a1408" strokeWidth="1" />
+  </svg>;
+}
+
+// Who wins the rebound as a team, over each court.
+function TeamOdds({ attack }: { attack: number }) {
+  return <span className="team-odds" title="Chance each team gets the rebound, over the whole landing heatmap">
+    <b className="is-offense">Offense {Math.round(100 * attack)}%</b><b className="is-defense">Defense {100 - Math.round(100 * attack)}%</b>
+  </span>;
 }

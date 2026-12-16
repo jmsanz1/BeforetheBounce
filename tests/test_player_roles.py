@@ -473,3 +473,44 @@ def test_a_defender_is_never_dragged_away_from_the_rim():
     assert np.hypot(end[0] - HOOP_X_M, end[1]) <= start_gap + 1e-9
     vector = follow_answers(man_end[None, :], man_start, defender_start, np.zeros(2), 1.8)[0]
     assert np.hypot(vector[0] - HOOP_X_M, vector[1]) <= start_gap + 1e-9
+
+
+def test_a_defender_never_does_less_than_they_really_did():
+    """In Real play the tracked rim-time spot is a floor: a plan cannot take a crashing defender out."""
+    import numpy as np
+    from beforethebounce.landing import at_least_as_close
+    from beforethebounce.refine import follow_answers
+
+    crashed = (HOOP_X_M + 2.0, 1.0)
+    reached = float(np.hypot(2.0, 1.0))
+    # Projected out on the perimeter: they close in along their own line, as near as they really got.
+    pulled = np.array(at_least_as_close((HOOP_X_M + 7.0, 2.0), crashed))
+    assert np.isclose(np.hypot(pulled[0] - HOOP_X_M, pulled[1]), reached)
+    assert np.isclose(pulled[1] / (pulled[0] - HOOP_X_M), 2.0 / 7.0)
+    # Projected even closer than they really got: the projection stands.
+    closer = (HOOP_X_M + 1.0, 0.8)
+    assert at_least_as_close(closer, crashed) == closer
+    # No tracked spot (the Whiteboard): unchanged.
+    assert at_least_as_close((HOOP_X_M + 7.0, 2.0), None) == (HOOP_X_M + 7.0, 2.0)
+    assert at_least_as_close((HOOP_X_M + 7.0, 2.0), (np.nan, np.nan)) == (HOOP_X_M + 7.0, 2.0)
+    # The refinement's vectorised answer applies the same floor.
+    ends = follow_answers(
+        np.array([[HOOP_X_M + 8.0, 4.0]]), np.array([HOOP_X_M + 7.0, 4.0]), np.array([HOOP_X_M + 6.5, 3.5]),
+        np.zeros(2), 1.4, np.array(crashed),
+    )
+    assert np.isclose(np.hypot(ends[0][0] - HOOP_X_M, ends[0][1]), reached, atol=1e-6) or np.hypot(ends[0][0] - HOOP_X_M, ends[0][1]) < reached
+
+
+def test_a_goal_side_defender_is_not_run_past():
+    """A defender who starts nearer the rim than their man ends no farther from it than the man."""
+    import numpy as np
+    from beforethebounce.landing import defender_answer
+    from beforethebounce.refine import follow_answers
+
+    hoop = np.array([HOOP_X_M, 0.0])
+    man_start, defender_start = np.array([HOOP_X_M + 3.0, -6.5]), np.array([HOOP_X_M + 2.6, -5.6])
+    man_end = np.array([HOOP_X_M + 2.0, -4.0])
+    end = np.array(defender_answer(man_start, defender_start, man_end, 1.0, np.zeros(2)))
+    assert np.linalg.norm(end - hoop) <= np.linalg.norm(man_end - hoop) + 1e-6
+    vectorised = follow_answers(man_end[None, :], man_start, defender_start, np.zeros(2), 1.0)[0]
+    assert np.linalg.norm(vectorised - hoop) <= np.linalg.norm(man_end - hoop) + 1e-6

@@ -9,6 +9,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -52,7 +53,7 @@ from beforethebounce.designer import (  # noqa: E402
 from beforethebounce.explain import describe_plan  # noqa: E402
 from beforethebounce.kinematics import release_velocities, with_release_velocities  # noqa: E402
 from beforethebounce.release import release_position_advice  # noqa: E402
-from beforethebounce.simulation import rebound_simulation_payload  # noqa: E402
+from beforethebounce.simulation import observed_defender_ends, rebound_simulation_payload  # noqa: E402
 from beforethebounce.shotmap import shot_map  # noqa: E402
 from beforethebounce.opportunities import BEATS_REAL_BY, conversion_estimate, lifted_chance, real_play_points, recommend_model_plan  # noqa: E402
 from beforethebounce.landing import _release_velocity  # noqa: E402
@@ -162,6 +163,22 @@ def _add_edit_rules(payload: dict, recommendations: pd.DataFrame, velocities: di
     payload["reboundValue"] = float(value)
 
 
+def _with_defender_floors(choice_set: pd.DataFrame, shot_tracking: pd.DataFrame) -> dict[int, tuple[float, float]]:
+    """Hold each defender of a real play to at least what they really did.
+
+    Adds `x_floor`/`y_floor`, where the defender was when the ball reached the
+    rim, so a plan can never gain by taking defenders out of the rebound
+    (`landing.at_least_as_close`). The Whiteboard has no real play and no floor.
+    """
+    shooter = choice_set.loc[choice_set["shooter"] == 1]
+    fallback = estimated_rim_arrival_s(float(shooter["shot_distance_m"].iloc[0])) if len(shooter) else 1.2
+    floors = observed_defender_ends(shot_tracking, choice_set, fallback)
+    ids = choice_set["player_id"]
+    choice_set["x_floor"] = [floors.get(int(pid), (np.nan, np.nan))[0] if pd.notna(pid) else np.nan for pid in ids]
+    choice_set["y_floor"] = [floors.get(int(pid), (np.nan, np.nan))[1] if pd.notna(pid) else np.nan for pid in ids]
+    return floors
+
+
 @lru_cache(maxsize=128)
 def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = None, retreat: tuple[int, ...] = ()) -> dict:
     choices = _choices()
@@ -173,6 +190,7 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
     tracking = _game_tracking(game_id)
     shot_tracking = tracking[tracking["shot_frame"] == shot_frame].copy()
     surface, effective_samples, available_time_s = estimate_landing_surface(choices, shot_id)
+    floors = _with_defender_floors(choice_set, shot_tracking)
     # Every plan is moved to the spots worth most net points per miss, under the
     # rules Edit recommendation applies, and priced on where its players end.
     grid, value, slope, _ = _shot_map_inputs()
@@ -253,6 +271,9 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
     payload["realPlay"] = real_points
     payload["planPoints"] = manual_points if model_recommendation is None else model_recommendation["planPoints"]
     _add_edit_rules(payload, recommendations, velocities, table, value)
+    for player in payload["defenders"]:
+        if int(player["id"]) in floors:
+            player["floor"] = [float(v) for v in floors[int(player["id"])]]
     actual_landing = None
     if pd.notna(shooter["rebound_x_m"]) and pd.notna(shooter["rebound_y_m"]):
         actual_landing = [
@@ -717,6 +738,8 @@ def _release_advice(shot_id: str, rebounders: tuple[int, ...] | None, retreat: t
     if choice_set.empty:
         raise KeyError(shot_id)
     surface, _, available_time_s = estimate_landing_surface(choices, shot_id)
+    tracking = _game_tracking(int(choice_set["game_id"].iloc[0]))
+    _with_defender_floors(choice_set, tracking[tracking["shot_frame"] == int(choice_set["frame"].iloc[0])].copy())
     if rebounders is None and not retreat:
         # The same roles as the displayed plan, which is chosen on refined net points.
         grid, value, _, _ = _shot_map_inputs()

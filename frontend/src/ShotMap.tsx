@@ -36,6 +36,9 @@ function visibleBeside(point: Point, attackers: Point[]): Point {
 const FREE_THROW_X = -8.525;
 const BOARD_X = -13.2;
 
+/** Role lines as in Real play: crash within 4m of the rim, get back behind the 6.75m line. */
+const CRASH_LINE_M = 4;
+const BACK_LINE_M = 6.75;
 const ROLE_NAMES: Record<ShotMapRole, string> = { rebound: "Crash", hold: "Long rebound", retreat: "Get back" };
 // What each player is told, in a coach's words.
 const JOB_NAMES: Record<ShotMapJob, string> = {
@@ -257,6 +260,20 @@ export default function ShotMap() {
     if (!shownRoles.length) return;
     const next = [...shownRoles]; next[index] = role; setCustomRoles(next);
   };
+  // A role the run cannot complete still shows the move as far as it gets, and how much closer the start would need to be.
+  const shortOfRole = (index: number): string | null => {
+    const player = data?.attackers[index];
+    if (!player || player.role !== shownRoles[index]) return null;
+    const rim = Math.hypot(player.end[0] - HOOP_X, player.end[1]);
+    const depth = player.end[0] - HOOP_X;
+    const step = player.shooter ? " The shooter only takes a step or two after the shot: move the shot instead." : "";
+    const m = (value: number) => `${(Math.ceil(value * 10) / 10).toFixed(1)}m`;
+    if (player.role === "retreat" && depth < BACK_LINE_M - 0.05) return `Doesn't get back in time: stops ${m(BACK_LINE_M - depth)} short of the 6.75m line. Start them about ${m(BACK_LINE_M - depth)} further up the court and they make it.${step}`;
+    if (player.role === "rebound" && rim > CRASH_LINE_M + 0.05) return `Doesn't reach the rim in time: stops ${m(rim - CRASH_LINE_M)} outside the 4m line. Start them about ${m(rim - CRASH_LINE_M)} closer and they make it.${step}`;
+    if (player.role === "hold" && rim < CRASH_LINE_M - 0.05) return `Can't get out to a long rebound in time: stops ${m(CRASH_LINE_M - rim)} inside the 4m line.${step}`;
+    if (player.role === "hold" && depth > BACK_LINE_M + 0.05) return `Can't come in to a long rebound in time: stops ${m(depth - BACK_LINE_M)} behind the 6.75m line.${step}`;
+    return null;
+  };
   const recommended = data?.options.find((option) => option.rebounders === data.recommendedRebounders);
   // Per 100 misses: points the offensive rebounds bring, points the rival scores in transition, and the net.
   const gained = (option: ShotMapOption) => 100 * option.offensiveReboundChance * (data?.reboundValue ?? 1.12);
@@ -320,7 +337,10 @@ export default function ShotMap() {
             {shownRoles.map((role, index) => ({ role, index })).sort((a, b) => numberOf(a.index) - numberOf(b.index)).map(({ role, index }) => <div key={index} className="shotmap-role-row">
               <i>{numberOf(index)}</i>
               <div className="role-picker" role="group" aria-label={`Role for the ${numberOf(index)}`}>
-                {(["rebound", "hold", "retreat"] as ShotMapRole[]).map((option) => <button key={option} type="button" className={role === option ? "active" : ""} aria-pressed={role === option} onClick={() => setRole(index, option)}>{ROLE_NAMES[option]}</button>)}
+                {(["rebound", "hold", "retreat"] as ShotMapRole[]).map((option) => {
+                  const short = role === option ? shortOfRole(index) : null;
+                  return <button key={option} type="button" className={`${role === option ? "active" : ""}${short ? " is-short" : ""}`} aria-pressed={role === option} title={short ?? undefined} onClick={() => setRole(index, option)}>{short ? "⚠ " : ""}{ROLE_NAMES[option]}</button>;
+                })}
               </div>
             </div>)}
           </div>

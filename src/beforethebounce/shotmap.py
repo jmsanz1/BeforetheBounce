@@ -252,6 +252,13 @@ def _spread(points: list[tuple[float, float]], spacing: float) -> list[tuple[flo
     return [(float(x), float(y)) for x, y in out]
 
 
+# Depth a get-back short of its spot gives up to run in towards the middle.
+BACK_DEPTH_SLACK_M = 1.0
+
+# Where a long rebound stands, as Real play's hold zone (refine.HOLD_RIM_M up to 6 m).
+SHOOTER_HOLD_RIM_M = (4.5, 6.0)
+
+
 class _Planner:
     def __init__(self, contest: _Contest, shot, teammates, defenders, reach: float, shooter_back: bool, flight_s: float = 1.2):
         self.contest = contest
@@ -300,6 +307,22 @@ class _Planner:
 
     def reaches(self, start, spot) -> bool:
         return bool(self.run(start, [spot])[0] <= self.reach + 1e-6)
+
+    def back_toward(self, start, spot) -> tuple[float, float]:
+        """Getting back: the spot when it is in reach; otherwise as far up the court as the run allows.
+
+        Cutting diagonally to a central spot that cannot be reached left a corner
+        player in the lane, nearer a long rebound than back; straight up their
+        own lane left them standing on the sideline. Short of the spot, they run
+        back and in towards the middle: the most central run that gives up at
+        most BACK_DEPTH_SLACK_M of the deepest one.
+        """
+        if self.reaches(start, spot):
+            return float(spot[0]), float(spot[1])
+        ends = [self.toward(start, (float(spot[0]), float(start[1]) + share * (float(spot[1]) - float(start[1]))))
+                for share in np.linspace(0.0, 1.0, 11)]
+        deepest = max(end[0] for end in ends)
+        return min((end for end in ends if end[0] >= deepest - BACK_DEPTH_SLACK_M), key=lambda end: abs(end[1]))
 
     def toward(self, start, target) -> tuple[float, float]:
         """As far towards `target` as the run allows, going round the defenders."""
@@ -449,7 +472,7 @@ class _Planner:
         for spot, index in zip(safety, back_order[:back]):
             # Back towards the middle, never out to a sideline; the shooter only takes a step or two.
             start, spot = attackers[index]["start"], _central(attackers[index]["start"], spot)
-            end = _toward(start, spot, SHOOTER_STEP_M) if index == 0 else self.toward(start, spot)
+            end = _toward(start, spot, SHOOTER_STEP_M) if index == 0 else self.back_toward(start, spot)
             attackers[index] = {**attackers[index], "role": "retreat", "end": end}
 
         # While rebounders are chosen, the others already stand where a hold
@@ -511,8 +534,15 @@ class _Planner:
         for spot, index in zip(safety * 2, backs):
             # The shooter only takes a step or two, whatever the coach asks of them.
             spot = _central(starts[index], spot)
-            end = _toward(starts[index], spot, SHOOTER_STEP_M) if index == 0 else self.toward(starts[index], spot)
+            end = _toward(starts[index], spot, SHOOTER_STEP_M) if index == 0 else self.back_toward(starts[index], spot)
             attackers[index] = {**attackers[index], "role": "retreat", "end": end}
+        if roles[0] == "hold":
+            # A long rebound for the shooter too: a step or two into the 4.5-6 m band, along their line to the rim.
+            rim = math.dist(self.shot, HOOP)
+            if rim > 1e-9:
+                wanted = min(max(rim, SHOOTER_HOLD_RIM_M[0]), SHOOTER_HOLD_RIM_M[1])
+                spot = (HOOP[0] + (self.shot[0] - HOOP[0]) * wanted / rim, HOOP[1] + (self.shot[1] - HOOP[1]) * wanted / rim)
+                attackers[0] = {**attackers[0], "end": clear_of_the_rim(*_toward(self.shot, spot, SHOOTER_STEP_M))}
         if roles[0] == "rebound":
             end = self.shooter_end()
             if math.dist(end, HOOP) > CRASH_RADIUS_M:
