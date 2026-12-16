@@ -96,4 +96,4 @@ Code is released under the MIT License ([LICENSE.md](LICENSE.md)). Credit: Skill
 - [Model review and roadmap](docs/MODEL_REVIEW.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Competition submission checklist](docs/COMPETITION.md)
-- [Decision log](docs/DECISIONS.md) · [Lessons learned](docs/LESSONS.md) · [Changelog](CHANGELOG.md)
+- [Decision log](docs/DECISIONS.md) · [Changelog](CHANGELOG.md)

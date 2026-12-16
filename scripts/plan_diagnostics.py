@@ -1,6 +1,6 @@
 """Summarize the automatic plan over the first catalog shots, without the API.
 
-Prints the figures that docs/PROJECT_STATE.md tracks between model changes:
+Prints the figures worth tracking between model changes:
 the rebounder-count distribution, the accumulation curve (expected offensive
 rebound by number of rebounders), and the inside position each matched pair
 gains or loses between release and the plan's endpoints.

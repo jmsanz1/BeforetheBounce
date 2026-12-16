@@ -75,4 +75,4 @@ This file records durable choices that future work should not silently reverse. 
 - 2026-10-05: Reversal of the earlier four-player cap and fixed one-second shooter delay: all five attackers are eligible, and the shooter delay is half the release-time flight estimate.
 - 2026-10-04: Evaluate opportunities on observed defensive rebounds only, but retain both outcomes in training/reference data. Report heuristic expected opportunities and signed gains versus an explicit holding-position baseline, never guaranteed or causal conversions.
 
-If new evidence or competition requirements justify a reversal, update the implementation, this entry, `PROJECT_STATE.md`, and the methodology in the same milestone. Do not preserve an obsolete decision merely for historical consistency; Git retains its earlier form.
+If new evidence or competition requirements justify a reversal, update the implementation, this entry and the methodology in the same milestone. Do not preserve an obsolete decision merely for historical consistency; Git retains its earlier form.
