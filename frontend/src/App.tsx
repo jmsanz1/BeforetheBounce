@@ -427,7 +427,19 @@ export default function App() {
     const why = favorite.reasons.length ? `${runner}: ${favorite.reasons.join(", and ")}.` : runner ? `${runner}, about even.` : "";
     return [head, why] as const;
   }, [displayed]);
-  const planSummary = displayed && <>
+  // No plan beats what was done: the cards show the real play alone, and say so. Editing still compares.
+  const planSummary = displayed && realWasFine && realPoints ? <>
+    <div className="plan-headline is-real-best">
+      <span className="plan-headline-caption">Real play</span>
+      <div><span className="eyebrow">Offensive rebound</span><strong>{`${Math.round(100 * realPoints.chance)}%`}</strong></div>
+      <div><span className="eyebrow">Conceded in transition</span><strong>{Math.round(100 * realPoints.transitionPointsPerMiss)}</strong><small>pts per 100 misses</small></div>
+      <div><span className="eyebrow">Net points</span><strong>{signed(100 * realPoints.netPerMiss)}</strong><small>pts per 100 misses</small></div>
+      <div><span className="eyebrow">Landing area covered</span><strong>{`${Math.round(100 * (realCoverage?.attack ?? 0))}%`}</strong></div>
+    </div>
+    <div className="plan-text">
+      <p className="plan-action"><strong>Real play is already the best.</strong> No plan the model can build is worth more net points on this miss, so nothing changes. The court on the right is the model's best plan, for comparison; ✎ Edit positions still lets you try your own.</p>
+    </div>
+  </> : displayed && <>
     <div className="plan-headline">
       <span className="plan-headline-caption">Real play<i aria-hidden="true">→</i>{roles || ends ? "your plan" : "plan"}</span>
       <div><span className="eyebrow">Offensive rebound</span><strong className={realChance != null && offensiveRebound != null && offensiveRebound - realChance > 0.005 ? "is-gain" : ""}>{realChance == null ? "" : `${Math.round(100 * realChance)}% → `}{offensiveRebound == null ? "—" : `${Math.round(100 * offensiveRebound)}%`}</strong></div>
@@ -464,7 +476,7 @@ export default function App() {
                   <header className="real-play-pair-heading">
                     <div className="real-play-court-heading"><h2>Real play</h2>{realChance != null && <TeamOdds attack={realChance} />}</div>
                     <div className="plan-mode-slot" aria-hidden="true" />
-                    <div className="real-play-court-heading"><h2>{roles || ends ? "Your plan" : "Recommended positioning"}</h2>{offensiveRebound != null && <TeamOdds attack={offensiveRebound} />}{ends && <button type="button" className="plan-edit-reset" onClick={() => setEdits(null)}>↺ Model spots</button>}</div>
+                    <div className="real-play-court-heading"><h2>{roles || ends ? "Your plan" : realWasFine ? "Model's best plan" : "Recommended positioning"}</h2>{offensiveRebound != null && <TeamOdds attack={offensiveRebound} />}{ends && <button type="button" className="plan-edit-reset" onClick={() => setEdits(null)}>↺ Model spots</button>}</div>
                   </header>
                   <div className="real-play-pair">
                     <ReboundCanvas key="real-actual" data={observed ?? analysis} mode="actual" presentation={comparisonPresentation} movement="actual" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onClockChange={setComparisonShotClock} onPhaseChange={setComparisonPhase} onPlaybackStateChange={setComparisonRunning} match={match} shares={realPoints?.shares} />
