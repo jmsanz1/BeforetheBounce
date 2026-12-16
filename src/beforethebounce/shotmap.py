@@ -24,9 +24,9 @@ release. The module returns
 The number of rebounders counts everyone at the rim, the shooter included.
 The shooter is never sent, though: having just landed from the shot, they move
 at most `SHOOTER_STEP_M`, so they are at the rim only after a close shot, and
-then the user's number sends one teammate fewer. A shooter in the corner
-holds; one shooting from the front, beyond `SHOOTER_BACK_MIN_M`, is the natural
-player to get back.
+then the user's number sends one teammate fewer. A shooter on a wing or
+in the corner holds; one shooting from the top, beyond `SHOOTER_BACK_MIN_M`, is
+the natural player to get back (both rules shared with Real play, in `landing`).
 
 Players run as little as the plan allows: every meter must buy
 `MOVE_PENALTY_PER_M` of rebound chance, and the chosen spots go to the
@@ -47,8 +47,13 @@ import pandas as pd
 
 from .contest import contest_features, load_coefficients, win_probabilities
 from .designer import classify_shot
-from .kinematics import MAX_SPEED_M_S
-from .landing import HOOP_X_M, _boxout_point, clear_of_the_rim, estimate_landing_surface_at, estimated_rim_arrival_s
+from .kinematics import DEFENDER_EXTRA_REACTION_S, MAX_SPEED_M_S
+from .landing import (
+    HOOP_X_M, SHOOTER_BACK_MIN_M, SHOOTER_STEP_M, clear_of_the_rim, defender_answer, estimate_landing_surface_at,
+    estimated_rim_arrival_s, shooter_can_get_back,
+)
+from .opportunities import EVIDENCE_MAX_REBOUNDERS, NET_GAP, PREFERRED_MAX, PREFERRED_MIN
+from .refine import route_costs
 
 BASELINE_X_M = -14.325
 HALF_WIDTH_M = 7.62
@@ -59,15 +64,14 @@ CRASH_RADIUS_M = 4.0
 # A player starting from a standstill covers about three quarters of what top
 # speed would give over the ball's flight.
 ACCELERATION_SHARE = 0.75
-# The shooter lands from the shot and can take this much of a step at most.
-SHOOTER_STEP_M = 2.0
-# A shot from at least this far out, outside the corners, leaves the shooter
-# facing the play and best placed to get back.
-SHOOTER_BACK_MIN_M = 5.0
 # A player back heads for this spot, this far from the rim along the court: a
 # step above the top of the arc, past the three-point line.
 SAFETY_DEPTH_M = 8.0
-MIN_SEPARATION_M = 1.4
+# Two rebounders stay at least this far apart, as in Real play.
+MIN_SEPARATION_M = 1.5
+# The heatmap uses only misses shot within this distance of the shot (more only
+# where fewer than 20 are there), so it describes this spot, not the whole half.
+ORIGIN_RADIUS_M = 2.5
 # A hold player does not stay parked on the perimeter: they move to a balance
 # spot this far from the rim, part of the way towards the middle, where long
 # rebounds fall and the way back is short.
@@ -79,13 +83,19 @@ MOVE_PENALTY_PER_M = 0.02
 # A rebounder and a hold teammate swap jobs when that cuts the running and
 # costs less rebound chance than the model can tell apart.
 SWAP_TOLERANCE = 0.02
-BOXOUT_DEPTH_M = 0.75
 # Off a hold player, the defender sinks this share of the way to the rim.
 HOLD_SINK_SHARE = 0.35
 # Off a player who runs back, the defender stays in the paint as help.
 SAG_SHARE = 0.4
-# The recommendation: fewest teammates within this much net per miss of the best.
-NEAR_BEST_NET = 0.02
+# Two defenders never end closer than this: bodies, not points.
+DEFENDER_SPACING_M = 1.0
+# The chosen spots go to whoever wins most rebound with them; among hands
+# within this much rebound chance of the best, the one with least running.
+ASSIGN_TOLERANCE = 0.01
+# The recommendation picks as Real play does (opportunities.py): the most net
+# points per miss, the fewest at the rim among plans within NET_GAP of it, and
+# never more at the rim than the games show (EVIDENCE_MAX_REBOUNDERS).
+NEAR_BEST_NET = NET_GAP
 # Rebounders stand on the landing cells that hold this share of the misses,
 # within this gap of one, and no further behind the rim than this.
 HEAT_COVER_SHARE = 0.75
@@ -120,6 +130,12 @@ def _toward(point, target, distance: float) -> tuple[float, float]:
     return float(point[0] + share * (target[0] - point[0])), float(point[1] + share * (target[1] - point[1]))
 
 
+def _central(start, spot) -> tuple[float, float]:
+    """A get-back spot that never takes the player nearer a sideline than they started."""
+    limit = abs(float(start[1]))
+    return float(spot[0]), float(math.copysign(min(abs(float(spot[1])), limit), float(spot[1])))
+
+
 def _clamp(point) -> tuple[float, float]:
     return (
         float(np.clip(point[0], BASELINE_X_M + 0.2, -0.2)),
@@ -147,10 +163,6 @@ def _shot_type_near(choices: pd.DataFrame, x_m: float, y_m: float, three: bool) 
     if len(near):
         return str(near.value_counts().idxmax())
     return "catchAndShoot" if three else "layup"
-
-
-def shooter_can_get_back(region: str, distance_m: float) -> bool:
-    return "corner" not in region and distance_m >= SHOOTER_BACK_MIN_M
 
 
 def _rebound_spots() -> np.ndarray:
@@ -200,25 +212,56 @@ class _Contest:
         return probabilities[: len(attackers)] @ self.mass
 
 
-def _defender_end(defender_start, attacker: dict, reach: float) -> tuple[float, float]:
-    """Where a defender gets to by the time the ball reaches the rim, reacting to their attacker."""
-    end = attacker["end"]
-    if attacker["role"] == "rebound" or math.dist(end, HOOP) <= CRASH_RADIUS_M:
-        target = _boxout_point(end[0], end[1], BOXOUT_DEPTH_M)
-    elif attacker["role"] == "retreat":
+def _defender_end(defender_start, attacker: dict, reach: float, flight_s: float) -> tuple[float, float]:
+    """Where a defender gets to by the time the ball reaches the rim, reacting to their attacker.
+
+    Against a rebounder or a long rebounder, Real play's own rule
+    (`landing.defender_answer`): they notice the run a moment late and close
+    towards the spot between their man and the rim while the ball flies. They
+    run at the attackers' pace, `reach`, less the measured 0.125 s they react
+    after them, so a defender who starts goal-side keeps it as in the tracking.
+    Off a player who gets back, they stay in the paint as help.
+    """
+    if attacker["role"] == "retreat" and math.dist(attacker["end"], HOOP) > CRASH_RADIUS_M:
+        end = attacker["end"]
         target = clear_of_the_rim(HOOP_X_M + SAG_SHARE * (end[0] - HOOP_X_M), SAG_SHARE * end[1])
-    else:
-        target = clear_of_the_rim(end[0] + HOLD_SINK_SHARE * (HOOP_X_M - end[0]), end[1] * (1 - HOLD_SINK_SHARE))
-    return clear_of_the_rim(*_toward(defender_start, target, reach))
+        return clear_of_the_rim(*_toward(defender_start, target, reach))
+    return defender_answer(np.asarray(attacker["start"], dtype=float), np.asarray(defender_start, dtype=float),
+                           np.asarray(attacker["end"], dtype=float), flight_s,
+                           pursuit_m=reach * max(flight_s - DEFENDER_EXTRA_REACTION_S, 0.0) / max(flight_s, 1e-9))
+
+
+def _spread(points: list[tuple[float, float]], spacing: float) -> list[tuple[float, float]]:
+    """Push apart any two defenders closer than `spacing`, half each way, then keep them off the rim."""
+    out = np.array(points, dtype=float)
+    for _ in range(12):
+        moved = False
+        for i, j in itertools.combinations(range(len(out)), 2):
+            gap = out[j] - out[i]
+            length = float(np.linalg.norm(gap))
+            if length >= spacing - 1e-6:
+                continue
+            direction = gap / length if length > 1e-9 else np.array([0.0, 1.0])
+            push = 0.5 * (spacing - length) * direction
+            out[i] -= push
+            out[j] += push
+            moved = True
+        out = np.array([_clamp(clear_of_the_rim(*point)) for point in out])
+        if not moved:
+            break
+    return [(float(x), float(y)) for x, y in out]
 
 
 class _Planner:
-    def __init__(self, contest: _Contest, shot, teammates, defenders, reach: float, shooter_back: bool):
+    def __init__(self, contest: _Contest, shot, teammates, defenders, reach: float, shooter_back: bool, flight_s: float = 1.2):
         self.contest = contest
         self.shot = tuple(shot)
         self.teammates = [tuple(point) for point in teammates]
         self.defender_starts = [tuple(point) for point in defenders]
         self.reach = reach
+        self.flight_s = flight_s
+        self.defender_array = np.array(self.defender_starts, dtype=float)
+        self._matchups = {tuple(np.round(point, 4)): index for index, point in enumerate([self.shot, *self.teammates])}
         self.shooter_back = shooter_back
         everywhere = _rebound_spots()
         self.front_spots = everywhere[everywhere[:, 0] >= HOOP_X_M - BEHIND_RIM_M]
@@ -244,15 +287,58 @@ class _Planner:
 
     def spots_for(self, start) -> np.ndarray:
         """The heat spots this player reaches in time, or, when none, any reachable spot in front of the rim."""
-        reach = lambda spots: spots[np.hypot(spots[:, 0] - start[0], spots[:, 1] - start[1]) <= self.reach]  # noqa: E731
+        reach = lambda spots: spots[self.run(start, spots) <= self.reach + 1e-6] if len(spots) else spots  # noqa: E731
         near = reach(self.rebound_spots)
         return near if len(near) else reach(self.front_spots)
 
+    def run(self, start, spots) -> np.ndarray:
+        """Meters each run costs: the straight line, the way round the defenders and a share of the contact, as in Real play."""
+        start = np.asarray(start, dtype=float)
+        spots = np.asarray(spots, dtype=float).reshape(-1, 2)
+        matchup = self._matchups.get(tuple(np.round(start, 4)), -1)
+        return np.linalg.norm(spots - start, axis=1) + route_costs(start, spots, self.defender_array, matchup)
+
+    def reaches(self, start, spot) -> bool:
+        return bool(self.run(start, [spot])[0] <= self.reach + 1e-6)
+
+    def toward(self, start, target) -> tuple[float, float]:
+        """As far towards `target` as the run allows, going round the defenders."""
+        if self.reaches(start, target):
+            return float(target[0]), float(target[1])
+        start_array, target_array = np.asarray(start, dtype=float), np.asarray(target, dtype=float)
+        line = start_array + np.linspace(0.0, 1.0, 41)[:, None] * (target_array - start_array)
+        ok = np.nonzero(self.run(start, line) <= self.reach + 1e-6)[0]
+        point = line[ok[-1]] if len(ok) else start_array
+        return float(point[0]), float(point[1])
+
     def defenders_for(self, attackers: list[dict]) -> list[dict]:
-        return [
-            {"start": start, "end": _defender_end(start, attacker, self.reach)}
-            for start, attacker in zip(self.defender_starts, attackers)
-        ]
+        ends = _spread([_defender_end(start, attacker, self.reach, self.flight_s) for start, attacker in zip(self.defender_starts, attackers)], DEFENDER_SPACING_M)
+        return [{"start": start, "end": end} for start, end in zip(self.defender_starts, ends)]
+
+    def best_hands(self, attackers: list[dict], movable: list[int]) -> list[dict]:
+        """Hand the chosen spots to the teammates who win most rebound with them; among near ties, the least running.
+
+        Usually every hand wins about the same and the shortest runs take the
+        spots, so the nearest players fill the heat. A player their defender
+        shuts out gives way to a free teammate even if that one runs further.
+        """
+        if len(movable) < 2:
+            return attackers
+        spots = [(attackers[index]["end"], attackers[index]["role"]) for index in movable]
+        fits = {(index, choice): self.reaches(attackers[index]["start"], spots[choice][0]) for index in movable for choice in range(len(spots))}
+        options = []
+        for order in itertools.permutations(range(len(spots))):
+            if not all(fits[index, choice] for index, choice in zip(movable, order)):
+                continue
+            trial = [*attackers]
+            for index, choice in zip(movable, order):
+                trial[index] = {**attackers[index], "end": spots[choice][0], "role": spots[choice][1]}
+            running = sum(math.dist(trial[index]["start"], trial[index]["end"]) ** 2 for index in movable)
+            options.append((self.chance(trial)[0], running, trial))
+        if not options:
+            return attackers
+        top = max(option[0] for option in options)
+        return min((option for option in options if option[0] >= top - ASSIGN_TOLERANCE), key=lambda option: option[1])[2]
 
     def chance(self, attackers: list[dict]) -> tuple[float, np.ndarray, list[dict]]:
         defenders = self.defenders_for(attackers)
@@ -281,7 +367,7 @@ class _Planner:
     def _rough_balance(self, start) -> tuple[float, float]:
         angle = math.atan2(start[1], start[0] - HOOP_X_M) * (1 - HOLD_CENTERING[1])
         target = (HOOP_X_M + HOLD_DEPTHS_M[1] * math.cos(angle), HOLD_DEPTHS_M[1] * math.sin(angle))
-        return _clamp(_toward(start, target, self.reach))
+        return _clamp(self.toward(start, target))
 
     def _balance_spot(self, attackers: list[dict], index: int) -> tuple[float, float] | None:
         """The hold spot that adds most: 4.5-6m out, more central than the release, off the crash zone."""
@@ -292,8 +378,8 @@ class _Planner:
             for centering in HOLD_CENTERING:
                 target_angle = angle * (1 - centering)
                 target = (HOOP_X_M + depth * math.cos(target_angle), depth * math.sin(target_angle))
-                spot = _clamp(_toward(start, target, self.reach))
-                if math.dist(spot, HOOP) < CRASH_RADIUS_M + 0.3:
+                spot = _clamp(self.toward(start, target))
+                if math.dist(spot, HOOP) < CRASH_RADIUS_M + 0.5:  # as refine.HOLD_RIM_M
                     continue
                 if any(math.dist(spot, other["end"]) < MIN_SEPARATION_M for position, other in enumerate(attackers) if position != index):
                     continue
@@ -303,6 +389,44 @@ class _Planner:
                 if value > best_value:
                     best, best_value = spot, value
         return best
+
+    def _open_spots(self, attackers: list[dict], index: int) -> list[tuple[float, float]]:
+        """Spots a hold teammate reaches that keep clear of the rebounders and of their runs."""
+        start = attackers[index]["start"]
+        out = []
+        for spot in self.spots_for(start):
+            if not self.reaches(start, spot):
+                continue
+            if any(math.dist(spot, other["end"]) < MIN_SEPARATION_M for other in attackers if other["role"] == "rebound"):
+                continue
+            if any(_crosses(start, spot, other["start"], other["end"], PATH_CLEARANCE_M) for other in attackers[1:] if other["role"] == "rebound"):
+                continue
+            out.append((float(spot[0]), float(spot[1])))
+        return out
+
+    def _pick_rebounders(self, attackers: list[dict], sent: int, constrained_first: bool) -> list[dict] | None:
+        for _ in range(sent):
+            free = [index for index in range(1, 5) if attackers[index]["role"] == "hold"]
+            options = {index: self._open_spots(attackers, index) for index in free}
+            if constrained_first:
+                open_ones = [index for index in free if options[index]]
+                if not open_ones:
+                    return None
+                fewest = min(len(options[index]) for index in open_ones)
+                options = {index: spots for index, spots in options.items() if len(spots) == fewest}
+            best, best_value = None, -math.inf
+            for index, spots in options.items():
+                start = attackers[index]["start"]
+                for spot in spots:
+                    trial = [*attackers]
+                    trial[index] = {**attackers[index], "role": "rebound", "end": spot}
+                    value = self.chance(trial)[0] - MOVE_PENALTY_PER_M * math.dist(start, spot)
+                    if value > best_value:
+                        best, best_value = trial, value
+            if best is None:
+                return None
+            attackers = best
+        return attackers
 
     def plan(self, rebounders: int) -> list[dict] | None:
         """Attackers in fixed order (shooter first) with `rebounders` at the rim, shooter included, or None."""
@@ -323,7 +447,10 @@ class _Planner:
         # Who gets back: a shooter facing the play first, then the deepest teammates.
         back_order = ([0] if self.shooter_back else []) + sorted(range(1, 5), key=lambda index: -attackers[index]["start"][0])
         for spot, index in zip(safety, back_order[:back]):
-            attackers[index] = {**attackers[index], "role": "retreat", "end": _toward(attackers[index]["start"], spot, self.reach)}
+            # Back towards the middle, never out to a sideline; the shooter only takes a step or two.
+            start, spot = attackers[index]["start"], _central(attackers[index]["start"], spot)
+            end = _toward(start, spot, SHOOTER_STEP_M) if index == 0 else self.toward(start, spot)
+            attackers[index] = {**attackers[index], "role": "retreat", "end": end}
 
         # While rebounders are chosen, the others already stand where a hold
         # player goes, so a teammate under the rim is not counted twice: as
@@ -339,33 +466,20 @@ class _Planner:
             free = [index for index in range(1, 5) if attackers[index]["role"] == "hold"]
             nearest = min(free, key=lambda index: math.dist(attackers[index]["start"], self.peak), default=None)
             if nearest is not None:
-                end = clear_of_the_rim(*_toward(attackers[nearest]["start"], self.peak, self.reach))
+                end = clear_of_the_rim(*self.toward(attackers[nearest]["start"], self.peak))
                 if math.dist(end, HOOP) <= CRASH_RADIUS_M:
                     attackers[nearest] = {**attackers[nearest], "role": "rebound", "end": end, "peak": True}
                     sent -= 1
 
         # Rebounders one at a time: the teammate and reachable spot that add the most.
-        for _ in range(sent):
-            best, best_value = None, -math.inf
-            for index in range(1, 5):
-                if attackers[index]["role"] != "hold":
-                    continue
-                start = attackers[index]["start"]
-                for spot in self.spots_for(start):
-                    if math.dist(start, spot) > self.reach:
-                        continue
-                    if any(math.dist(spot, other["end"]) < MIN_SEPARATION_M for other in attackers if other["role"] == "rebound"):
-                        continue
-                    if any(_crosses(start, spot, other["start"], other["end"], PATH_CLEARANCE_M) for other in attackers[1:] if other["role"] == "rebound"):
-                        continue
-                    trial = [*attackers]
-                    trial[index] = {**attackers[index], "role": "rebound", "end": (float(spot[0]), float(spot[1]))}
-                    value = self.chance(trial)[0] - MOVE_PENALTY_PER_M * math.dist(start, spot)
-                    if value > best_value:
-                        best, best_value = trial, value
-            if best is None:
-                return None
-            attackers = best
+        # When that leaves the last one nowhere to go, the teammate with the
+        # fewest open spots picks first instead.
+        chosen = self._pick_rebounders(attackers, sent, constrained_first=False)
+        if chosen is None:
+            chosen = self._pick_rebounders(attackers, sent, constrained_first=True)
+        if chosen is None:
+            return None
+        attackers = chosen
 
         # Hold teammates leave the corners and the paint for a balance spot. One
         # who cannot get out of the crash zone in time makes this number impossible.
@@ -376,7 +490,8 @@ class _Planner:
             if spot is None:
                 return None
             attackers[index] = {**attackers[index], "end": spot}
-        return _shortest_moves(self._fewer_runs(attackers), self.reach)
+        attackers = self._fewer_runs(attackers)
+        return self.best_hands(attackers, [index for index in range(1, 5) if attackers[index]["role"] in ("rebound", "hold") and not attackers[index].get("peak")])
 
     def plan_with_roles(self, roles: list[str]) -> list[dict]:
         """The coach's own roles, shooter first: each player does the chosen job as well as the flight allows.
@@ -394,29 +509,54 @@ class _Planner:
         ]
         backs = sorted((index for index, role in enumerate(roles) if role == "retreat"), key=lambda index: -starts[index][0])
         for spot, index in zip(safety * 2, backs):
-            attackers[index] = {**attackers[index], "role": "retreat", "end": _toward(starts[index], spot, self.reach)}
+            # The shooter only takes a step or two, whatever the coach asks of them.
+            spot = _central(starts[index], spot)
+            end = _toward(starts[index], spot, SHOOTER_STEP_M) if index == 0 else self.toward(starts[index], spot)
+            attackers[index] = {**attackers[index], "role": "retreat", "end": end}
         if roles[0] == "rebound":
             end = self.shooter_end()
             if math.dist(end, HOOP) > CRASH_RADIUS_M:
-                end = clear_of_the_rim(*_toward(self.shot, HOOP, self.reach))
+                end = clear_of_the_rim(*_toward(self.shot, HOOP, SHOOTER_STEP_M))
             attackers[0] = {**attackers[0], "role": "rebound", "end": end}
-        for index in (index for index in range(1, 5) if roles[index] == "rebound"):
-            start, best, best_value = starts[index], None, -math.inf
-            for spot in self.spots_for(start):
-                if math.dist(start, spot) > self.reach:
-                    continue
-                if any(math.dist(spot, other["end"]) < MIN_SEPARATION_M for other in attackers if other["role"] == "rebound"):
-                    continue
-                trial = [*attackers]
-                trial[index] = {**attackers[index], "role": "rebound", "end": (float(spot[0]), float(spot[1]))}
-                value = self.chance(trial)[0] - MOVE_PENALTY_PER_M * math.dist(start, spot)
-                if value > best_value:
-                    best, best_value = trial[index]["end"], value
-            end = best if best is not None else clear_of_the_rim(*_toward(start, HOOP, self.reach))
-            attackers[index] = {**attackers[index], "role": "rebound", "end": end}
+        # As in the model's plan: the likeliest spot to the nearest rebounder,
+        # then, one at a time, the rebounder and spot that add the most.
+        waiting = [index for index in range(1, 5) if roles[index] == "rebound"]
+        for index in waiting:
+            attackers[index] = {**attackers[index], "end": self._rough_balance(starts[index])}
+        covered = attackers[0]["role"] == "rebound" and math.dist(attackers[0]["end"], self.peak) <= PEAK_COVERED_M
+        if waiting and not covered:
+            nearest = min(waiting, key=lambda index: math.dist(starts[index], self.peak))
+            end = clear_of_the_rim(*self.toward(starts[nearest], self.peak))
+            if math.dist(end, HOOP) <= CRASH_RADIUS_M:
+                attackers[nearest] = {**attackers[nearest], "role": "rebound", "end": end, "peak": True}
+                waiting.remove(nearest)
+        while waiting:
+            best, best_value = None, -math.inf
+            for index in waiting:
+                start = starts[index]
+                for spot in self.spots_for(start):
+                    if any(math.dist(spot, other["end"]) < MIN_SEPARATION_M for other in attackers if other["role"] == "rebound"):
+                        continue
+                    if any(_crosses(start, spot, other["start"], other["end"], PATH_CLEARANCE_M) for other in attackers[1:] if other["role"] == "rebound"):
+                        continue
+                    trial = [*attackers]
+                    trial[index] = {**attackers[index], "role": "rebound", "end": (float(spot[0]), float(spot[1]))}
+                    value = self.chance(trial)[0] - MOVE_PENALTY_PER_M * math.dist(start, spot)
+                    if value > best_value:
+                        best, best_value = (index, trial[index]), value
+            if best is None:
+                # No free spot left that keeps the spacing: the rest head for the rim.
+                for index in waiting:
+                    attackers[index] = {**attackers[index], "role": "rebound", "end": clear_of_the_rim(*self.toward(starts[index], HOOP))}
+                break
+            attackers[best[0]] = best[1]
+            waiting.remove(best[0])
         for index in (index for index in range(1, 5) if roles[index] == "hold"):
             spot = self._balance_spot(attackers, index)
             attackers[index] = {**attackers[index], "end": spot if spot is not None else starts[index]}
+        # Spots go to whoever wins most with them, the roles the coach set unchanged.
+        for role in ("rebound", "hold"):
+            attackers = self.best_hands(attackers, [index for index in range(1, 5) if roles[index] == role and not attackers[index].get("peak")])
         return attackers
 
     def _fewer_runs(self, attackers: list[dict]) -> list[dict]:
@@ -437,7 +577,7 @@ class _Planner:
                     # The holder takes the rebound spot that suits them best, not the old one.
                     start, best_spot, best_score = attackers[holder]["start"], None, -math.inf
                     for spot in self.spots_for(start):
-                        if math.dist(start, spot) > self.reach:
+                        if not self.reaches(start, spot):
                             continue
                         if any(math.dist(spot, other["end"]) < MIN_SEPARATION_M for position, other in enumerate(trial) if position != holder and other["role"] == "rebound"):
                             continue
@@ -456,36 +596,6 @@ class _Planner:
                     if value >= base - SWAP_TOLERANCE and running(trial) < running(attackers) - 1e-6:
                         attackers, base, improved = trial, value, True
         return attackers
-
-
-def _shortest_moves(attackers: list[dict], reach: float) -> list[dict]:
-    """Hand the chosen rebound and hold spots to the teammates who get there with the least running.
-
-    The plan picks spots; who takes which is then the assignment with the
-    smallest sum of squared distances, within reach. Squared distances never
-    pick two paths that cross when swapping them is shorter, so a player under
-    the rim stays near it and a shooter on the arc takes the spot further out.
-    Players getting back keep their run.
-    """
-    movable = [index for index in range(1, len(attackers)) if attackers[index]["role"] in ("rebound", "hold") and not attackers[index].get("peak")]
-    spots = [(attackers[index]["end"], attackers[index]["role"]) for index in movable]
-    best, best_cost = None, math.inf
-    for order in itertools.permutations(range(len(spots))):
-        cost = 0.0
-        for index, choice in zip(movable, order):
-            gap = math.dist(attackers[index]["start"], spots[choice][0])
-            if gap > reach + 1e-6:
-                cost = math.inf
-                break
-            cost += gap * gap
-        if cost < best_cost - 1e-9:
-            best, best_cost = order, cost
-    if best is None:
-        return attackers
-    out = [*attackers]
-    for index, choice in zip(movable, best):
-        out[index] = {**attackers[index], "end": spots[choice][0], "role": spots[choice][1]}
-    return out
 
 
 # A transition cell measured on fewer misses than this is too thin to price a plan.
@@ -553,7 +663,8 @@ def _calibrate(chances: dict[int, float], slope: float | None, anchor_logit: flo
     if slope is None or len(chances) < 2:
         return dict(chances)
     if anchor_logit is not None:
-        return {count: 1 / (1 + math.exp(-(anchor_logit + offset + slope * (count - CALIBRATION_ANCHOR_CRASHERS)))) for count in chances}
+        calibrated = {count: 1 / (1 + math.exp(-(anchor_logit + offset + slope * (count - CALIBRATION_ANCHOR_CRASHERS)))) for count in chances}
+        return _beyond_the_data(calibrated, chances)
     counts = sorted(count for count in chances if count >= 1) or sorted(chances)
     if len(counts) >= 2:
         xs = np.array(counts, dtype=float)
@@ -563,7 +674,25 @@ def _calibrate(chances: dict[int, float], slope: float | None, anchor_logit: flo
         model_slope = 0.0
     anchor = CALIBRATION_ANCHOR_CRASHERS
     shift = slope - model_slope
-    return {count: 1 / (1 + math.exp(-(_logit(chance) + shift * (count - anchor)))) for count, chance in chances.items()}
+    calibrated = {count: 1 / (1 + math.exp(-(_logit(chance) + shift * (count - anchor)))) for count, chance in chances.items()}
+    return _beyond_the_data(calibrated, chances)
+
+
+# The observed lift per crasher is measured from 0-1 to 3+ crashers; past three
+# the games have too few plays to say more, so it stops there.
+OBSERVED_LIFT_MAX_CRASHERS = EVIDENCE_MAX_REBOUNDERS
+
+
+def _beyond_the_data(calibrated: dict[int, float], chances: dict[int, float]) -> dict[int, float]:
+    """Past `OBSERVED_LIFT_MAX_CRASHERS`, an extra crasher adds only what the contest says they add."""
+    top = OBSERVED_LIFT_MAX_CRASHERS
+    if top not in calibrated:
+        return calibrated
+    out = dict(calibrated)
+    for count in chances:
+        if count > top:
+            out[count] = 1 / (1 + math.exp(-(_logit(calibrated[top]) + _logit(chances[count]) - _logit(chances[top]))))
+    return out
 
 
 def shot_map(
@@ -605,10 +734,11 @@ def shot_map(
     shot_type = _shot_type_near(choices, shot[0], shot[1], bool(shot_class["three"]))
     surface, effective, _, evidence = estimate_landing_surface_at(
         choices, "", shot[0], shot[1], bool(shot_class["three"]), shot_type, region,
+        max_origin_m=ORIGIN_RADIUS_M,
     )
     flight_s = estimated_rim_arrival_s(distance)
     reach = ACCELERATION_SHARE * MAX_SPEED_M_S * flight_s
-    planner = _Planner(_Contest(surface), shot, teammates, defenders, reach, shooter_can_get_back(region, distance))
+    planner = _Planner(_Contest(surface), shot, teammates, defenders, reach, shooter_can_get_back(region, distance), flight_s)
 
     options, plans, contest_chance = [], {}, {}
     for count in range(6):
@@ -623,7 +753,7 @@ def shot_map(
     offset = 0.0
     if anchor is not None and (teammates != default_teammates or defenders != default_defenders):
         # An edited setup keeps the contest's verdict on it, relative to the default one.
-        reference = _Planner(planner.contest, shot, default_teammates, default_defenders, reach, planner.shooter_back)
+        reference = _Planner(planner.contest, shot, default_teammates, default_defenders, reach, planner.shooter_back, flight_s)
         for count in (CALIBRATION_ANCHOR_CRASHERS, *sorted(plans)):
             mine, theirs = plans.get(count), reference.plan(count)
             if mine is not None and theirs is not None:
@@ -650,11 +780,13 @@ def shot_map(
         })
     scored = [option for option in options if option["netPointsPerMiss"] is not None]
     realistic = [option for option in scored if option["back"] >= MIN_RECOMMENDED_BACK] or scored
+    realistic = [option for option in realistic if option["rebounders"] <= EVIDENCE_MAX_REBOUNDERS] or realistic
     best_net = max(option["netPointsPerMiss"] for option in realistic)
     best_rebounders = max(scored, key=lambda option: option["netPointsPerMiss"])["rebounders"]
     recommended = min(
         (option for option in realistic if option["netPointsPerMiss"] >= best_net - NEAR_BEST_NET),
-        key=lambda option: option["rebounders"],
+        # As in Real play: within half a point, two or three, then fewer.
+        key=lambda option: (not PREFERRED_MIN <= option["rebounders"] <= PREFERRED_MAX, option["rebounders"]),
     )["rebounders"]
     shown = recommended if rebounders is None or rebounders not in plans else int(rebounders)
     attackers, won, defender_plan = plans[shown]
@@ -695,7 +827,10 @@ def shot_map(
             "reachM": reach,
             "shooterCanGetBack": planner.shooter_back,
         },
-        "evidence": {"effectiveSamples": int(effective), "nearbyShots": int(evidence["nearby_shots"])},
+        "evidence": {
+            "effectiveSamples": int(effective), "nearbyShots": int(evidence["nearby_shots"]), "origins": evidence["origins"],
+            "usedShots": int(evidence["used_shots"]), "radiusM": float(evidence["radius_m"]),
+        },
         "heatmap": {
             "step": float(np.round(surface["x_m"].diff().abs().replace(0, np.nan).min(), 3)),
             "cells": np.round(np.c_[surface.loc[visible, ["x_m", "y_m"]].to_numpy(), relative[visible]], 3).tolist(),
@@ -715,4 +850,5 @@ def shot_map(
         "options": options,
         "custom": custom,
         "reboundValue": float(rebound_value),
+        "evidenceCap": EVIDENCE_MAX_REBOUNDERS,
     }

@@ -436,7 +436,7 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 .real-play-workspace:fullscreen{grid-template-rows:64px minmax(0,1fr) 58px;width:100vw;height:100vh;padding:0;background:#090b0f}.real-play-workspace:fullscreen .real-play-pair-heading{height:64px}.real-play-workspace:fullscreen .real-play-court-heading h2{font-size:20px}.real-play-workspace:fullscreen .real-play-pair>.paired-panel .canvas-stage canvas{width:100%;height:100%;max-width:100%;max-height:none;object-fit:contain}.real-play-workspace:fullscreen .real-play-shared-controls{min-height:58px;padding-inline:16px}
 @media(max-width:1050px) and (min-width:901px){.real-play-court-heading h2{font-size:12px}.real-play-court-heading .real-play-toggle button{min-width:40px;padding-inline:4px}.real-play-pair>.paired-panel .shot-clock-readout{display:none}.comparison-phases span{font-size:6px}}
 @media(max-width:700px){.analysis-content.is-real .real-play-workspace{grid-template-rows:50px minmax(0,1fr) 50px}.real-play-court-heading{padding-inline:7px}.real-play-court-heading h2{font-size:11px}.real-play-court-heading .real-play-toggle button{min-width:40px;padding-inline:3px}.comparison-phases span{font-size:6px}.real-play-shared-controls .speed-control{margin-left:auto;font-size:0}}
-@media(max-width:560px){.analysis-content.is-real .real-play-workspace{grid-template-rows:auto auto 50px}.real-play-pair-heading{grid-template-columns:1fr;height:auto}.real-play-court-heading{height:46px}.real-play-court-heading+ .real-play-court-heading{border-top:1px solid var(--line);border-left:0}.real-play-pair{grid-template-columns:1fr;height:auto}.real-play-pair>.paired-panel{min-height:360px}.real-play-pair>.paired-panel+ .paired-panel{border-top:1px solid var(--line);border-left:0}.real-play-shared-controls .shot-clock-readout{display:none}.real-play-shared-controls .comparison-fullscreen{display:none}}
+@media(max-width:560px){.analysis-content.is-real .real-play-workspace{grid-template-rows:auto auto 50px}.real-play-pair-heading{grid-template-columns:1fr;height:auto}.real-play-court-heading{height:46px}.real-play-court-heading:last-child{border-top:1px solid var(--line);border-left:0}.real-play-pair{grid-template-columns:1fr;height:auto}.real-play-pair>.paired-panel{min-height:360px}.real-play-pair>.paired-panel+ .paired-panel{border-top:1px solid var(--line);border-left:0}.real-play-shared-controls .shot-clock-readout{display:none}.real-play-shared-controls .comparison-fullscreen{display:none}}
 
 /* Balanced comparison typography; media dimensions remain independent. */
 .analysis-layout>.role-strategy .view-switch button{font-size:11px;font-weight:650}
@@ -483,7 +483,10 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 
 /* A shared top-to-bottom walkthrough between the courts. */
 .real-play-pair,.real-play-pair-heading{grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr)}
-.real-play-court-heading:nth-child(2){grid-column:3;border-left:0}
+.real-play-court-heading:last-child{grid-column:3;border-left:0}
+/* Recommendation / Edit sits between the two court titles, centered over the phase column. */
+.real-play-pair-heading>.plan-mode{grid-column:2;align-self:center;justify-self:center;z-index:1;padding:2px;border-radius:9px}
+.real-play-pair-heading>.plan-mode button{height:30px;padding:0 11px;font-size:11.5px}
 .route-player-button{width:100%;padding:1px 4px;border:1px solid transparent;border-radius:7px;background:transparent;text-align:left;font:inherit;cursor:pointer}
 .route-player-button:hover{background:#171d25;border-color:#46515e}
 .route-player-button[aria-pressed="true"]{background:#2b211d;border-color:#b76d4f}
@@ -491,9 +494,9 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 .real-play-shared-controls>.comparison-shot-clock{order:1;margin-left:auto;font-size:10px;white-space:nowrap}
 .real-play-shared-controls>.comparison-presentation{order:2;margin-left:0}
 .real-play-pair>.paired-panel:last-child{grid-column:3}
-.real-play-pair>.comparison-phases{align-self:center;display:flex;flex-direction:column;align-items:stretch;gap:14px;height:auto;min-width:0;margin:0;padding:12px 4px;list-style:none;border:0;background:transparent}
+.real-play-pair>.comparison-phases{align-self:center;display:flex;flex-direction:column;align-items:stretch;gap:4px;height:auto;min-width:0;margin:0;padding:4px;list-style:none;border:0;background:transparent}
 .comparison-phases li{position:relative;display:block;min-height:36px;color:#8995a3}
-.comparison-phases li:not(:last-child)::after{position:absolute;content:"";left:12px;top:33px;width:1px;height:26px;background:#303a46}
+.comparison-phases li:not(:last-child)::after{position:absolute;content:"";left:12px;top:31px;width:1px;height:10px;background:#303a46}
 .comparison-phases li button{display:flex;align-items:center;gap:6px;width:100%;min-height:36px;padding:5px 3px;border:0;border-radius:7px;background:transparent;color:inherit;text-align:left;cursor:pointer}
 .comparison-phases li button:not(:disabled):hover{background:#171d25;color:#d7dde4}
 .comparison-phases li button:disabled{cursor:default}
@@ -510,7 +513,7 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 .real-play-workspace:fullscreen .comparison-phases li:not(:last-child)::after{left:18px;top:39px;height:32px}
 @media(max-width:560px){
  .real-play-pair,.real-play-pair-heading{grid-template-columns:1fr}
- .real-play-court-heading:nth-child(2),.real-play-pair>.paired-panel:last-child{grid-column:1}
+ .real-play-court-heading:last-child,.real-play-pair>.paired-panel:last-child,.real-play-pair-heading>.plan-mode{grid-column:1}
  .real-play-pair>.comparison-phases{align-items:center;padding:8px;gap:4px}
  .comparison-phases li{width:150px}
  .real-play-shared-controls{min-height:50px}
@@ -653,9 +656,6 @@ main{padding-top:8px;width:min(1380px,calc(100% - 32px))}
 .lab-selectors{display:flex;align-items:center;gap:8px;flex:1;min-width:0;margin:0 16px}
 .lab-selectors select{height:32px;min-width:0;max-width:260px;padding:0 28px 0 10px;border:1px solid #303844;border-radius:8px;background-color:#11161d;color:#e7ebf0;font:600 12px "DM Sans",system-ui,sans-serif}
 .lab-selectors .lab-shot-select{flex:1;max-width:420px}
-.lab-scope>div{display:flex;height:32px;padding:3px;border:1px solid #303844;border-radius:8px;background:#11161d}
-.lab-scope button{border:0;border-radius:5px;background:transparent;color:#929ca9;padding:0 10px;font:700 11px Manrope;white-space:nowrap;cursor:pointer}
-.lab-scope button.active{background:#ff7445;color:#fff}
 .analysis-layout.lab-screen{height:calc(100dvh - 44px - 18px);min-height:500px;margin:0;align-items:stretch;grid-template-columns:340px minmax(0,1fr)}
 .lab-screen>.analysis-content{height:100%}
 .analysis-layout.lab-screen>.role-strategy{height:100%;overflow-y:auto}
@@ -1310,20 +1310,15 @@ main.is-cover{padding-top:clamp(8px,2.5vh,28px)}
 .lab-views{margin-bottom:8px}
 /* The lab header now holds the view names and the guide. */
 .analysis-layout.lab-screen,.shotmap-layout{height:calc(100dvh - 53px - 56px - 37px)}
-/* One box under the view names, as wide as the three of them: what to edit, and where the result is. */
-.lab-guide{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:min(792px,100%);margin:6px auto 0;padding:5px;border:1px solid #29323d;border-radius:10px;background:#0f1319}
-.lab-guide p{display:flex;flex-direction:column;gap:2px;margin:0;padding:5px 12px;border-radius:7px;background:#151a21;color:#c3cad3;font-size:12px;line-height:1.35;text-align:center}
-.lab-guide b{font:800 9.5px Manrope,system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase}
-.lab-guide .is-edit{border:1px solid #5a3426}.lab-guide .is-edit b{color:#ff956e}
-.lab-guide .is-result{border:1px solid #333c48}.lab-guide .is-result b{color:#e9edf2}
-.analysis-layout.lab-screen,.shotmap-layout{height:calc(100dvh - 53px - 97px - 37px)}
-/* Smaller courts, still centered. */
-.real-play-pair>.paired-panel .canvas-stage canvas{height:86%}
+/* The lab fills the screen under the view names: top bar, view tabs, a little air at the bottom. */
+.analysis-layout.lab-screen,.shotmap-layout{height:calc(100dvh - 53px - 54px - 12px);min-height:440px}
+/* Courts fill their half, still centered. */
+.real-play-pair>.paired-panel .canvas-stage canvas{height:98%}
 .designer-court-stage svg{width:84%;height:84%}
 .play-designer{grid-template-columns:minmax(0,1fr)}
 .designer-court-panel{border-right:0}
 .shotmap-main>.shotmap-svg{padding:1.5% 0 2.5%}
-.real-play-pair>.paired-panel .canvas-stage canvas{height:auto;width:auto;max-width:86%;max-height:86%}
+.real-play-pair>.paired-panel .canvas-stage canvas{height:auto;width:auto;max-width:98%;max-height:98%}
 .lab-views>.lab-guide{grid-template-columns:1fr 1fr;justify-content:stretch}
 /* Whiteboard: one row per player to set their role. */
 .shotmap-roles-head{display:flex;align-items:center;justify-content:space-between}.shotmap-roles-head>span{color:#77818e;font:800 9px Manrope;text-transform:uppercase;letter-spacing:.1em}
@@ -1365,3 +1360,96 @@ main.is-cover{padding-top:clamp(8px,2.5vh,28px)}
 /* "Long rebound" is the longest role name: give its column the room. */
 .analysis-layout.lab-screen>.role-strategy.is-compact-panel .role-picker{grid-template-columns:50px 76px 54px;width:188px}
 .analysis-layout.lab-screen>.role-strategy.is-compact-panel .role-player-identity{min-width:0;overflow:hidden}
+
+/* Lab views: one tab box per view. */
+.lab-views{margin-bottom:14px}
+.lab-view-tab{position:relative;display:flex;align-items:center;min-width:0;border:1px solid #29323d;border-radius:9px;background:#11161d}
+.lab-view-tab.is-active{border-color:#ff7445;background:#2b211d}
+.lab-views .lab-view-tab>button[role=tab]{flex:1;min-width:0;border:0;background:transparent}
+.lab-views .lab-view-tab>button[role=tab].active{background:transparent}
+.role-follow-note{display:block;margin-top:3px;color:#ffb18f;font-size:10.5px}
+.role-picker button:disabled,.lab-count-buttons button:disabled{cursor:not-allowed}
+
+/* One button opens the model details; the dialog splits them in three tabs. */
+.role-strategy.is-compact-panel .lab-detail-buttons{grid-template-columns:1fr}
+.model-details-tabs{display:flex;gap:4px;margin:0 0 14px;padding:4px;border:1px solid #29323d;border-radius:10px;background:#0f1319;width:max-content;max-width:100%}
+.model-details-tabs button{height:30px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:#aeb6c0;font:700 12px "DM Sans",system-ui,sans-serif;cursor:pointer}
+.model-details-tabs button:hover{color:#fff}
+.model-details-tabs button.active{background:#ff7847;color:#1a0d06}
+/* At half court the plan courts grow taller, so the zoomed half court fills the stretched stage. */
+.real-play-pair>.paired-panel .canvas-stage.is-half-court canvas{aspect-ratio:1000/840}
+.real-play-workspace:fullscreen .real-play-pair>.paired-panel .canvas-stage.is-half-court canvas{aspect-ratio:1000/650}
+.role-strategy.is-compact-panel .lab-detail-buttons{padding:6px 10px 8px}
+.comparison-match{margin-left:auto;color:#8f99a6;font:600 11.5px "DM Sans",system-ui,sans-serif;white-space:nowrap}.comparison-match b{color:#e9edf2;font-weight:800}
+.comparison-match+.comparison-shot-clock{margin-left:14px}
+.real-play-shared-controls>.comparison-match{order:1;margin-left:auto}
+.real-play-shared-controls>.comparison-match+.comparison-shot-clock{margin-left:16px}
+.shotmap-details{display:grid;grid-template-columns:1fr;margin-top:auto;padding:0;border-top:0}.shotmap-details button{height:26px}
+.shotmap-how-body p{margin:10px 0 0;color:#c3cad3;font-size:13px;line-height:1.6}
+.shotmap-panel-body{padding-bottom:10px}
+.shotmap-pair-heading .shotmap-sample{color:#9fb3c8;font-size:11px}.shotmap-pair-heading .shotmap-sample b{color:#e9edf2}
+/* Real play strip: one "Real play → plan" caption, smaller numbers, a similarity meter */
+.real-play-summary .plan-headline{align-items:flex-start;gap:24px}
+.plan-headline-caption{align-self:center;display:flex;align-items:center;gap:5px;padding-right:20px;border-right:1px solid var(--line);color:#c3cad3;font:700 11px/1.25 "DM Sans",system-ui,sans-serif;white-space:nowrap}
+.plan-headline-caption i{font-style:normal;color:#ff956e}
+.real-play-summary .plan-headline strong,.real-play-summary .plan-headline div+div strong{font-size:19px;line-height:1.3}
+.real-play-summary .plan-headline small{font-size:10px}
+.plan-similarity strong{color:#e9edf2!important}
+.similarity-bar{display:block;width:72px;height:4px;margin-top:4px;border-radius:2px;background:#2a313b;overflow:hidden}
+.similarity-bar i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#8f99a6,#e9edf2)}
+.plan-headline>div:first-of-type strong{color:#c9a08e}.plan-headline>div:first-of-type strong.is-gain{color:#ff956e}
+/* Count buttons: the net points the plan is chosen on, the rebound chance under it */
+.lab-count-buttons button em,.shotmap-counts button em{display:block;font:600 8.5px/1.1 "DM Sans",system-ui,sans-serif;font-style:normal;color:#8d97a5;white-space:nowrap}
+.lab-count-buttons button.active em,.shotmap-counts button.active em{color:#e8c3b2}
+.lab-count-note{margin:5px 0 0;color:#9aa5b4;font-size:10px;line-height:1.3}
+.lab-count-buttons button small,.shotmap-counts button small{white-space:nowrap;letter-spacing:-.02em}
+.lab-count-buttons button small i,.shotmap-counts button small i{font-style:normal;opacity:.5}
+/* Each number centered under its title, the cards split by a rule like the caption's */
+.real-play-summary .plan-headline{gap:0;align-items:stretch}
+.real-play-summary .plan-headline>div{display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 22px;border-left:1px solid var(--line)}
+.plan-headline-caption{margin-right:0}
+.real-play-summary .similarity-bar{margin-inline:auto}
+.real-play-summary .plan-headline{flex:1;min-width:0}
+.real-play-summary .plan-headline>div{flex:1 1 auto;min-width:0;padding:0 10px}
+.real-play-summary .plan-headline .eyebrow{white-space:nowrap}
+.plan-headline-caption{padding-right:14px}
+/* The heatmap's sample sits with the plan numbers */
+.shotmap-metrics{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,.8fr)}
+.shotmap-metrics .is-sample strong{color:#c3cad3}
+/* "Two things could be important, but they are not": closed until opened, full size inside */
+.evidence-checks>summary{list-style:none;cursor:pointer}
+.evidence-checks>summary::-webkit-details-marker{display:none}
+.evidence-checks>summary h2::after{content:"▾";transition:transform .2s;display:inline-grid;vertical-align:middle;margin-left:10px;width:22px;height:22px;place-items:center;font-size:20px;line-height:1;border:1px solid #39424e;border-radius:6px;color:#ff956e;font-weight:800}
+.evidence-checks[open]>summary h2::after{transform:rotate(180deg)}
+.evidence-checks>summary:hover h2{color:#fff}
+.evidence-checks:not([open]){gap:0}
+
+/* Demo: a guided tour of the lab. The lit control sits in a hole of the dimmed screen. */
+.header-actions{display:flex;gap:8px}
+.demo-button{border-color:#ff875b;color:#ffb294}
+.tour{position:fixed;inset:0;z-index:1000}
+.tour-catcher{position:absolute;inset:0}
+.tour-dim{position:absolute;inset:0;background:rgba(4,6,9,.72)}
+.tour-spot{position:absolute;border-radius:12px;border:2px solid #ff7445;box-shadow:0 0 0 9999px rgba(4,6,9,.72),0 0 24px rgba(255,116,69,.45);pointer-events:none;transition:top .25s,left .25s,width .25s,height .25s}
+.tour-card{position:absolute;background:#121821;border:1px solid #3a4350;border-radius:14px;padding:16px 18px 14px;box-shadow:0 24px 60px rgba(0,0,0,.55);transition:top .25s,left .25s}
+.tour-card .eyebrow{margin-bottom:6px}
+.tour-card h3{margin:0 0 6px;font:700 17px Manrope;color:#fff}
+.tour-card p{margin:0;color:#b3bcc7;font-size:12.5px;line-height:1.55}
+.tour-dots{display:flex;gap:5px;margin:12px 0 10px}
+.tour-dots i{width:6px;height:6px;border-radius:50%;background:#3a4350}
+.tour-dots i.is-on{background:#ff7445;width:16px;border-radius:3px}
+.tour-actions{display:flex;justify-content:space-between;align-items:center}
+.tour-actions span{display:flex;gap:8px}
+.tour-actions button:not(.primary-button){height:32px;padding:0 12px;border:1px solid #39424e;border-radius:8px;background:#161c24;color:#dfe4ea;font-size:11px;font-weight:700}
+.tour-actions .primary-button{height:32px}
+.tour-actions .tour-skip{border-color:transparent;background:transparent;color:#8d97a5;padding:0}
+
+/* Lab play filters: shot type and who got the rebound, side by side. */
+.lab-filters{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+
+/* Two lines inside one evidence card, each a bullet of its own. */
+.fact-lines{display:grid;gap:6px}
+.fact-lines>span{position:relative;padding-left:12px}
+.fact-lines>span::before{content:"\2022";position:absolute;left:0;color:#ff956e}
+.fact-lines.is-plain>span{padding-left:0}
+.fact-lines.is-plain>span::before{content:none}

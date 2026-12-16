@@ -18,6 +18,7 @@ FPS = 25.0
 VELOCITY_WINDOW_S = 0.32
 MAX_SPEED_M_S = 5.4
 ACCELERATION_M_S2 = 3.0
+BRAKING_M_S2 = 6.0
 REACTION_S = 0.12
 # Measured onset lag of a defender behind their matchup, release to first
 # acceleration, mean over matchups: docs/MODEL_REVIEW.md section 2.
@@ -104,16 +105,29 @@ def reach_m(
     `initial_speed_m_s` is the release velocity projected on the route (negative
     when moving away from it), `lateral_speed_m_s` the component across it.
     During the reaction time the player carries on at their release velocity.
-    Then the acceleration budget is first spent cancelling the sideways
-    component, which is the turning cost, and only after that on the route:
-    braking a backwards velocity, then accelerating to the speed cap.
+    Then they brake, at `BRAKING_M_S2`, what does not help: the sideways
+    component, which is the turning cost, or, running the wrong way, the whole
+    velocity. Only then do they accelerate along the route to the speed cap.
     """
     time_s = np.asarray(time_s, dtype=float)
     v0 = np.clip(np.asarray(initial_speed_m_s, dtype=float), -max_speed_m_s, max_speed_m_s)
     lateral = np.abs(np.asarray(lateral_speed_m_s, dtype=float))
-    coast = np.minimum(time_s, reaction_s + lateral / acceleration_m_s2)
+    coast = np.minimum(time_s, reaction_s)
     distance = v0 * coast
     remaining = np.maximum(0.0, time_s - coast)
+    # Then the player brakes what does not help, at BRAKING_M_S2: a player stops
+    # harder than they speed up. Running the wrong way they stop outright, along
+    # and across together; running the right way they keep that speed while the
+    # sideways part dies. At 3 m/s2 for everything a defender caught running the
+    # other way at 2 m/s barely got back to where they were in a whole flight,
+    # while the tracking shows them recovering more than a meter.
+    backwards = v0 < 0.0
+    stop_s = np.where(backwards, np.hypot(v0, lateral), lateral) / BRAKING_M_S2
+    braking = np.minimum(remaining, stop_s)
+    along_decel = np.where(backwards, -v0 / np.maximum(stop_s, 1e-12), 0.0)
+    distance = distance + v0 * braking + 0.5 * along_decel * braking**2
+    v0 = v0 + along_decel * braking
+    remaining = remaining - braking
     to_cap = np.maximum(0.0, (max_speed_m_s - v0) / acceleration_m_s2)
     accelerating = np.minimum(remaining, to_cap)
     distance = distance + v0 * accelerating + 0.5 * acceleration_m_s2 * accelerating**2

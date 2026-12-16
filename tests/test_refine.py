@@ -63,8 +63,7 @@ def test_defender_answer_is_the_projection_rule(plan):
         guard = defenders.loc[defenders["matchup"] == row.player].iloc[0]
         answer = follow_answers(
             np.array([[row.x_target, row.y_target]]), np.array([row.x_current, row.y_current]),
-            velocities[int(row.player_id)], float(row.movement_delay_s),
-            np.array([guard.x_current, guard.y_current]), velocities[int(guard.player_id)],
+            np.array([guard.x_current, guard.y_current]), velocities[int(guard.player_id)], float(guard.flight_s),
         )[0]
         assert np.allclose(answer, [guard.x_target, guard.y_target])
 
@@ -108,3 +107,16 @@ def test_role_zones_put_each_role_where_it_is_counted(plan):
 def test_position_counts_use_the_real_play_lines():
     ends = np.array([[HOOP_X_M + 1.0, 0.0], [HOOP_X_M + 3.99, 0.0], [HOOP_X_M + 4.0, 0.0], [HOOP_X_M + 6.8, 0.0], [HOOP_X_M + 6.7, 0.0]])
     assert position_counts(ends) == (2, 1)
+
+
+def test_players_back_close_towards_the_middle_and_long_rebounders_stay_off_the_line(plan):
+    _, surface, recommendations, defenders, velocities = plan
+    refined, _, _, _ = refine_plan(surface, recommendations, defenders, TABLE, VALUE, velocities)
+    for row in refined.itertuples():
+        if row.role == ROLE_TRANSITION:
+            # Getting back never ends nearer a sideline than at release.
+            assert abs(row.y_target) <= abs(row.y_current) + 1e-6
+        if row.role == ROLE_BALANCE and row.min_rim_m >= HOLD_RIM_M - 1e-9:
+            # The model's long rebound is a step outside the crash line, not on it.
+            assert np.hypot(row.x_target - HOOP_X_M, row.y_target) >= HOLD_RIM_M - 1e-6
+    assert HOLD_RIM_M > CRASH_RADIUS_M

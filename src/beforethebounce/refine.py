@@ -12,11 +12,13 @@ The rules are the ones Edit recommendation applies in the browser
 (`frontend/src/planEdit.ts`), so a coach dragging a player cannot find a spot
 the search did not try:
 
-- a player only gets as far as their run allows, less the meters lost where a
-  defender can meet the route or owns the paint entry;
+- a player only gets as far as their run allows; a defender is a body to go
+  round, not a wall: only the straight line through them is closed, and the
+  run pays the extra meters of the way round;
 - nobody waits under or behind the basket, or off the court;
 - each role keeps to its zone, so the role a coach reads and the count the
-  price uses agree: a rebounder ends within 4 m of the rim, a hold player
+  price uses agree (an edit in the browser is free to cross zones and takes
+  the role of the spot it ends on): a rebounder ends within 4 m of the rim, a hold player
   between 4 m and the 6.75 m back line (the long rebound), a player getting
   back beyond it; one who cannot get into their zone in time gets as near as
   they can;
@@ -40,6 +42,7 @@ from .contest import contest_features, load_coefficients
 from .designer import simulated_offensive_rebound_probability
 from .kinematics import DEFENDER_EXTRA_REACTION_S, REACTION_S, reach_m, route_components
 from .landing import (
+    DEFENDER_INSIDE_GAP_M,
     HOOP_X_M,
     PAINT_FRONT_X_M,
     PAINT_HALF_WIDTH_M,
@@ -47,16 +50,34 @@ from .landing import (
     ROLE_REBOUND,
     ROLE_TRANSITION,
     RIM_KEEP_OUT_M,
+    defender_correction_share,
 )
 
 CRASH_RADIUS_M = 4.0
 BACK_DEPTH_M = 6.75
-# A long rebounder (role `hold`) ends outside the crash zone: the evidence
-# screen's own 4 m line, so the role and the transition count agree.
-HOLD_RIM_M = CRASH_RADIUS_M
+# A long rebounder (role `hold`) the model places ends at least this far out:
+# a step outside the evidence screen's 4 m crash line, so a plan never parks a
+# "long rebounder" on the line, crashing in all but name while counted as not.
+HOLD_RIM_M = CRASH_RADIUS_M + 0.5
+# Nor does a long rebounder drift towards a sideline: at most this much wider
+# than at release.
+HOLD_WIDEN_M = 0.5
 MIN_SEPARATION_M = 1.5
+# A defender's body, as a disc an attacker goes round: planEdit.DEFENDER_BODY_M.
+# The defender also slides to stay in the way while the attacker comes, so the
+# disc grows by DEFENDER_SLIDE meters for each meter the attacker runs to reach
+# them, up to DEFENDER_MAX_M.
+DEFENDER_BODY_M = 0.6
+DEFENDER_SLIDE = 0.3
+DEFENDER_MAX_M = 1.8
+# Share of the release-time route costs (contact on the route, a guarded paint
+# entry) still charged on top of the way round: a defender also moves to meet
+# the run, so going round is not free.
+ROUTE_COST_SHARE = 0.6
 # Zone edges sit this far inside the counting lines, so a role and its count agree.
 ZONE_MARGIN_M = 0.05
+# Two players getting back stand at least this far apart: separate lanes.
+BACK_SEPARATION_M = 2.5
 OPEN_M = 100.0
 COURT_MARGIN_M = 0.15
 HALF_WIDTH_M = 7.62
@@ -148,6 +169,47 @@ def contact_costs(start: np.ndarray, targets: np.ndarray, defenders: np.ndarray,
     return 0.90 * (1.0 - np.prod(1.0 - np.clip(pressure, 0.0, 0.92), axis=0))
 
 
+def route_costs(start: np.ndarray, targets: np.ndarray, defenders: np.ndarray, matchup: int) -> np.ndarray:
+    """Meters a run loses to the defense: the way round plus a share of the contact and paint costs."""
+    targets = np.asarray(targets, dtype=float).reshape(-1, 2)
+    shared = contact_costs(start, targets, defenders, matchup) + paint_costs(start, targets, defenders, matchup)
+    return detour_costs(start, targets, defenders) + ROUTE_COST_SHARE * shared
+
+
+def detour_costs(start: np.ndarray, targets: np.ndarray, defenders: np.ndarray) -> np.ndarray:
+    """Extra meters to go round the defenders on each straight route: planEdit.detourCost.
+
+    Each defender is a disc of `DEFENDER_BODY_M`, wider by `DEFENDER_SLIDE` per
+    meter the attacker runs to reach them (the defender slides into the way),
+    shrunk to the gap when they already touch either end. A route that clears the disc costs nothing; one
+    that would pass through it takes the shortest way round: the two tangents
+    and the arc between them.
+    """
+    targets = np.asarray(targets, dtype=float).reshape(-1, 2)
+    defenders = np.asarray(defenders, dtype=float).reshape(-1, 2)
+    if not len(defenders):
+        return np.zeros(len(targets))
+    route = targets - start
+    length = np.linalg.norm(route, axis=1)
+    from_start = np.linalg.norm(defenders - start, axis=1)[:, None]
+    from_target = np.linalg.norm(targets[None, :, :] - defenders[:, None, :], axis=2)
+    guard = np.minimum(DEFENDER_BODY_M + DEFENDER_SLIDE * from_start, DEFENDER_MAX_M)
+    radius = np.minimum(np.minimum(guard, from_start - 0.01), from_target - 0.01)
+    progress = np.clip(((defenders - start) @ route.T) / np.maximum(length, 1e-9) ** 2, 0.0, 1.0)
+    closest = start + progress[:, :, None] * route[None, :, :]
+    miss = np.linalg.norm(closest - defenders[:, None, :], axis=2)
+    blocked = (radius > 0.05) & (miss < radius) & (length[None, :] > 1e-9)
+    r = np.where(blocked, radius, 1.0)
+    a = np.where(blocked, from_start, 2.0)
+    b = np.where(blocked, from_target, 2.0)
+    cosine = np.einsum("dk,dtk->dt", start - defenders, targets[None, :, :] - defenders[:, None, :]) / np.maximum(a * b, 1e-12)
+    angle = np.arccos(np.clip(cosine, -1.0, 1.0))
+    arc = r * np.maximum(0.0, angle - np.arccos(np.clip(r / a, -1, 1)) - np.arccos(np.clip(r / b, -1, 1)))
+    around = np.sqrt(np.maximum(a**2 - r**2, 0)) + np.sqrt(np.maximum(b**2 - r**2, 0)) + arc
+    extra = np.where(blocked, np.maximum(0.0, around - length[None, :]), 0.0)
+    return extra.sum(axis=0)
+
+
 def paint_costs(start: np.ndarray, targets: np.ndarray, defenders: np.ndarray, matchup: int, max_loss_m: float = 1.4) -> np.ndarray:
     """Vectorised `landing._paint_entry_resistance` for one attacker and many targets."""
     route = targets - start
@@ -222,35 +284,38 @@ def _follow_targets(man_start: np.ndarray, defender_start: np.ndarray, targets: 
 def follow_answers(
     targets: np.ndarray,
     man_start: np.ndarray,
-    man_velocity: np.ndarray,
-    man_delay_s: float,
     defender_start: np.ndarray,
     defender_velocity: np.ndarray,
+    flight_s: float,
 ) -> np.ndarray:
     """The matched defender's end for each attacker end, by the projection's own rule.
 
-    Vectorised `landing.project_defender_positions` for an attacker who
-    follows the play: the defender heads for the contested spot next to the
-    man's target, and gets as far as their pursuit allows by the time the man
-    arrives. A moved attacker meets the same defense as the plan's own spot.
+    Vectorised `landing.defender_answer`: the defender heads for a blend of
+    their release-time shade next to the man's end and the inside spot between
+    him and the rim, leaning further inside the longer the ball flies, and gets
+    as far as their pursuit allows in that flight. A moved attacker meets the
+    same defense as the plan's own spot.
     """
     targets = np.asarray(targets, dtype=float).reshape(-1, 2)
-    travel = np.linalg.norm(targets - man_start, axis=1)
-    if man_delay_s > 0:
-        arrival = man_delay_s + _time_to_cover(travel, np.zeros_like(travel), np.zeros_like(travel), 0.0)
-    else:
-        along, across = _components(man_velocity, man_start, targets)
-        arrival = _time_to_cover(travel, along, across, REACTION_S)
-    follow = _follow_targets(man_start, defender_start, targets)
-    # A man drifting away from the rim is not followed out: the defender stays for the ball.
+    man_start = np.asarray(man_start, dtype=float)
+    defender_start = np.asarray(defender_start, dtype=float)
     hoop = np.array([HOOP_X_M, 0.0])
-    drifts_out = np.linalg.norm(targets - hoop, axis=1) > np.linalg.norm(man_start - hoop) + 1e-9
-    follow = np.where(((travel <= 1e-9) | drifts_out)[:, None], defender_start, follow)
-    run = np.linalg.norm(follow - defender_start, axis=1)
-    along, across = _components(defender_velocity, defender_start, follow)
-    pursuit = _reach(arrival, along, across, REACTION_S + DEFENDER_EXTRA_REACTION_S)
+    travel = np.linalg.norm(targets - man_start, axis=1)
+    kept = np.where((travel <= 1e-9)[:, None], defender_start, _follow_targets(man_start, defender_start, targets))
+    to_rim = hoop - targets
+    inside = targets + DEFENDER_INSIDE_GAP_M * to_rim / np.maximum(np.linalg.norm(to_rim, axis=1), 1e-9)[:, None]
+    share = defender_correction_share(flight_s)
+    target = (1.0 - share) * kept + share * inside
+    run = np.linalg.norm(target - defender_start, axis=1)
+    along, across = _components(defender_velocity, defender_start, target)
+    pursuit = _reach(float(flight_s), along, across, REACTION_S + DEFENDER_EXTRA_REACTION_S)
     fraction = np.minimum(1.0, pursuit / np.maximum(run, 1e-12))
-    return _clear_of_the_rim(defender_start + fraction[:, None] * (follow - defender_start))
+    end = defender_start + fraction[:, None] * (target - defender_start)
+    # Never farther from the rim than at release (`landing.no_further_from_the_rim`).
+    limit = np.linalg.norm(defender_start - hoop)
+    gap = np.linalg.norm(end - hoop, axis=1)
+    end = np.where((gap > limit)[:, None], hoop + (end - hoop) * (limit / np.maximum(gap, 1e-9))[:, None], end)
+    return _clear_of_the_rim(end)
 
 
 # -------------------------------------------------------------------- search
@@ -278,13 +343,12 @@ def edit_rules(recommendations: pd.DataFrame, defenders: pd.DataFrame) -> tuple[
         contact = float(contact_costs(start, end, defender_points, matchup)[0])
         # The contest's friction is the contact cost of the route actually run, as the browser prices an edit.
         friction.append(contact if row.role == ROLE_REBOUND else row.contact_cost_m)
-        cost = contact + float(paint_costs(start, end, defender_points, matchup)[0])
-        planned = float(np.linalg.norm(end[0] - start)) + cost
+        planned = float(np.linalg.norm(end[0] - start)) + float(route_costs(start, end, defender_points, matchup)[0])
         run = max(float(row.max_reach_m), planned + 0.05)
         reach.append(run)
         # Where this player can get in time, sampled every half meter.
         spots = legal(np.vstack([_grid_around(start, run, 0.5), end, start]))
-        cost = np.linalg.norm(spots - start, axis=1) + contact_costs(start, spots, defender_points, matchup) + paint_costs(start, spots, defender_points, matchup)
+        cost = np.linalg.norm(spots - start, axis=1) + route_costs(start, spots, defender_points, matchup)
         spots = np.vstack([spots[cost <= run + 1e-9], end])
         rim = np.hypot(spots[:, 0] - HOOP_X_M, spots[:, 1])
         depth = spots[:, 0] - HOOP_X_M
@@ -329,6 +393,10 @@ class _Search:
         self.n_attack = len(recommendations)
         self.attack_start = recommendations[["x_current", "y_current"]].to_numpy(dtype=float)
         self.attack_end = recommendations[["x_target", "y_target"]].to_numpy(dtype=float).copy()
+        # A player getting back is worth the same anywhere behind the line, so among
+        # equal spots they keep the closest to the one the model gave them: goal-side
+        # of their own runner, never all of them drifting to the same sideline.
+        self.anchor = self.attack_end.copy()
         self.defence_start = defenders[["x_current", "y_current"]].to_numpy(dtype=float)
         self.defence_end = defenders[["x_target", "y_target"]].to_numpy(dtype=float).copy()
         self.roles = recommendations["role"].astype(str).to_numpy()
@@ -351,6 +419,8 @@ class _Search:
         self.min_depth = recommendations["min_depth_m"].to_numpy(dtype=float)
         self.max_rim = recommendations["max_rim_m"].to_numpy(dtype=float)
         self.max_depth = recommendations["max_depth_m"].to_numpy(dtype=float)
+        # How long the ball flies, the time a defender has to answer a run.
+        self.flight_s = float(defenders["flight_s"].iloc[0]) if "flight_s" in defenders.columns and len(defenders) else 1.2
         self.out = np.r_[self.roles == ROLE_TRANSITION, np.zeros(len(defenders), dtype=bool)]
 
     def _utility(self, start, end, defender: float, friction) -> np.ndarray:
@@ -394,7 +464,7 @@ class _Search:
         matchup = self.matchup[player]
         route = np.linalg.norm(candidates - start, axis=1)
         contact = contact_costs(start, candidates, self.defence_start, matchup)
-        cost = route + contact + paint_costs(start, candidates, self.defence_start, matchup)
+        cost = route + route_costs(start, candidates, self.defence_start, matchup)
         rim = np.hypot(candidates[:, 0] - HOOP_X_M, candidates[:, 1])
         depth = candidates[:, 0] - HOOP_X_M
         ok = (
@@ -402,10 +472,25 @@ class _Search:
             & (rim >= self.min_rim[player] - 1e-6) & (rim <= self.max_rim[player] + 1e-6)
             & (depth >= self.min_depth[player] - 1e-6) & (depth <= self.max_depth[player] + 1e-6)
         )
+        if self.roles[player] == ROLE_BALANCE:
+            ok &= np.abs(candidates[:, 1]) <= abs(float(start[1])) + HOLD_WIDEN_M + 1e-6
         if self.roles[player] != ROLE_TRANSITION:
             mates = [i for i in range(self.n_attack) if i != player and self.roles[i] != ROLE_TRANSITION]
             if mates:
                 gaps = np.linalg.norm(candidates[:, None, :] - self.attack_end[mates][None, :, :], axis=2).min(axis=1)
+                ok &= gaps >= MIN_SEPARATION_M - 1e-6
+        else:
+            # Getting back closes towards the middle, never nearer a sideline than at
+            # release, and two players back take separate lanes.
+            ok &= np.abs(candidates[:, 1]) <= abs(float(start[1])) + 1e-6
+            backs = [i for i in range(self.n_attack) if i != player and self.roles[i] == ROLE_TRANSITION]
+            if backs:
+                gaps = np.linalg.norm(candidates[:, None, :] - self.attack_end[backs][None, :, :], axis=2).min(axis=1)
+                ok &= gaps >= BACK_SEPARATION_M - 1e-6
+            # Nor on top of a teammate who stays for the rebound.
+            stay = [i for i in range(self.n_attack) if i != player and self.roles[i] != ROLE_TRANSITION]
+            if stay:
+                gaps = np.linalg.norm(candidates[:, None, :] - self.attack_end[stay][None, :, :], axis=2).min(axis=1)
                 ok &= gaps >= MIN_SEPARATION_M - 1e-6
         candidates, contact = candidates[ok], contact[ok]
         if not len(candidates):
@@ -415,8 +500,7 @@ class _Search:
         defence = None
         if self.roles[player] != ROLE_TRANSITION and guard >= 0:
             defence = follow_answers(
-                candidates, self.attack_start[player], self.attack_velocity[player], float(self.delay[player]),
-                self.defence_start[guard], self.defence_velocity[guard],
+                candidates, self.attack_start[player], self.defence_start[guard], self.defence_velocity[guard], self.flight_s,
             )
         if self.out[player]:
             chances = np.full(len(candidates), self._chances(player, self.attack_end[[player]], self.friction[[player]], None)[0])
@@ -428,6 +512,9 @@ class _Search:
             crashers, back = position_counts(np.vstack([others, spot]))
             nets[k] = price(float(chances[k]), crashers, back, self.table, self.value)["netPerMiss"]
         best = int(np.argmax(nets))
+        if self.out[player]:
+            tied = np.nonzero(nets >= nets[best] - 1e-9)[0]
+            best = int(tied[np.argmin(np.linalg.norm(candidates[tied] - self.anchor[player], axis=1))])
         return float(nets[best]), candidates[best], float(frictions[best]), None if defence is None else defence[best]
 
     def _try_exact(self, player: int):

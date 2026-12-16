@@ -7,7 +7,7 @@ import { observedRoute } from "./observed";
 import { contestProbabilities, contestUtility, type Contestant } from "./contest";
 import { COVERAGE_RADIUS_M, type PositionMatch, observedPositionsAtRim, recommendedPositionsAtRim, rimContactTime } from "./coverage";
 import { recommendedPositions } from "./movement";
-import { clampToReach, isOpen, reachOutline, type Reach } from "./planEdit";
+import { BACK_DEPTH_M, CRASH_RADIUS_M, clampToReach, reachOutline, type Reach } from "./planEdit";
 import { PRE_MS, FADE_MS, ROUTE_MS, MOVE_MS, RETURN_MS, REAL_ROUTE_STEP_MS, playbackTimeline, realPlayTimeline, realPlayPhaseFrames, PLAYBACK_BASE_RATE, delayedMovement, type ComparisonPhase } from "./timeline";
 
 type Mode = "actual" | "simulation";
@@ -29,13 +29,17 @@ export type PlanEdit = { selectedId: number | null; editableIds: number[]; reach
 
 const W = 1000;
 const H = 650;
+// Real play's courts grow this tall at half court, where the half court is taller than wide.
+const HALF_COURT_H = 840;
 const BOARD_X = -13.2;
 const COURT = { left: 56, right: 720, top: 44, bottom: 606 };
 const X_MIN = BASELINE;
 const X_MAX = 2.3;
 const SCALE = 35;
 const px = (x: number) => COURT.left + (x - X_MIN) * SCALE;
-const py = (y: number) => 325 - y * SCALE;
+// Court y grows down the screen: with the rim on the left, the attack's left (positive y, as
+// SkillCorner defines it) is at the bottom, so the court is seen as it was, not in a mirror.
+const py = (y: number) => 325 + y * SCALE;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const smooth = (value: number) => { const x = clamp(value); return x * x * (3 - 2 * x); };
 const mix = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -57,7 +61,7 @@ function at(track: TrackPoint[], time: number, fallback: Point): Point {
   return fallback;
 }
 
-export default function ReboundCanvas({ data, mode, compact = false, presentation = "playback", movement = "actual", paired = false, routePlayerIds, hideControls = false, playbackCommand, onPlaybackStateChange, onClockChange, onPhaseChange, speedOverride, match, edit }: { data: AnalysisPayload; mode: Mode; compact?: boolean; presentation?: Presentation; movement?: Movement; paired?: boolean; routePlayerIds?: number[]; hideControls?: boolean; playbackCommand?: PlaybackCommand; onPlaybackStateChange?: (running: boolean) => void; onClockChange?: (clock: string) => void; onPhaseChange?: (phase: ComparisonPhase) => void; speedOverride?: number; match?: PositionMatch | null; edit?: PlanEdit | null }) {
+export default function ReboundCanvas({ data, mode, compact = false, presentation = "playback", movement = "actual", paired = false, routePlayerIds, hideControls = false, playbackCommand, onPlaybackStateChange, onClockChange, onPhaseChange, speedOverride, match, edit, shares }: { data: AnalysisPayload; mode: Mode; compact?: boolean; presentation?: Presentation; movement?: Movement; paired?: boolean; routePlayerIds?: number[]; hideControls?: boolean; playbackCommand?: PlaybackCommand; onPlaybackStateChange?: (running: boolean) => void; onClockChange?: (clock: string) => void; onPhaseChange?: (phase: ComparisonPhase) => void; speedOverride?: number; match?: PositionMatch | null; edit?: PlanEdit | null; shares?: Record<string, number> | null }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const shotClockRef = useRef<HTMLSpanElement>(null);
@@ -78,6 +82,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
   matchRef.current = match ?? null;
   const editRef = useRef(edit ?? null);
   editRef.current = edit ?? null;
+  const sharesRef = useRef(shares ?? null);
+  sharesRef.current = shares ?? null;
   const draggingRef = useRef(false);
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState(mode === "actual" ? presentation === "still" ? `${movement === "actual" ? "Observed" : "Recommended"} movement at a glance` : "Ready — play the selected possession" : "Ready — sample a new outcome");
@@ -127,7 +133,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const scaleX = fullCourt ? (courtRight - courtLeft) / (courtXMax - courtXMin) : SCALE;
     const scaleY = fullCourt ? scaleX : SCALE;
     const px = (x: number) => courtLeft + (x - courtXMin) * scaleX;
-    const py = (y: number) => 325 - y * scaleY;
+    const py = (y: number) => 325 + y * scaleY;
     const observedOrientation = data.orientation || 1;
     const present = (point: Point): Point => fullCourt ? [observedOrientation * point[0], observedOrientation * point[1]] : point;
     const midCourtX = px(0);
@@ -135,17 +141,23 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const halfCourtCentreX = attackLeft ? (courtLeft + midCourtX) / 2 : (midCourtX + courtRight) / 2;
     let viewWidth = W;
     let viewOffsetX = 0;
+    // The logical height on screen: H, or taller at half court, with the court kept in the middle band.
+    let viewHeight = H;
+    const bandTop = () => (viewHeight - H) / 2;
+    const tallHalfCourt = () => mode === "actual" && paired && !document.fullscreenElement?.contains(canvas);
     let latest: { scenario: Scenario; elapsed: number } | null = null;
     let currentZoomProgress = 0;
     // The half-court camera scales the court; overlays and labels must stay
     // inside the canvas, so every clamp is derived from this one view.
     let currentCamera = { zoom: 1, centreX: W / 2 };
+    // Dots keep the size they had at the old 1.3 zoom, however deep the tall stage zooms.
+    const dotScale = () => currentCamera.zoom > 1.3 ? 1.3 / currentCamera.zoom : 1;
     const screenX = (x: number) => (x - currentCamera.centreX) * currentCamera.zoom + W / 2;
     const visibleWorld = () => ({
       minX: currentCamera.centreX - W / 2 / currentCamera.zoom,
       maxX: currentCamera.centreX + W / 2 / currentCamera.zoom,
-      minY: H / 2 - H / 2 / currentCamera.zoom,
-      maxY: H / 2 + H / 2 / currentCamera.zoom,
+      minY: H / 2 - viewHeight / 2 / currentCamera.zoom,
+      maxY: H / 2 + viewHeight / 2 / currentCamera.zoom,
     });
     const resize = () => {
       const ratio = Math.min(window.devicePixelRatio || 1, 3);
@@ -153,8 +165,9 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       const embeddedActual = mode === "actual" && document.fullscreenElement !== stageRef.current;
       viewWidth = (compact && mode === "simulation") || (!embeddedActual && mode !== "actual" && (stageRef.current?.clientWidth ?? W) < 660) ? 720 : W;
       viewOffsetX = fullCourt ? 0 : embeddedActual ? (W - 720) / 2 : 0;
-      canvas.width = width; canvas.height = Math.round(width * H / viewWidth);
-      ctx.setTransform(width / viewWidth, 0, 0, canvas.height / H, viewOffsetX * width / viewWidth, 0);
+      viewHeight = tallHalfCourt() && stageRef.current?.classList.contains("is-half-court") ? HALF_COURT_H : H;
+      canvas.width = width; canvas.height = Math.round(width * viewHeight / viewWidth);
+      ctx.setTransform(width / viewWidth, 0, 0, canvas.height / viewHeight, viewOffsetX * width / viewWidth, bandTop() * canvas.height / viewHeight);
       if (latest) draw(latest.scenario, latest.elapsed);
     };
 
@@ -177,7 +190,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     staticCourt.width = W; staticCourt.height = H;
     const bg = staticCourt.getContext("2d")!;
     bg.fillStyle = "#090b0f"; bg.fillRect(0, 0, W, H);
-    bg.fillStyle = "#090b0f"; bg.fillRect(px(courtXMin), py(HALF_WIDTH), px(courtXMax) - px(courtXMin), HALF_WIDTH * 2 * scaleY);
+    bg.fillStyle = "#090b0f"; bg.fillRect(px(courtXMin), py(-HALF_WIDTH), px(courtXMax) - px(courtXMin), HALF_WIDTH * 2 * scaleY);
     bg.strokeStyle = "#eef1f4"; bg.lineWidth = 1.5;
     bg.beginPath(); bg.moveTo(px(courtXMin), py((-HALF_WIDTH))); bg.lineTo(px(courtXMax), py((-HALF_WIDTH)));
     bg.lineTo(px(courtXMax), py(HALF_WIDTH)); bg.lineTo(px(courtXMin), py(HALF_WIDTH)); bg.closePath(); bg.stroke();
@@ -186,7 +199,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const drawBasketEnd = (side: -1 | 1) => {
       const baseline = side * Math.abs(BASELINE); const hoop = side * Math.abs(HOOP_X); const board = side * Math.abs(BOARD_X); const freeThrow = side * 8.525;
       bg.strokeStyle = "#eef1f4"; bg.lineWidth = 1.5;
-      bg.strokeRect(Math.min(px(baseline), px(freeThrow)), py(2.45), Math.abs(px(freeThrow) - px(baseline)), py(-2.45) - py(2.45));
+      bg.strokeRect(Math.min(px(baseline), px(freeThrow)), py(-2.45), Math.abs(px(freeThrow) - px(baseline)), py(2.45) - py(-2.45));
       bg.beginPath(); bg.ellipse(px(freeThrow), py(0), Math.abs(px(freeThrow - side * 1.8) - px(freeThrow)), Math.abs(py(1.8) - py(0)), 0, 0, 2 * Math.PI); bg.stroke();
       const cornerBreak = hoop - side * Math.sqrt(6.75 ** 2 - 6.6 ** 2);
       bg.beginPath(); bg.moveTo(px(baseline), py(-6.6)); bg.lineTo(px(cornerBreak), py(-6.6));
@@ -216,8 +229,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       if (cell[3] < 0.04) return;
       const shown = present([cell[0], cell[1]]);
       const gradient = heat.createRadialGradient(px(shown[0]), py(shown[1]), 0, px(shown[0]), py(shown[1]), 15);
-      gradient.addColorStop(0, `rgba(255,133,56,${0.05 + 0.34 * cell[3]})`);
-      gradient.addColorStop(1, "rgba(255,133,56,0)");
+      gradient.addColorStop(0, `rgba(184,132,255,${0.09 + 0.52 * cell[3]})`);
+      gradient.addColorStop(1, "rgba(184,132,255,0)");
       heat.beginPath(); heat.arc(px(shown[0]), py(shown[1]), 13, 0, 2 * Math.PI);
       heat.fillStyle = gradient; heat.fill();
     });
@@ -259,7 +272,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     };
     const recommendedScenario = (): Scenario => {
       const landing = data.actualLanding ?? at(data.ballTrack, data.actualReboundTime, data.shotStart);
-      const options = bases(landing);
+      // The real landing, but the winner is drawn from the contest's odds there: the favorite usually, not always.
+      const options = bases(landing).map((player) => ({ ...player, score: player.score + gumbel() }));
       return { landing, winner: options.reduce((best, player) => player.score > best.score ? player : best) };
     };
     const scenario = mode === "actual" ? recommended ? recommendedScenario : actualScenario : randomScenario;
@@ -302,7 +316,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         ctx.beginPath(); ctx.moveTo(px(releasePosition[0]), py(releasePosition[1])); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); ctx.arc(px(releasePosition[0]), py(releasePosition[1]), 2, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
       }
-      const markerRadius = square ? 8 : routeHighlight ? recommended && paired ? 15 : 13 : recommended && paired ? 10 : 8;
+      const markerRadius = (square ? 8 : routeHighlight ? recommended && paired ? 15 : 13 : recommended && paired ? 10 : 8) * dotScale();
       if (routeHighlight && !square) {
         ctx.beginPath(); ctx.arc(x, y, 21, 0, 2 * Math.PI); ctx.fillStyle = `${colour}28`; ctx.fill();
         ctx.shadowColor = colour; ctx.shadowBlur = 18;
@@ -313,9 +327,12 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       if (hideLabel) { ctx.restore(); return; }
       const fullscreenLabels = paired && !!document.fullscreenElement?.contains(canvas);
       const label = surname(name);
-      const labelScale = currentZoomProgress > 0.75 ? fullscreenLabels ? 0.88 : 0.75 : 1;
-      const labelSize = (fullscreenLabels ? routeHighlight ? 20 : 17 : paired ? routeHighlight ? 20 : 17 : routeHighlight ? 19 : 16) * labelScale;
-      const labelHeight = (fullscreenLabels ? routeHighlight ? 29 : 25 : paired ? routeHighlight ? 29 : 25 : routeHighlight ? 27 : 23) * labelScale;
+      // Names a touch bigger than the dots' scale on Real play; the deeper zoom of the tall stage does not grow them further.
+      const labelScale = currentZoomProgress > 0.75 ? fullscreenLabels ? 0.88 : 0.75 * 1.3 / currentCamera.zoom * (paired ? 1.2 : 1) : paired ? 1.2 : 1;
+      // Real play's paired courts read their names a size up.
+      const pairedBoost = paired ? 1.18 : 1;
+      const labelSize = (fullscreenLabels ? routeHighlight ? 20 : 17 : paired ? routeHighlight ? 20 : 17 : routeHighlight ? 19 : 16) * labelScale * pairedBoost;
+      const labelHeight = (fullscreenLabels ? routeHighlight ? 29 : 25 : paired ? routeHighlight ? 29 : 25 : routeHighlight ? 27 : 23) * labelScale * pairedBoost;
       ctx.font = `650 ${labelSize}px Inter, sans-serif`; const width = Math.max(42, ctx.measureText(label).width + 12);
       const labelGap = 15;
       // Clamp inside what the camera actually shows, so a zoomed half court
@@ -323,8 +340,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       const view = visibleWorld();
       const labelMinX = Math.max(currentZoomProgress > 0.75 && fullCourt && !attackLeft ? midCourtX + 12 : courtLeft + 8, view.minX + 8);
       const labelMaxX = Math.max(labelMinX, Math.min(currentZoomProgress > 0.75 && fullCourt && attackLeft ? midCourtX - width - 12 : courtRight - width - 8, view.maxX - width - 8));
-      const labelMinY = Math.max(40, view.minY + 8);
-      const labelMaxY = Math.max(labelMinY, Math.min(585, view.maxY - 8) - labelHeight);
+      const labelMinY = Math.max(viewHeight > H ? -Infinity : 40, view.minY + 8);
+      const labelMaxY = Math.max(labelMinY, Math.min(viewHeight > H ? Infinity : 585, view.maxY - 8) - labelHeight);
       const candidates = [[x - width / 2, y - 40], [x - width / 2, y + labelGap], [x + labelGap, y - labelHeight / 2], [x - width - labelGap, y - labelHeight / 2], [x - width / 2, y - 62], [x - width / 2, y + 40]].map(([lx, ly]) => ({ x: Math.max(labelMinX, Math.min(labelMaxX, lx)), y: Math.max(labelMinY, Math.min(labelMaxY, ly)), w: width, h: labelHeight }));
       const score = (box: LabelBox) => [...labelBoxes, ...markerBoxes].reduce((sum, other) => sum + overlap(box, other), 0);
       const box = candidates.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best);
@@ -419,7 +436,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         ctx.beginPath(); ctx.arc(px(target[0]), py(target[1]), targetRadius, 0, Math.PI * 2);
         ctx.fillStyle = revealAll ? item.colour : `${item.colour}40`; ctx.fill(); ctx.strokeStyle = item.colour; ctx.lineWidth = revealAll ? 1.5 : focused ? 4 : 2.5; ctx.stroke();
         ctx.shadowBlur = 0;
-        if (!revealAll) text(String(index + 1), px(target[0]), py(target[1]) + 6, focused ? 18 : 16, "#fff", 800, "center");
+        // Numbered in the order the routes are shown: the rebounders are 1, 2, 3.
+        if (!revealAll) text(String((sequence ?? index) + 1), px(target[0]), py(target[1]) + 6, focused ? 18 : 16, "#fff", 800, "center");
         ctx.restore();
       });
     };
@@ -464,6 +482,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const chrome = (elapsed: number, label: string, centreX = halfCourtCentreX) => {
       if (mode === "actual") {
         const still = isStill();
+        // Bottom rows sit at the bottom of a tall stage too.
+        const low = bandTop();
         const zoomProgress = releaseZoomAt(elapsed);
         const halfLeft = attackLeft ? courtLeft : midCourtX + 10;
         const halfRight = attackLeft ? midCourtX - 10 : courtRight;
@@ -474,30 +494,27 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
           const item = data.attackers[routeIndex];
           const playerMatch = matchRef.current?.players[item.id];
           const pillLabel = playerMatch == null ? surname(item.name) : `${surname(item.name)} · ${Math.round(100 * playerMatch)}% match`;
-          ctx.font = "700 23px Inter, ui-sans-serif, system-ui, sans-serif";
-          const pillWidth = Math.max(270, ctx.measureText(pillLabel).width + 40);
-          rounded(centreX - pillWidth / 2, 571, pillWidth, 36, 9, "rgba(7,9,13,.96)", item.colour);
-          text(pillLabel, centreX, 597, 23, "#fff", 700, "center");
+          // About 15px on screen whatever the canvas is drawn at, and never wider than the court shown.
+          const unitsPerPixel = viewWidth / Math.max(1, canvas.clientWidth);
+          let pillSize = Math.max(23, 15 * unitsPerPixel);
+          ctx.font = `750 ${pillSize}px Inter, ui-sans-serif, system-ui, sans-serif`;
+          const room = Math.max(200, chromeRight - chromeLeft - 8);
+          const measured = ctx.measureText(pillLabel).width + pillSize * 1.4;
+          if (measured > room) pillSize *= room / measured;
+          ctx.font = `750 ${pillSize}px Inter, ui-sans-serif, system-ui, sans-serif`;
+          const pillWidth = Math.min(room, Math.max(270, ctx.measureText(pillLabel).width + pillSize * 1.4));
+          const pillHeight = pillSize * 1.55;
+          const pillTop = 607 + low - pillHeight;
+          rounded(centreX - pillWidth / 2, pillTop, pillWidth, pillHeight, pillHeight / 4, "rgba(7,9,13,.96)", item.colour);
+          text(pillLabel, centreX, pillTop + pillHeight / 2 + pillSize * 0.36, pillSize, "#fff", 750, "center");
           if (selectedRouteRef.current !== null) {
             const note = recommended && item.action === "hold" ? "Long rebound" : !recommended && observedRoutes[routeIndex].length < 2 ? "Observed route unavailable" : "";
-            if (note) text(note, centreX, 621, 14, "#a6b0bf", 600, "center");
+            if (note) text(note, centreX, pillTop - pillSize * 0.4, pillSize * 0.6, "#a6b0bf", 600, "center");
           }
         }
-        if (elapsed >= times.coverage && elapsed < times.ready) {
-          // The zoomed court reaches these rows, so the captions carry their
-          // own backdrop instead of relying on empty canvas margin.
-          const caption = (value: string, y: number, size: number) => {
-            ctx.font = `650 ${size}px Inter, ui-sans-serif, system-ui, sans-serif`;
-            const width = ctx.measureText(value).width + 28;
-            rounded(centreX - width / 2, y - size - 6, width, size + 16, 8, "rgba(7,9,13,.86)");
-            text(value, centreX, y, size, "#d8dee7", 650, "center");
-          };
-          const team = matchRef.current?.team;
-          if (team != null) caption(`Team match with the plan ${Math.round(100 * team)}%`, 601, 20);
-        }
         if (still) return;
-        ctx.fillStyle = "#29313d"; ctx.fillRect(chromeLeft, 623, chromeRight - chromeLeft, 3);
-        ctx.fillStyle = recommended ? "#ffad71" : "#7ebeff"; ctx.fillRect(chromeLeft, 623, (chromeRight - chromeLeft) * elapsed / times.total, 3);
+        ctx.fillStyle = "#29313d"; ctx.fillRect(chromeLeft, 623 + low, chromeRight - chromeLeft, 3);
+        ctx.fillStyle = recommended ? "#ffad71" : "#7ebeff"; ctx.fillRect(chromeLeft, 623 + low, (chromeRight - chromeLeft) * elapsed / times.total, 3);
         return;
       }
       const tactical = elapsed >= times.heat && elapsed < times.ready;
@@ -530,22 +547,25 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       latest = { scenario: simulation, elapsed };
       const still = isStill();
       if (mode === "actual") {
-        const halfCourt = releaseZoomAt(elapsed) > 0.9;
+        // The stage turns tall as soon as the camera starts to zoom, so the zoom itself stays smooth.
+        const halfCourt = releaseZoomAt(elapsed) > 0.01;
         if (stageRef.current?.classList.contains("is-half-court") !== halfCourt) {
           stageRef.current?.classList.toggle("is-half-court", halfCourt);
           resize();
           return;
         }
       }
-      ctx.clearRect(0, 0, W, H);
+      ctx.clearRect(0, -bandTop(), W, viewHeight);
       ctx.save();
       currentCamera = { zoom: 1, centreX: W / 2 };
       if (mode === "actual") {
         const zoomProgress = releaseZoomAt(elapsed);
         currentZoomProgress = zoomProgress;
-        stageRef.current?.classList.toggle("is-half-court", zoomProgress > 0.9);
+        stageRef.current?.classList.toggle("is-half-court", zoomProgress > 0.01);
         const fullscreenComparison = paired && !!document.fullscreenElement?.contains(canvas);
-        const zoom = fullscreenComparison ? 1 + 0.12 * zoomProgress : 1 + 0.30 * zoomProgress;
+        // On the tall stage the half court fills most of its height, with room for corner players and the captions.
+        const halfZoom = viewHeight > H ? Math.min(0.88 * viewHeight / (2 * Math.abs(py(HALF_WIDTH) - 325)), 0.9 * W / Math.abs(midCourtX - (attackLeft ? courtLeft : courtRight))) : 1.30;
+        const zoom = fullscreenComparison ? 1 + 0.12 * zoomProgress : 1 + (halfZoom - 1) * zoomProgress;
         const cameraCentreX = W / 2 + (halfCourtCentreX - W / 2) * zoomProgress;
         currentCamera = { zoom, centreX: cameraCentreX };
         ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-cameraCentreX, -H / 2);
@@ -663,30 +683,27 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         : data.defenders.findIndex((item) => item.id === data.actualRebounderId);
       const editing = recommended && phaseFrameRef.current === "routes-overview" ? editRef.current : null;
       const editIndex = editing && editing.selectedId !== null ? data.attackers.findIndex(item => item.id === editing.selectedId) : -1;
+      // While a player is dragged the rest fade, all but the defender answering them.
+      const dragging = editIndex >= 0 && draggingRef.current;
+      const draggedName = dragging ? data.attackers[editIndex].name : null;
       const editReach = editIndex >= 0 ? editing!.reachFor(editing!.selectedId!) : null;
       if (editReach) {
-        // The ground the run covers (dashed), shaded only where the player's role lets them end.
+        // The ground the run covers, all of it open; the lines say which role each spot means.
         const trace = (points: Point[]) => { ctx.beginPath(); points.forEach((point, index) => index ? ctx.lineTo(px(point[0]), py(point[1])) : ctx.moveTo(px(point[0]), py(point[1]))); ctx.closePath(); };
         const ring = (radius: number) => Array.from({ length: 96 }, (_, step): Point => present([HOOP_X + radius * Math.cos(step * Math.PI / 48), radius * Math.sin(step * Math.PI / 48)]));
-        const band = (from: number, to: number) => [[from, -HALF_WIDTH], [to, -HALF_WIDTH], [to, HALF_WIDTH], [from, HALF_WIDTH]].map(point => present(point as Point));
         const outline = reachOutline(editReach).map(present);
-        const depthFrom = isOpen(editReach.minDepth) ? BASELINE : HOOP_X + editReach.minDepth;
-        const depthTo = isOpen(editReach.maxDepth) ? 0 : HOOP_X + editReach.maxDepth;
         ctx.save();
-        trace(outline); ctx.setLineDash([6, 5]); ctx.strokeStyle = "rgba(255,120,71,.85)"; ctx.lineWidth = 1.6; ctx.stroke();
-        trace(outline); ctx.clip();
-        ctx.save();
-        if (!isOpen(editReach.maxRim)) { trace(ring(editReach.maxRim)); ctx.clip(); }
-        if (editReach.minRim > 0.05) { trace(ring(editReach.minRim)); ctx.rect(-1e4, -1e4, 2e4, 2e4); ctx.clip("evenodd"); }
-        trace(band(depthFrom, depthTo)); ctx.clip();
+        // Everything stays on the half court.
+        trace(([[BASELINE, -HALF_WIDTH], [0, -HALF_WIDTH], [0, HALF_WIDTH], [BASELINE, HALF_WIDTH]] as Point[]).map(present)); ctx.clip();
         trace(outline); ctx.fillStyle = "rgba(255,120,71,.2)"; ctx.fill();
-        ctx.restore();
-        // The role's lines: the crash zone, the long-rebound ring and the back line.
+        ctx.setLineDash([6, 5]); ctx.strokeStyle = "rgba(255,120,71,.85)"; ctx.lineWidth = 1.6; ctx.stroke();
         ctx.setLineDash([3, 4]); ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1.2;
-        [editReach.maxRim, editReach.minRim].filter(radius => radius > 0.05 && !isOpen(radius)).forEach(radius => { trace(ring(radius)); ctx.stroke(); });
-        [editReach.minDepth, editReach.maxDepth].filter(depth => !isOpen(depth)).forEach(depth => {
-          const from = present([HOOP_X + depth, -HALF_WIDTH]), to = present([HOOP_X + depth, HALF_WIDTH]);
-          ctx.beginPath(); ctx.moveTo(px(from[0]), py(from[1])); ctx.lineTo(px(to[0]), py(to[1])); ctx.stroke();
+        trace(ring(CRASH_RADIUS_M)); ctx.stroke();
+        const backFrom = present([HOOP_X + BACK_DEPTH_M, -HALF_WIDTH]), backTo = present([HOOP_X + BACK_DEPTH_M, HALF_WIDTH]);
+        ctx.beginPath(); ctx.moveTo(px(backFrom[0]), py(backFrom[1])); ctx.lineTo(px(backTo[0]), py(backTo[1])); ctx.stroke();
+        ctx.setLineDash([]); ctx.fillStyle = "rgba(255,255,255,.78)"; ctx.font = "600 10px 'DM Sans', system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ([[HOOP_X + 1.2, -2.8, "Crash"], [HOOP_X + 5.4, -6.4, "Long rebound"], [HOOP_X + 8.6, -6.4, "Get back"]] as Array<[number, number, string]>).forEach(([x, y, label]) => {
+          const at = present([x, y]); ctx.fillText(label, px(at[0]), py(at[1]));
         });
         ctx.restore();
       }
@@ -708,7 +725,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         const focusAlpha = routeFocusIndex >= 0 && index !== routeFocusIndex ? 0.13 : 1;
         // Every attacker in one attack color; roles read from the side panel and the routes.
         const visibleColour = ATTACK_COLOR;
-        player(attack[index], item.name, visibleColour, false, editIndex >= 0 && index !== editIndex ? 0.75 : focusAlpha, false, index === routeFocusIndex || index === editIndex, hideRouteLabels && index !== editIndex);
+        player(attack[index], item.name, visibleColour, false, editIndex >= 0 && index !== editIndex ? dragging ? 0.22 : 0.75 : focusAlpha, false, index === routeFocusIndex || index === editIndex, hideRouteLabels && index !== editIndex);
       });
       // A pencil on every attacker the coach can move.
       if (editing) data.attackers.forEach((item, index) => {
@@ -722,9 +739,35 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       data.defenders.forEach((item, index) => {
         if (winnerVisible && index === winnerDefender) return;
         const matchedFocus = recommended && routeFocusIndex >= 0 && item.matchup === data.attackers[routeFocusIndex].name;
-        const defenderAlpha = matchedFocus || coverageVisible ? 1 : routeFocusIndex >= 0 ? 0.1 : phase === 1 ? 0.48 : 1;
+        const defenderAlpha = dragging ? item.matchup === draggedName ? 1 : 0.22 : matchedFocus || coverageVisible ? 1 : routeFocusIndex >= 0 ? 0.1 : phase === 1 ? 0.48 : 1;
         player(defence[index], item.name, "#3985d1", true, defenderAlpha, false, matchedFocus, hideRouteLabels);
       });
+      // Each player's share of the rebound, while everyone stands on their spot at the rim.
+      const playerShares = sharesRef.current;
+      if (playerShares && mode === "actual" && phase === 1 && elapsed >= times.coverage - 2) {
+        const tag = (position: Point, name: string, id: number, defender: boolean, faded: boolean) => {
+          const share = playerShares[String(id)];
+          if (share == null || share < 0.005) return;
+          const shown = present(displayPosition(data, name, position));
+          // About 24 canvas units on screen, whatever the zoom, on the free side of the player.
+          const size = (paired ? 24 : 20) / currentCamera.zoom; const label = `${Math.round(100 * share)}%`;
+          ctx.save(); ctx.font = `800 ${size}px Inter, ui-sans-serif, system-ui, sans-serif`;
+          const width = ctx.measureText(label).width + size * 0.8; const height = size * 1.4;
+          const cx = px(shown[0]), cy = py(shown[1]); const gapAway = 14 * dotScale() + 4;
+          const options = [[cx - width / 2, cy + gapAway], [cx - width / 2, cy - gapAway - height], [cx + gapAway, cy - height / 2], [cx - gapAway - width, cy - height / 2], [cx + gapAway * 0.7, cy + gapAway * 0.7], [cx - gapAway * 0.7 - width, cy + gapAway * 0.7],
+            // Further out, for a crowd at the rim: never one share on top of another.
+            [cx - width / 2, cy + gapAway + height * 1.1], [cx - width / 2, cy - gapAway - height * 2.1], [cx + gapAway + width * 0.6, cy - height / 2], [cx - gapAway - width * 1.6, cy - height / 2]]
+            .map(([x, y]) => ({ x, y, w: width, h: height }));
+          const crowd = (box: LabelBox) => [...labelBoxes, ...markerBoxes].reduce((sum, other) => sum + overlap(box, other), 0);
+          const box = options.reduce((best, option) => crowd(option) < crowd(best) - 1 ? option : best);
+          labelBoxes.push(box);
+          if (faded) ctx.globalAlpha = 0.22;
+          rounded(box.x, box.y, width, height, height / 2, defender ? "rgba(17,52,86,.94)" : "rgba(74,28,10,.94)", defender ? "#3985d1" : "#ff7847");
+          text(label, box.x + width / 2, box.y + height / 2 + size * 0.36, size, "#fff", 800, "center"); ctx.restore();
+        };
+        data.attackers.forEach((item, index) => tag(attack[index], item.name, item.id, false, dragging && index !== editIndex));
+        data.defenders.forEach((item, index) => tag(defence[index], item.name, item.id, true, dragging && item.matchup !== draggedName));
+      }
       const shownBall = present(ball);
       ctx.beginPath(); ctx.arc(px(shownBall[0]), py(shownBall[1]), 7, 0, 2 * Math.PI); ctx.fillStyle = "#ff8a45"; ctx.fill(); ctx.strokeStyle = "#3a1d0d"; ctx.stroke();
       if (phase === 2 && raw > 0.75) { const shownLanding = present(simulation.landing); ctx.beginPath(); ctx.arc(px(shownLanding[0]), py(shownLanding[1]), 18, 0, 2 * Math.PI); ctx.strokeStyle = "#ff7847"; ctx.lineWidth = 3; ctx.stroke(); }
@@ -743,12 +786,12 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
       const overlayCentreX = screenX(halfCourtCentreX);
       if (winnerVisible) {
         const bannerWidth = 400; const bannerX = overlayCentreX - bannerWidth / 2;
-        rounded(bannerX, 531, bannerWidth, 72, 10, "rgba(5,7,10,.92)", "#ff7847");
-        text(recommended ? "Projected rebound" : "Observed rebound", overlayCentreX, 554, 20, "#ffac89", 600, "center");
+        rounded(bannerX, 531 + bandTop(), bannerWidth, 72, 10, "rgba(5,7,10,.92)", "#ff7847");
+        text(recommended ? "Projected rebound" : "Observed rebound", overlayCentreX, 554 + bandTop(), 20, "#ffac89", 600, "center");
         const winnerName = recommended ? simulation.winner.name : data.shot.actualRebounder;
         ctx.font = "700 27px Inter, ui-sans-serif, system-ui, sans-serif";
         const winnerSize = Math.min(27, 27 * (bannerWidth - 32) / Math.max(1, ctx.measureText(winnerName).width));
-        text(winnerName, overlayCentreX, 585, winnerSize, "#fff", 700, "center");
+        text(winnerName, overlayCentreX, 585 + bandTop(), winnerSize, "#fff", 700, "center");
       }
       if (mode === "actual" && shotClockRef.current) shotClockRef.current.textContent = clock;
       if (mode === "actual") {
@@ -768,10 +811,10 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const toCourt = (clientX: number, clientY: number): Point => {
       const rect = canvas.getBoundingClientRect();
       const viewX = (clientX - rect.left) / rect.width * viewWidth - viewOffsetX;
-      const viewY = (clientY - rect.top) / rect.height * H;
+      const viewY = (clientY - rect.top) / rect.height * viewHeight - bandTop();
       const worldX = (viewX - W / 2) / currentCamera.zoom + currentCamera.centreX;
       const worldY = (viewY - H / 2) / currentCamera.zoom + H / 2;
-      return present([(worldX - courtLeft) / scaleX + courtXMin, (325 - worldY) / scaleY]);
+      return present([(worldX - courtLeft) / scaleX + courtXMin, (worldY - 325) / scaleY]);
     };
     engineRef.current = { draw, scenario, ready: times.ready, total: times.total, frames, toCourt };
     const initial = scenario(); scenarioRef.current = initial;
@@ -921,12 +964,17 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     if (!hit || hit.gap > 1.1) { current.onSelect(null); return; }
     current.onSelect(hit.id);
     event.currentTarget.setPointerCapture(event.pointerId); draggingRef.current = true;
+    redrawStill();
+  };
+  const redrawStill = () => {
+    const engine = engineRef.current; const scenario = scenarioRef.current;
+    if (engine && scenario) engine.draw(scenario, Math.min(elapsedRef.current, engine.total));
   };
   const editHandlers = editable ? {
     onPointerDown: pickEdited,
     onPointerMove: (event: ReactPointerEvent<HTMLCanvasElement>) => { if (draggingRef.current) moveEdited(event); },
-    onPointerUp: () => { draggingRef.current = false; },
-    onPointerCancel: () => { draggingRef.current = false; },
+    onPointerUp: () => { draggingRef.current = false; redrawStill(); },
+    onPointerCancel: () => { draggingRef.current = false; redrawStill(); },
   } : {};
   const stage = <div className={`canvas-stage ${editable ? "is-editing" : ""}`} ref={stageRef}><canvas ref={canvasRef} {...editHandlers} width={W} height={H} role="img" aria-label={actual ? `${staticActual ? "Static" : "Playback"} ${recommendedActual ? "recommended positioning with projected defense" : "observed basketball movement"}` : "Simulated rebound strategy"} /></div>;
   const routedPlayers = data.attackers.filter(player => player.action !== "hold" || Math.hypot(player.end[0] - player.start[0], player.end[1] - player.start[1]) > 0.1);

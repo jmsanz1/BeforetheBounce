@@ -1,4 +1,5 @@
 import numpy as np
+from beforethebounce.landing import HOOP_X_M
 import pandas as pd
 import pytest
 from beforethebounce.landing import (
@@ -151,6 +152,7 @@ def test_defenders_follow_rebounders_but_turn_to_the_ball_on_a_retreat(state_and
     from beforethebounce.landing import (
         DEFENDER_ROLE_TURNS_TO_REBOUND,
         ROLE_TRANSITION,
+        defender_answer,
         project_defender_positions,
     )
 
@@ -163,16 +165,20 @@ def test_defenders_follow_rebounders_but_turn_to_the_ball_on_a_retreat(state_and
         attacker = plan.loc[plan.player == defender.matchup].iloc[0]
         if attacker.role == ROLE_TRANSITION:
             # Nobody chases a retreating attacker towards half court while the
-            # ball is in the air; the defender stays to rebound.
+            # ball is in the air; the defender goes to the rebound instead.
             assert defender.role == DEFENDER_ROLE_TURNS_TO_REBOUND
-            assert defender.distance_m == pytest.approx(0.0, abs=1e-9)
+            assert np.hypot(defender.x_target - HOOP_X_M, defender.y_target) <= np.hypot(defender.x_current - HOOP_X_M, defender.y_current) + 1e-9
             turned += 1
         else:
-            assert defender.distance_m <= attacker.distance_m + 1e-9
-            if attacker.distance_m < 1e-9:
-                assert (defender.x_target, defender.y_target) == (defender.x_current, defender.y_current)
-            else:
-                assert defender.distance_m > 0
+            # Everyone else answers their man by the fitted rule, correcting a
+            # poor release shade even when the man holds.
+            answer = defender_answer(
+                np.array([attacker.x_current, attacker.y_current]), np.array([defender.x_current, defender.y_current]),
+                np.array([attacker.x_target, attacker.y_target]), defender.flight_s,
+                state.loc[state.player_id == defender.player_id, ["vx_m_s", "vy_m_s"]].fillna(0.0).to_numpy(dtype=float)[0]
+                if {"vx_m_s", "vy_m_s"} <= set(state.columns) else None,
+            )
+            assert np.allclose((defender.x_target, defender.y_target), answer)
         assert -14.325 <= defender.x_target <= 14.325
         assert -7.62 <= defender.y_target <= 7.62
     assert turned == 2
@@ -439,3 +445,31 @@ def test_recommendation_summary_says_when_the_evidence_cap_decided():
     assert "6 points in the model" in reason
     assert "stops at 3" in reason
     assert "only six misses" in reason
+
+
+def test_the_shooter_is_guarded_by_the_closest_defender_and_a_free_defender_goes_in():
+    from beforethebounce.landing import FREE_DEFENDER_RIM_M, _match_defenders, free_defender_to_rebound
+
+    attackers = pd.DataFrame({"x_m": [-7.0, -11.0, -10.0, -9.0, -5.0], "y_m": [-4.3, -7.0, 2.0, -1.0, 0.0],
+                              "shooter": [1, 0, 0, 0, 0], "player_id": range(5), "matchup_id": [9, 5, np.nan, np.nan, np.nan]})
+    defenders = pd.DataFrame({"x_m": [-7.0, -10.0, -10.5, -9.5, -6.0], "y_m": [-3.2, -4.6, 1.5, -1.2, 0.3],
+                              "player_id": range(5, 10), "matchup_id": [1, 0, np.nan, np.nan, np.nan]})
+    order = _match_defenders(attackers, defenders)
+    # The tracked ids pair the shooter with a defender 3 m away; the one in his face is his man.
+    assert order[0] == 0 and order[1] == 1
+    end = free_defender_to_rebound(np.array([-6.0, 3.0]), np.zeros(2), 1.8)
+    start_gap = np.hypot(-6.0 - HOOP_X_M, 3.0)
+    assert FREE_DEFENDER_RIM_M - 1e-6 <= np.hypot(end[0] - HOOP_X_M, end[1]) < start_gap
+
+
+def test_a_defender_is_never_dragged_away_from_the_rim():
+    from beforethebounce.landing import defender_answer
+    from beforethebounce.refine import follow_answers
+
+    man_start, defender_start = np.array([HOOP_X_M + 2.5, 2.0]), np.array([HOOP_X_M + 2.0, 1.5])
+    man_end = np.array([HOOP_X_M + 6.0, 4.5])
+    start_gap = np.hypot(*(defender_start - [HOOP_X_M, 0.0]))
+    end = defender_answer(man_start, defender_start, man_end, 1.8, np.zeros(2))
+    assert np.hypot(end[0] - HOOP_X_M, end[1]) <= start_gap + 1e-9
+    vector = follow_answers(man_end[None, :], man_start, defender_start, np.zeros(2), 1.8)[0]
+    assert np.hypot(vector[0] - HOOP_X_M, vector[1]) <= start_gap + 1e-9

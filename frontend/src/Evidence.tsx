@@ -112,7 +112,7 @@ function Transfer({ offensive, defensive, recoverable, radius, winRate, label }:
 }
 
 
-type SectionId = "stake" | "how" | "price";
+type SectionId = "stake" | "how" | "price" | "fatigue";
 
 /** Scrolls to an element without touching the URL hash, which the app uses for routing. */
 function scrollToId(id: string) {
@@ -462,6 +462,7 @@ export default function Evidence({ report, methodRequest, methodOnly = false }: 
     bars={safety.rows.map((row, index) => ({ label: safetyNames[row.label] ?? row.label, value: row.transition_points, display: row.transition_points.toFixed(2), note: `n=${row.defensive_rebounds}`,
       series: index === safety.rows.length - 1 ? "defence" : "defence-soft", tip: `${safetyNames[row.label] ?? row.label}: ${row.transition_points.toFixed(2)} rival transition points per DR, transition on ${percent(row.transition_rate)} of ${row.defensive_rebounds} DR` }))} /> : null;
   const stintFirst = fatigue?.stint[0], stintLast = fatigue?.stint.at(-1);
+  const inside = fatigue?.spots?.find((row) => row.label === "inside"), outside = fatigue?.spots?.find((row) => row.label === "outside");
   const stintChart = fatigue?.stint.length ? <Columns label="Share of attackers crashing, by minutes in a row on court, each player against their own average" max={axisMax(fatigue.stint.map((row) => row.within_player_rate), 0.1)}
     bars={fatigue.stint.map((row) => ({ label: `${row.label.replace("-", "–")} min`, value: row.within_player_rate, display: percent(row.within_player_rate), note: `n=${row.attackers}`, series: "attack-soft",
       tip: `${row.label} minutes in a row: ${percent(row.within_player_rate)} crash against each player's own average (${percent(row.rate)} for everyone pooled), ${row.attackers} attackers, ${row.players} players` }))} /> : null;
@@ -578,7 +579,7 @@ export default function Evidence({ report, methodRequest, methodOnly = false }: 
         chartTitle="OR rate by attackers minus defenders"
         chart={hotZoneChart(true)}
         stats={[
-          { value: `${headline.hot_defenders_mean.toFixed(1)} defenders vs ${headline.hot_attackers_mean.toFixed(1)} attackers`, label: "in rebounds now." },
+          { value: `${headline.hot_defenders_mean.toFixed(1)} defenders vs ${headline.hot_attackers_mean.toFixed(1)} attackers`, label: "on average in rebounds now." },
           ...(crashSplits ? [{ value: "", label: `The attack is outnumbered on ${percent(crashSplits.outnumbered_share)} of misses.` }] : []),
         ]} />}
       </div>
@@ -598,11 +599,11 @@ export default function Evidence({ report, methodRequest, methodOnly = false }: 
       </div>
     </section>
 
-    {fatigue && stintFirst && stintLast && close && trailing && <section className="evidence-checks" aria-label="Not fatigue, not the score">
-      <header className="stake-head">
-        <span className="eyebrow">Two things it is not</span>
+    {fatigue && stintFirst && stintLast && close && trailing && <details className="evidence-checks" aria-label="Not fatigue, not the score">
+      <summary className="stake-head">
+        <span className="eyebrow">Two things could be important, but they are not</span>
         <h2>Not fatigue, not the score</h2>
-      </header>
+      </summary>
       <ul className="details-facts checks-facts">
         <li><b>Tired players still crash.</b>The same players crash {percent(stintFirst.within_player_rate)} of the time in their first 2 minutes on court and {percent(stintLast.within_player_rate)} after 8 in a row.</li>
         <li><b>A close game does not bring more crashing.</b>Within 2 points, {close.crashers.toFixed(1)} players crash per miss; down 8 or more, {trailing.crashers.toFixed(1)}.</li>
@@ -611,7 +612,7 @@ export default function Evidence({ report, methodRequest, methodOnly = false }: 
         <figure className="evidence-section-figure stake-figure">
           <figcaption>Attackers crashing, by minutes in a row on court</figcaption>
           {stintChart}
-          <p className="evidence-caption">Each player against their own average. Pooled, the rate falls from {percent(stintFirst.rate)} to {percent(stintLast.rate)} only because the players who stay on longest crash less.</p>
+          <button type="button" className="argument-link" aria-haspopup="dialog" onClick={() => setOpen("fatigue")}>See the evidence →</button>
         </figure>
         <figure className="evidence-section-figure stake-figure">
           <figcaption>Players crashing per miss, by the score</figcaption>
@@ -619,7 +620,37 @@ export default function Evidence({ report, methodRequest, methodOnly = false }: 
           <p className="evidence-caption">Score when the shot is taken, from the shooting team's side. Inside each bar: OR rate.</p>
         </figure>
       </div>
-    </section>}
+    </details>}
+
+    {open === "fatigue" && fatigue && stintFirst && stintLast && <DetailsDialog title="Tired players still crash" onClose={closeEvidence}>
+      <div className="stake-detail">
+        <header className="stake-head">
+          <span className="eyebrow">Not fatigue</span>
+          <h2>Crashing drops after many minutes in a row because different players are on court</h2>
+          <p className="stake-define"><b>Crash</b> = an attacker other than the shooter within {fatigue.crash_radius_m.toFixed(0)}m of the rim when the ball gets there.<br /><b>Minutes in a row</b> = minutes of play since the player last came on.</p>
+        </header>
+        <section className="stake-block stake-split is-text">
+          <div>
+          <h3>What the games show</h3>
+          <ul className="details-facts">
+            <li><b>The two comparisons disagree.</b><span className="fact-lines"><span>All players together, it drops: {percent(stintFirst.rate)} crash in their first 2 minutes, {percent(stintLast.rate)} after 8 in a row.</span><span>Each player against themselves, it does not: {percent(stintFirst.within_player_rate)} and {percent(stintLast.within_player_rate)}.</span></span></li>
+            {inside && outside ? <li><b>Those who play longest in a row rarely crash.</b><span className="fact-lines is-plain"><span>Players who usually stand farthest from the rim (probably guards) crash only {percent(outside.crash_rate)}, and they stay on the court longest.</span><span>Those nearest it (probably bigs) crash {percent(inside.crash_rate)} and usually sit earlier.</span><span>So the average is made mostly of players who barely crash, and it drops.</span></span></li> : null}
+            <li><b>Not a final answer.</b><span className="fact-lines is-plain"><span>Only {stintLast.players} players and {stintLast.attackers} chances reach 8 minutes in a row.</span><span>Fatigue does not show in these games, but with so few cases it cannot be fully ruled out.</span></span></li>
+          </ul>
+          </div>
+        </section>
+        <section className="stake-block stake-split is-text">
+          <div>
+          <h3>How each player is compared with themselves</h3>
+          <ul className="details-facts">
+            <li><b>Without the adjustment</b>A big who crashes 60% and a guard who crashes 10% start the stint together: 35%. After 8 minutes only the guard is left: 10%.</li>
+            <li><b>With the adjustment</b>Each player is measured against their own rate, so both stay level. Only a player crashing less than they usually do moves the line down.</li>
+            <li><b>The arithmetic</b><span className="fact-lines is-plain"><span>Crash rate − the player's own rate + everyone's {percent(fatigue.crash_rate)}.</span><span>Big at 60%: 60 − 60 + {Math.round(100 * fatigue.crash_rate)} = {Math.round(100 * fatigue.crash_rate)}%.</span><span>Guard at 10%: 10 − 10 + {Math.round(100 * fatigue.crash_rate)} = {Math.round(100 * fatigue.crash_rate)}%.</span><span>A tired guard at 5%: 5 − 10 + {Math.round(100 * fatigue.crash_rate)} = {Math.round(100 * fatigue.crash_rate) - 5}%. Only this one lowers the line.</span></span></li>
+          </ul>
+          </div>
+        </section>
+      </div>
+    </DetailsDialog>}
 
     {open === "stake" && frequency && free && headline && <DetailsDialog title="Uncontested rebounds" onClose={closeEvidence}>
       <div className="stake-detail">
@@ -658,12 +689,12 @@ export default function Evidence({ report, methodRequest, methodOnly = false }: 
 
     {open === "how" && headline && hotNet && <DetailsDialog title="Contested rebounds" onClose={closeEvidence}><EvidenceSection id="how" index={2} kicker="The opportunity · contested rebounds"
       title="Where the ball comes down, the defense has more bodies"
-      define={<><b>Hot zone</b> = where {zoneOptions ? percent(zoneOptions.hot_zone_share) : "75%"} of the rebounds of that type of shot, from that side, land.</>}
+      define={<><b>Hot zone</b> = where {zoneOptions ? percent(zoneOptions.hot_zone_share) : "75%"} of the rebounds of that type of shot, from that side, land.<br /><b>Crasher</b> = an attacker within 4m of the rim when the ball gets there, wherever it comes down.</>}
       facts={[
         <><b>Every body counts.</b> Each extra attacker in the hot zone multiplies the chance of the rebound by {hotNet.risk_ratio.toFixed(1)}.{zoneOptions?.joint ? <><br />If that attacker also beats their man to the rim, it nearly doubles ({times(zoneOptions.joint.both_risk_ratio)}).</> : null}</>,
-        teams && crashGroups ? <><b>It's a choice.</b> The {crashGroups.size} teams that crash most ({crashGroups.high.crashers.toFixed(1)} players per miss) win {percent(crashGroups.high.rate)} of their misses.<br />The {crashGroups.size} that crash least ({crashGroups.low.crashers.toFixed(1)}) win {percent(crashGroups.low.rate)}.</> : null,
+        teams && crashGroups ? <><b>It's a choice.</b> The {crashGroups.size} teams that crash most ({crashGroups.high.crashers.toFixed(1)} crashers per miss) win {percent(crashGroups.high.rate)} of their misses.<br />The {crashGroups.size} that crash least ({crashGroups.low.crashers.toFixed(1)}) win {percent(crashGroups.low.rate)}.</> : null,
       ]}
-      figureTitle="Players sent to the rebound vs OR rate, by team"
+      figureTitle="Crashers per miss vs OR rate, by team"
       figure={teamScatter}
       caption={teams ? <>Each dot is a team, its games pooled.</> : null}
       side={{ title: "OR rate by quarter", figure: quarterChart, caption: <>Inside each bar: attackers in the hot zone when the ball reaches the rim.</> }} /></DetailsDialog>}

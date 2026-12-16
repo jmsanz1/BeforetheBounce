@@ -54,9 +54,9 @@ from beforethebounce.kinematics import release_velocities, with_release_velociti
 from beforethebounce.release import release_position_advice  # noqa: E402
 from beforethebounce.simulation import rebound_simulation_payload  # noqa: E402
 from beforethebounce.shotmap import shot_map  # noqa: E402
-from beforethebounce.opportunities import BEATS_REAL_BY, conversion_estimate, defensive_rebound_shots, real_play_points, recommend_model_plan  # noqa: E402
+from beforethebounce.opportunities import BEATS_REAL_BY, conversion_estimate, lifted_chance, real_play_points, recommend_model_plan  # noqa: E402
 from beforethebounce.landing import _release_velocity  # noqa: E402
-from beforethebounce.refine import refine_plan, transition_table  # noqa: E402
+from beforethebounce.refine import price, refine_plan, transition_table  # noqa: E402
 
 app = FastAPI(title="Before the Bounce", version="0.2.0")
 app.add_middleware(
@@ -175,9 +175,12 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
     surface, effective_samples, available_time_s = estimate_landing_surface(choices, shot_id)
     # Every plan is moved to the spots worth most net points per miss, under the
     # rules Edit recommendation applies, and priced on where its players end.
-    grid, value, _, _ = _shot_map_inputs()
+    grid, value, slope, _ = _shot_map_inputs()
     table = transition_table(grid)
     velocities = _velocities(choice_set)
+
+    def reprice(chance, crashers, back):
+        return price(chance, crashers, back, table, value)
 
     def refine(plan, plan_defenders):
         return refine_plan(surface, plan, plan_defenders, table, value, velocities)
@@ -187,9 +190,10 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
     manual_points = None
     if rebounders is None and not retreat:
         recommendations, defenders, model_recommendation = recommend_model_plan(
-            choice_set, surface, available_time_s, refine=refine,
+            choice_set, surface, available_time_s, refine=refine, reprice=reprice, crasher_slope=slope,
         )
         plans = model_recommendation.pop("_plans")
+        lift = float(model_recommendation["crasherLift"])
     else:
         recommendations = assign_attacker_zones(
             choice_set, surface, available_time_s, crashers=crashers,
@@ -197,6 +201,9 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
         )
         defenders = project_defender_positions(choice_set, recommendations, surface)
         recommendations, defenders, _, manual_points = refine(recommendations, defenders)
+        # A plan built by hand is priced with the play's own lift per crasher.
+        lift = float(_analysis(shot_id, 4)["crasherLift"])
+        manual_points = reprice(lifted_chance(manual_points["chance"], manual_points["crashers"], lift), manual_points["crashers"], manual_points["back"])
     shooter = choice_set.loc[choice_set["shooter"] == 1].iloc[0]
     payload = rebound_simulation_payload(
         shot_tracking,
@@ -211,6 +218,18 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
     # positioning is reported as already right.
     rim_time = payload.get("observedRimTimeS") or estimated_rim_arrival_s(float(shooter["shot_distance_m"]))
     real_points = real_play_points(payload, surface, float(rim_time), grid, value)
+    # The real play is priced like the plans, each crasher worth the observed lift.
+    raw_real = real_points["chance"]
+    real_points = {**real_points, **reprice(lifted_chance(raw_real, real_points["crashers"], lift), real_points["crashers"], real_points["back"])}
+    if raw_real > 0 and "shares" in real_points:
+        scale = real_points["chance"] / raw_real
+        attacker_ids = {str(player["id"]) for player in payload["attackers"]}
+        defence_total = sum(share for pid, share in real_points["shares"].items() if pid not in attacker_ids)
+        real_points["shares"] = {
+            pid: round(share * scale, 4) if pid in attacker_ids
+            else round(share * (1 - real_points["chance"]) / max(defence_total, 1e-9), 4) if defence_total else share
+            for pid, share in real_points["shares"].items()
+        }
     if model_recommendation:
         eligible = [item for item in model_recommendation["candidates"] if item.get("reachesArea", True) and item["transitionSafe"]]
         chosen = next(item for item in model_recommendation["candidates"] if item["rebounders"] == model_recommendation["selectedRebounders"])
@@ -300,6 +319,10 @@ def _analysis(shot_id: str, crashers: int, rebounders: tuple[int, ...] | None = 
         }
     )
     payload["conversion"] = conversion_estimate(choice_set, surface, available_time_s, recommendations, defenders)
+    # The plan's chance as priced: the shown plan with the observed lift per crasher.
+    payload["conversion"]["recommended"] = float(payload["planPoints"]["chance"])
+    payload["conversion"]["gain"] = payload["conversion"]["recommended"] - payload["conversion"]["baseline"]
+    payload["crasherLift"] = lift
     payload["modelRecommendation"] = model_recommendation
     payload["longRebounds"] = long_rebound_split(surface, recommendations, defenders)
     payload["recommendationSummary"] = describe_plan(
@@ -649,7 +672,9 @@ def insights() -> dict:
 @app.get("/api/catalog")
 def catalog() -> dict:
     try:
-        frame = shot_catalog(defensive_rebound_shots(_choices()))
+        # Every miss, won or lost: the lab filters by rebound and shot type. The
+        # opportunity report still evaluates defensive rebounds only.
+        frame = shot_catalog(_choices())
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     names = json.loads((PROJECT_ROOT / "backend" / "matches.json").read_text(encoding="utf-8"))
@@ -665,6 +690,7 @@ def catalog() -> dict:
                 "region": str(row.region),
                 "shotType": str(row.shot_type),
                 "three": bool(row.three),
+                "distanceM": float(row.shot_distance_m),
                 "actualRebounder": str(row.actual_rebounder),
                 "actualOffensiveRebound": bool(row.actual_offensive_rebound),
             }

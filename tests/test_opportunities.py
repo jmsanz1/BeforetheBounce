@@ -102,7 +102,7 @@ def test_transition_floor_caps_rebounders_at_the_number_not_running(monkeypatch)
     attackers = pd.DataFrame({
         "offense": [1] * 5, "player_id": range(5),
         "player": [f"A{i}" for i in range(5)],
-        "x_m": [HOOP_X_M + 2.0] * 5, "y_m": [0.0] * 5,
+        "x_m": [HOOP_X_M + 5.0] * 5, "y_m": [0.0] * 5,
     })
     choice = pd.concat([attackers, defenders], ignore_index=True)
     probabilities = {count: .10 + .05 * count for count in range(6)}
@@ -166,3 +166,50 @@ def test_plan_points_price_rebound_gain_against_transition():
     assert points["gainedPerMiss"] == pytest.approx(0.44)
     assert points["transitionPointsPerMiss"] == pytest.approx(0.18)
     assert points["netPerMiss"] == pytest.approx(0.26)
+
+
+def test_each_crasher_gets_the_observed_lift_anchored_at_two():
+    from beforethebounce.opportunities import crasher_lift, lifted_chance
+
+    flat = [(1, 0.3), (2, 0.3), (3, 0.3)]
+    lift = crasher_lift(flat, 0.468)
+    assert lift == pytest.approx(0.468)
+    assert lifted_chance(0.3, 2, lift) == pytest.approx(0.3)
+    assert lifted_chance(0.3, 3, lift) > 0.3 > lifted_chance(0.3, 1, lift)
+    # Past three the data stops: a fourth crasher adds nothing on top of the contest.
+    assert lifted_chance(0.3, 4, lift) == pytest.approx(lifted_chance(0.3, 3, lift))
+    assert crasher_lift(flat, None) == 0.0
+
+
+def test_shooter_rules_follow_the_tracking():
+    from beforethebounce.landing import SHOOTER_STEP_M, shooter_can_get_back
+
+    assert SHOOTER_STEP_M == 2.0
+    assert shooter_can_get_back("middle three", 7.2)
+    assert not shooter_can_get_back("left wing three", 7.2)
+    assert not shooter_can_get_back("right corner three", 6.8)
+
+
+def test_players_inside_the_crash_line_at_release_count_as_rebounders(monkeypatch):
+    from beforethebounce.landing import HOOP_X_M
+
+    attackers = pd.DataFrame({
+        "offense": [1] * 5, "player_id": range(5), "player": [f"A{i}" for i in range(5)],
+        "x_m": [HOOP_X_M + 1.5, HOOP_X_M + 3.0, HOOP_X_M + 6.0, HOOP_X_M + 7.0, HOOP_X_M + 8.0], "y_m": [0.0] * 5,
+    })
+    defenders = pd.DataFrame({"offense": [0] * 5, "player_id": range(5, 10), "player": [f"D{i}" for i in range(5)],
+                              "x_m": [HOOP_X_M + 1.0] * 5, "y_m": [0.0] * 5})
+    choice = pd.concat([attackers, defenders], ignore_index=True)
+
+    def assignment(_choice, _surface, _time, crashers=0, selected_player_ids=None, retreat_player_ids=(), require_rebound_area=False):
+        selected = set(selected_player_ids if selected_player_ids is not None else range(4, 4 - crashers, -1))
+        return pd.DataFrame({"player_id": range(5), "active": [i in selected for i in range(5)]})
+
+    monkeypatch.setattr("beforethebounce.opportunities.assign_attacker_zones", assignment)
+    monkeypatch.setattr("beforethebounce.opportunities.project_defender_positions", lambda *args: pd.DataFrame())
+    monkeypatch.setattr("beforethebounce.opportunities.simulated_offensive_rebound_probability", lambda *args: 0.3)
+    monkeypatch.setattr("beforethebounce.opportunities.team_heatmap_coverage", lambda *args: {"attack": .2, "defence": .1})
+    _, _, detail = recommend_model_plan(choice, pd.DataFrame(), 1.7)
+    counts = [item["rebounders"] for item in detail["candidates"]]
+    assert min(counts) == 2
+    assert all({0, 1} <= set(item["rebounderIds"]) for item in detail["candidates"])

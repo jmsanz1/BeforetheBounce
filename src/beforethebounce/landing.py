@@ -33,6 +33,20 @@ PAINT_FRONT_X_M = -8.525
 PAINT_HALF_WIDTH_M = 2.45
 FLIGHT_TIME_INTERCEPT_S = 0.7977
 FLIGHT_TIME_PER_METRE_S = 0.0828
+# The shooter lands from the shot before moving, so by the time the ball reaches
+# the rim they have taken a step or two: on 142 tracked missed threes they had
+# moved a median 1.2 m (80th percentile 1.8 m), 0.7 m from the corner, and none
+# was within 4 m of the rim. Whatever their role, they move at most this far.
+SHOOTER_STEP_M = 2.0
+# Only a shot from the top, at least this far out, leaves the shooter facing the
+# play with the floor behind them: 43% of those shooters were already heading
+# back, against 20% on the wings and 10% in the corners.
+SHOOTER_BACK_MIN_M = 5.0
+
+
+def shooter_can_get_back(region: str, distance_m: float) -> bool:
+    """Whether the shooter is a candidate to get back: a shot from the top, not a wing or a corner."""
+    return str(region).startswith("middle") and float(distance_m) >= SHOOTER_BACK_MIN_M
 
 
 def estimated_rim_arrival_s(shot_distance_m: float) -> float:
@@ -125,8 +139,14 @@ def estimate_landing_surface_at(
     cell_size_m: float = 0.75,
     bandwidth_m: float = 0.72,
     grid_step_m: float = 0.28,
+    max_origin_m: float | None = None,
+    min_origin_shots: int = 20,
 ) -> tuple[pd.DataFrame, int, float, dict[str, float | int]]:
     """Estimate a landing surface for a draggable shot using a small origin cell.
+
+    With `max_origin_m` (the Whiteboard), only misses shot within that distance
+    count; when fewer than `min_origin_shots` are there, the radius grows just
+    enough to take the nearest `min_origin_shots`.
 
     The exact pointer remains a free coordinate in the UI, while historical
     support and the landing map are evaluated at the center of a fixed cell.
@@ -150,9 +170,16 @@ def estimate_landing_surface_at(
     weights *= np.where(reference["region"].astype(str) == str(region), 1.18, 1.0)
     nearby_count = int((origin_gap <= 1.50).sum())
     keep = weights > 0.02
+    radius_m = None
+    if max_origin_m is not None:
+        nearest = np.sort(origin_gap.to_numpy(dtype=float))
+        radius_m = float(max_origin_m)
+        if len(nearest) and (nearest <= radius_m).sum() < min_origin_shots:
+            radius_m = float(nearest[min(min_origin_shots, len(nearest)) - 1])
+        keep = origin_gap <= radius_m
     reference = reference.loc[keep]
     weights = weights.loc[keep].to_numpy(dtype=float)
-    if len(reference) < 20:
+    if len(reference) < 20 and max_origin_m is None:
         reference = shots[
             (shots["shot_id"].astype(str) != str(shot_id))
             & shots["rebound_x_m"].notna()
@@ -192,6 +219,15 @@ def estimate_landing_surface_at(
         "cell_y_m": float(cell_y),
         "cell_size_m": float(cell_size_m),
         "nearby_shots": nearby_count,
+        "used_shots": int(len(reference)),
+        "radius_m": radius_m,
+        # The misses behind this heatmap: where each was shot from, its weight
+        # relative to the heaviest, and where its rebound was secured.
+        "origins": np.round(np.c_[
+            reference[["shot_x_m", "shot_y_m"]].to_numpy(dtype=float),
+            weights / max(float(weights.max()), 1e-12),
+            reference[["rebound_x_m", "rebound_y_m"]].to_numpy(dtype=float),
+        ], 3).tolist(),
     }
     return surface, effective_samples, available_time_s, evidence
 
@@ -244,6 +280,13 @@ def _release_velocity(players: pd.DataFrame) -> np.ndarray:
     return np.zeros((len(players), 2), dtype=float)
 
 
+# A tracked matchup counts as this many meters closer. The provider's id is the
+# possession's matchup, not who guards whom at release: a larger preference
+# (8 m) kept pairs a closeout or a switch had already broken, so a plan seemed
+# to win rebounds by pulling out a defender who was guarding someone else.
+TRACKED_MATCHUP_BONUS_M = 2.0
+
+
 def _match_defenders(attackers: pd.DataFrame, defenders: pd.DataFrame) -> list[int]:
     """Resolve a one-to-one defensive matchup at shot release.
 
@@ -251,10 +294,11 @@ def _match_defenders(attackers: pd.DataFrame, defenders: pd.DataFrame) -> list[i
     breaks duplicated or missing markings without assigning one defender to
     two attackers.
     """
-    costs = np.hypot(
+    distance = np.hypot(
         attackers["x_m"].to_numpy()[:, None] - defenders["x_m"].to_numpy()[None, :],
         attackers["y_m"].to_numpy()[:, None] - defenders["y_m"].to_numpy()[None, :],
     )
+    costs = distance.copy()
     for attacker_index, attacker in attackers.iterrows():
         for defender_index, defender in defenders.iterrows():
             direct = pd.notna(attacker["matchup_id"]) and int(attacker["matchup_id"]) == int(
@@ -264,7 +308,14 @@ def _match_defenders(attackers: pd.DataFrame, defenders: pd.DataFrame) -> list[i
                 attacker["player_id"]
             )
             if direct or reverse:
-                costs[attacker_index, defender_index] -= 8.0
+                costs[attacker_index, defender_index] -= TRACKED_MATCHUP_BONUS_M
+    # The shooter's man is whoever contests the release: the nearest defender.
+    # The tracked id is the possession's matchup and lags switches and closeouts.
+    if "shooter" in attackers.columns and attackers["shooter"].eq(1).any():
+        shooter = int(np.flatnonzero(attackers["shooter"].eq(1).to_numpy())[0])
+        closest = int(np.argmin(distance[shooter]))
+        costs[shooter, :] += 100.0
+        costs[shooter, closest] -= 100.0
     return list(min(permutations(range(5)), key=lambda order: sum(costs[i, defender] for i, defender in enumerate(order))))
 
 
@@ -392,6 +443,95 @@ def _proportional_follow_position(
         float(np.clip(target[1], -7.62, 7.62)),
     ])
 
+
+
+# A defender does not keep a poor release position all play. They notice their
+# man move a moment late and, while the ball is in the air, close towards the
+# spot between him and the rim. The share of that correction they complete
+# grows with the flight: (flight - notice) / correction time. Fitted on 610
+# real matchups whose attacker ended within 4 m of the rim, the defender
+# observed when the ball reached it: mean error 0.91 m against 1.09 m for a
+# defender who keeps their release-time shade (docs/METHODOLOGY.md).
+DEFENDER_NOTICE_S = 0.3
+DEFENDER_CORRECTION_S = 1.5
+DEFENDER_INSIDE_GAP_M = 0.8
+
+
+def defender_correction_share(flight_s: float) -> float:
+    """Share of the way from the release-time shade to the inside spot a defender closes."""
+    return float(np.clip((float(flight_s) - DEFENDER_NOTICE_S) / DEFENDER_CORRECTION_S, 0.0, 1.0))
+
+
+# A defender whose man gets back goes to the rebound, to this far from the rim.
+FREE_DEFENDER_RIM_M = 3.0
+
+
+def free_defender_to_rebound(start: np.ndarray, velocity: np.ndarray, flight_s: float) -> tuple[float, float]:
+    """Where a defender left without a man ends: towards the rim, as far as the flight allows.
+
+    Before, they stayed where they stood at release, so sending an attacker back
+    took his defender out of the rebound for free, a gain the games do not show.
+    """
+    start = np.asarray(start, dtype=float)
+    hoop = np.array([HOOP_X_M, 0.0])
+    gap = float(np.linalg.norm(start - hoop))
+    if gap <= FREE_DEFENDER_RIM_M:
+        return clear_of_the_rim(float(start[0]), float(start[1]))
+    goal = hoop + (start - hoop) * (FREE_DEFENDER_RIM_M / gap)
+    along, across = route_components(np.asarray(velocity, dtype=float)[None, :], start[None, :], goal[None, None, :])
+    run = float(reach_m(float(flight_s), float(along[0, 0]), float(across[0, 0]), REACTION_S + DEFENDER_EXTRA_REACTION_S))
+    end = start + (goal - start) * min(1.0, run / max(gap - FREE_DEFENDER_RIM_M, 1e-9))
+    return clear_of_the_rim(float(end[0]), float(end[1]))
+
+
+def defender_answer(
+    man_start: np.ndarray,
+    defender_start: np.ndarray,
+    man_end: np.ndarray,
+    flight_s: float,
+    defender_velocity: np.ndarray | None = None,
+    pursuit_m: float | None = None,
+) -> tuple[float, float]:
+    """Where a defender is when the ball reaches the rim, answering their man's run.
+
+    They head for a blend of two spots: where their release-time shade puts
+    them next to the man's end (`_proportional_follow_position`), and the
+    inside spot between the man's end and the rim. The blend leans further
+    inside the longer the ball flies. They get as far as their pursuit allows
+    in that flight, starting with their release velocity and reacting a
+    measured 0.125 s after the attacker. `pursuit_m` replaces that run with a
+    given distance: the Whiteboard's, whose players stand still at release.
+    """
+    man_start = np.asarray(man_start, dtype=float)
+    defender_start = np.asarray(defender_start, dtype=float)
+    man_end = np.asarray(man_end, dtype=float)
+    hoop = np.array([HOOP_X_M, 0.0])
+    travel = float(np.linalg.norm(man_end - man_start))
+    kept = _proportional_follow_position(man_start, defender_start, man_end) if travel > 1e-9 else defender_start
+    to_rim = hoop - man_end
+    inside = man_end + DEFENDER_INSIDE_GAP_M * to_rim / max(float(np.linalg.norm(to_rim)), 1e-9)
+    share = defender_correction_share(flight_s)
+    target = (1.0 - share) * kept + share * inside
+    run = float(np.linalg.norm(target - defender_start))
+    velocity = np.zeros(2) if defender_velocity is None else np.asarray(defender_velocity, dtype=float)
+    along, across = route_components(velocity[None, :], defender_start[None, :], target[None, None, :])
+    reach = float(reach_m(float(flight_s), float(along[0, 0]), float(across[0, 0]), REACTION_S + DEFENDER_EXTRA_REACTION_S)) if pursuit_m is None else float(pursuit_m)
+    fraction = min(1.0, reach / max(run, 1e-12))
+    return clear_of_the_rim(*no_further_from_the_rim(defender_start, defender_start + fraction * (target - defender_start)))
+
+
+def no_further_from_the_rim(start: np.ndarray, end: np.ndarray) -> np.ndarray:
+    """A defender on a missed shot never ends farther from the rim than at release.
+
+    They box out and turn to the ball; an attacker drifting out to a long rebound
+    does not drag them out of the rebound. Following him out let a plan win
+    rebounds by emptying the rim of defenders who would have stayed.
+    """
+    hoop = np.array([HOOP_X_M, 0.0])
+    start, end = np.asarray(start, dtype=float), np.asarray(end, dtype=float)
+    limit = float(np.linalg.norm(start - hoop))
+    gap = float(np.linalg.norm(end - hoop))
+    return end if gap <= limit or gap <= 1e-9 else hoop + (end - hoop) * (limit / gap)
 
 # Beyond the arc and on the midcourt side of the free-throw line extended: a
 # defender there cannot contest this rebound, so they are an outlet threat.
@@ -558,6 +698,10 @@ def _route_contact_costs(
     return contact_cost
 
 
+# Deeper than this from the rim counts as back (refine.BACK_DEPTH_M).
+GET_BACK_DEPTH_M = 6.75
+
+
 def _transition_cover_targets(
     attackers: pd.DataFrame,
     defenders: pd.DataFrame,
@@ -600,13 +744,19 @@ def _transition_cover_targets(
         attacker = attackers.iloc[attacker_index]
         threat = defenders.iloc[defender_index]
         current = np.array([float(attacker["x_m"]), float(attacker["y_m"])])
+        lane = float(np.clip(0.65 * float(threat["y_m"]), -5.25, 5.25))
         desired = np.array([
             min(-0.25, max(current[0] + 1.25, float(threat["x_m"]) + 1.20)),
-            float(np.clip(0.65 * float(threat["y_m"]), -5.25, 5.25)),
+            # Getting back closes towards the middle: never nearer a sideline than at release.
+            float(np.copysign(min(abs(lane), abs(float(current[1]))), lane)),
         ])
+        # Already back and goal-side of the man to stop: nothing to gain by running further.
+        if current[0] - HOOP_X_M > GET_BACK_DEPTH_M and current[0] >= float(threat["x_m"]) + 1.20:
+            desired = current.copy()
         route = desired - current
         route_length = float(np.linalg.norm(route))
-        fraction = min(1.0, max_reach_m / max(route_length, 1e-9))
+        reach = min(max_reach_m, SHOOTER_STEP_M) if bool(attacker.get("shooter", False)) else max_reach_m
+        fraction = min(1.0, reach / max(route_length, 1e-9))
         target = current + fraction * route
         targets[attacker_index] = {
             "x": float(target[0]),
@@ -701,7 +851,7 @@ def assign_attacker_zones(
     ))
     # The shooter lands from the jump before moving, so they start from rest.
     shooter_time = max(0.0, float(available_time_s) - shooter_delay_s)
-    shooter_reach = min(7.2, float(reach_m(shooter_time, reaction_s=0.0)))
+    shooter_reach = min(SHOOTER_STEP_M, float(reach_m(shooter_time, reaction_s=0.0)))
     is_shooter = attackers["shooter"].astype(bool).to_numpy()
     player_reach = np.where(is_shooter[:, None], shooter_reach, momentum_reach)
     reach_floor = np.where(is_shooter, 0.0, 0.5)
@@ -875,7 +1025,7 @@ def assign_attacker_zones(
                 "y_mid": float((player["y_m"] + target_y_value) / 2),
                 "distance_m": distance,
                 "distance_label": f"{distance:.1f} m",
-                "max_reach_m": float(player_reach[index, zone_index]) if active else max_reach_m,
+                "max_reach_m": float(player_reach[index, zone_index]) if active else min(max_reach_m, SHOOTER_STEP_M) if bool(player["shooter"]) else max_reach_m,
                 "release_speed_m_s": float(np.hypot(*release_velocity[index])),
                 "movement_delay_s": shooter_delay_s if active and bool(player["shooter"]) else 0.0,
                 "contact_cost_m": contact_cost_value,
@@ -963,35 +1113,16 @@ def recommend_strategy_profile(
     return max(candidates, key=lambda item: (item[0], item[1]))[2]
 
 
-def _arrival_time_s(attacker: pd.Series, travel_m: float, velocities: dict[int, np.ndarray]) -> float:
-    """When the attacker reaches their plan endpoint, from release."""
-    delay = float(attacker.get("movement_delay_s", 0.0) or 0.0)
-    if delay > 0:
-        # The shooter lands from the jump and starts from rest after the delay.
-        return delay + time_to_cover_s(travel_m, reaction_s=0.0)
-    start = np.array([float(attacker["x_current"]), float(attacker["y_current"])])
-    end = np.array([float(attacker["x_target"]), float(attacker["y_target"])])
-    velocity = velocities.get(int(attacker["player_id"]), np.zeros(2))
-    along, across = route_components(velocity[None, :], start[None, :], end[None, None, :])
-    return time_to_cover_s(travel_m, float(along[0, 0]), float(across[0, 0]))
-
-
-def _pursuit_reach_m(defender: pd.Series, target: np.ndarray, time_s: float, velocities: dict[int, np.ndarray]) -> float:
-    """How far the defender gets towards `target` in `time_s`, with momentum and lag."""
-    start = np.array([float(defender["x_m"]), float(defender["y_m"])])
-    velocity = velocities.get(int(defender["player_id"]), np.zeros(2))
-    along, across = route_components(velocity[None, :], start[None, :], target[None, None, :])
-    return float(reach_m(time_s, float(along[0, 0]), float(across[0, 0]), REACTION_S + DEFENDER_EXTRA_REACTION_S))
-
-
 def project_defender_positions(
     choice_set: pd.DataFrame,
     recommendations: pd.DataFrame,
     surface: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Follow each assigned attacker, or turn to the ball when they leave.
+    """Answer each assigned attacker's run, or turn to the ball when they leave.
 
-    Targets and travel caps use release-time assignments only. A defender whose
+    Targets and travel caps use release-time assignments only. A defender
+    answers their man by `defender_answer`, correcting a poor release shade
+    while the ball is in the air. A defender whose
     matchup runs back on defense does not chase them out of the play while the
     ball is in the air: they hold their rebounding position and turn to the
     ball, which is what a defender actually does. Following a retreating
@@ -1003,6 +1134,7 @@ def project_defender_positions(
     defenders = defenders.sort_values("player").reset_index(drop=True)
     tracked = choice_set[choice_set["player_id"].notna()]
     velocities = dict(zip(tracked["player_id"].astype(int), _release_velocity(tracked)))
+    flight_s = estimated_rim_arrival_s(float(tracked["shot_distance_m"].iloc[0])) if "shot_distance_m" in tracked.columns and len(tracked) else 1.2
     rows: list[dict] = []
     for _, defender in defenders.iterrows():
         matchup = recommendations[recommendations["defender_id"] == int(defender["player_id"])]
@@ -1015,14 +1147,14 @@ def project_defender_positions(
             dy = float(attacker["y_target"] - attacker["y_current"])
             attacker_travel = float(np.hypot(dx, dy))
             covers_transition = str(attacker.get("role", "")) == ROLE_TRANSITION
-            # A man drifting away from the rim, to the long rebound, is not
-            # followed out either: his defender stays near the rim for the ball.
-            drifts_out = float(np.hypot(attacker["x_target"] - HOOP_X_M, attacker["y_target"])) > float(
-                np.hypot(attacker["x_current"] - HOOP_X_M, attacker["y_current"])
-            ) + 1e-9
-            if covers_transition or drifts_out:
-                # Stay in the rebounding area and turn to the ball.
-                target_x, target_y = clear_of_the_rim(float(defender["x_m"]), float(defender["y_m"]))
+            if covers_transition:
+                # Free of their man, they turn to the ball and go to the rebound:
+                # towards the rim, up to the crash line, as far as the flight allows.
+                target_x, target_y = free_defender_to_rebound(
+                    np.array([float(defender["x_m"]), float(defender["y_m"])]),
+                    velocities.get(int(defender["player_id"]), np.zeros(2)),
+                    flight_s,
+                )
                 rows.append({
                     "player_id": int(defender["player_id"]),
                     "player": defender["player"],
@@ -1036,30 +1168,19 @@ def project_defender_positions(
                     "x_target": target_x,
                     "y_target": target_y,
                     "distance_m": float(np.hypot(target_x - defender["x_m"], target_y - defender["y_m"])),
+                    "flight_s": flight_s,
                 })
                 continue
-            if attacker_travel <= 1e-9:
-                target_x, target_y = float(defender["x_m"]), float(defender["y_m"])
-            else:
-                target = _proportional_follow_position(
-                    np.array([float(attacker["x_current"]), float(attacker["y_current"])]),
-                    np.array([float(defender["x_m"]), float(defender["y_m"])]),
-                    np.array([float(attacker["x_target"]), float(attacker["y_target"])]),
-                )
-                target_x, target_y = float(target[0]), float(target[1])
-            travel = float(np.hypot(target_x - defender["x_m"], target_y - defender["y_m"]))
-            # Pursuit, not construction: the contest point is where the
-            # defender wants to be, but they only get as far as they can run
-            # by the time their attacker arrives. Both start with their
-            # release velocity, and the defender reacts a measured 0.125 s
-            # later. A defender moving the wrong way, or across the route,
-            # falls short, which is how an attacker wins separation.
-            attacker_arrival_s = _arrival_time_s(attacker, attacker_travel, velocities)
-            defender_reach = _pursuit_reach_m(defender, np.array([target_x, target_y]), attacker_arrival_s, velocities)
-            fraction = min(1.0, defender_reach / max(travel, 1e-12))
-            target_x = float(defender["x_m"] + fraction * (target_x - defender["x_m"]))
-            target_y = float(defender["y_m"] + fraction * (target_y - defender["y_m"]))
-            target_x, target_y = clear_of_the_rim(target_x, target_y)
+            # Pursuit, not construction: the defender answers the man's run
+            # and corrects a poor release shade while the ball is in the air,
+            # but only gets as far as they can run in that time.
+            target_x, target_y = defender_answer(
+                np.array([float(attacker["x_current"]), float(attacker["y_current"])]),
+                np.array([float(defender["x_m"]), float(defender["y_m"])]),
+                np.array([float(attacker["x_target"]), float(attacker["y_target"])]),
+                flight_s,
+                velocities.get(int(defender["player_id"]), np.zeros(2)),
+            )
             matchup_name = attacker["player"]
             role = DEFENDER_ROLE_CLOSE_OUT if attacker["active"] else DEFENDER_ROLE_FOLLOW if attacker_travel > 1e-9 else DEFENDER_ROLE_HOLD_MATCHUP
         transition_ready = False
@@ -1080,6 +1201,7 @@ def project_defender_positions(
                 "x_target": target_x,
                 "y_target": target_y,
                 "distance_m": distance,
+                "flight_s": flight_s,
             }
         )
     return pd.DataFrame(rows)

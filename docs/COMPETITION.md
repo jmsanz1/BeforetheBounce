@@ -4,26 +4,30 @@ The PySport Analytics Cup 2.0 evaluation gives equal weight to relevance, method
 
 ## Submission requirements
 
-Checked on 2026-10-10 against the official submission portal, <https://pretalx.pysport.org/analytics-cup-2/cfp>, which states it is used to submit the final Analytics Cup project. The pysport.org rules page is a client-rendered page that returns no readable text to a plain HTTP fetch, so the permitted-licence list and the finals dates still need confirming in a browser. Edition 1's Analyst/Research track split and its `submission.ipynb` template do **not** apply to this edition.
+Re-checked on 2026-12-16 in a browser against the official rules page, <https://pysport.org/analytics-cup/editions/analytics-cup2/rules>, which supersedes the 2026-10-10 reading of the submission portal. The earlier one-minute video limit is out of date: the rules now allow up to three minutes. Edition 1's Analyst/Research track split and its `submission.ipynb` template do **not** apply to this edition.
 
 A submission has exactly three parts:
 
 | Part | Requirement | Status |
 |---|---|---|
-| Video | Public YouTube video, at most one minute, pitched and voiced by the entrant | **Outstanding — must be recorded** |
-| Repository | Public GitHub repo, open-source license, `LICENSE.md`, everything needed to reproduce the work, excluding the competition datasets | Content ready at <https://github.com/jmsanz1/BeforetheBounce>: MIT, `run.py`, Dockerfile, data cloned at runtime. **Still private by choice — switch to public before submitting** (`gh repo edit jmsanz1/BeforetheBounce --visibility public`). The history was audited and contains no data, pickles, secrets or env files; the largest blob ever committed is 73 KB. |
-| README | `README.md` of at most 1,000 words with at most two figures or tables in total | Done: 964 words by `wc -w` (about 895 of prose), one table, no figures; one figure slot left for the hero GIF |
+| Video | YouTube video of **at most three minutes**, presented and voiced by the entrant or teammate. It must cover what you did, why you chose this problem and how you solved it, and **end with the project's implications and open-source potential** | **Outstanding — must be recorded** |
+| Repository | Public GitHub repo under an open-source licence, with `LICENSE.md`, containing all resources, files and code (except the data); it should work out of the box | Content ready at <https://github.com/jmsanz1/BeforetheBounce>: MIT, `run.py`, Dockerfile, data cloned at runtime. **Still private by choice — switch to public before submitting** (`gh repo edit jmsanz1/BeforetheBounce --visibility public`). The history was audited and contains no data, pickles, secrets or env files; the largest blob ever committed is 73 KB. |
+| README | `README.md` of at most 1,000 words with at most two figures or tables in total, **written in your own words and aligned with the three-minute video**, with enough documentation to reproduce the results in a clean environment | Draft updated 2026-12-16 to match the video: 986 words by `wc -w`, one table, no figures; one figure slot left for the hero GIF. **Rewrite in your own words before submitting** |
 
 Open items before submitting:
 
-1. Record the one-minute YouTube pitch, voiced by the entrant.
+1. Record the YouTube pitch (at most three minutes), voiced by the entrant, following the what / why / how / implications and open-source structure.
 2. Switch the repository to public.
 3. Pick the regional track and submit on pretalx.
-4. Confirm the permitted-licence list and the finals dates on the rules page in a browser; MIT is what PySport itself uses for every template and dataset repo.
+4. Check the README matches the video and reads in your own words.
+5. The rules ask only for an open-source licence and point to tldrlegal.com; MIT qualifies and is what PySport uses for its own repos.
 
 Other binding points:
 
-- Submit through <https://pretalx.pysport.org/analytics-cup-2/submit/>. Submissions close **2026-12-19 00:01 UTC**.
+- Submit through <https://pretalx.pysport.org/analytics-cup-2/submit/>. The key-dates page gives the deadline as **18 December 2026** (the portal earlier showed 2026-12-19 00:01 UTC); aim to submit on the 18th.
+- Finalists are announced on 8 January 2027. Finals: Europe in Paris on 17 February 2027, USA in Boston on 24 February 2027.
+- Only the SkillCorner data provided for this event (and prior Analytics Cups) may be used; any additional data, including video, means disqualification.
+- Code and analysis must be reproducible without proprietary software (no Excel, Tableau or Power BI).
 - Track is one of `Basketball - Europe Final` (Paris) or `Basketball - USA Final` (Boston). Football and basketball entries are submitted separately.
 - Individual or a team of two. **Finalists must attend their chosen final in person**; remote finalist presentations are not accepted.
 - Winning projects receive an open-source grant intended to turn the entry into a standalone package or a contribution to an existing one. Edition 1's winner became part of DataBallPy.

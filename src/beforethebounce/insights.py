@@ -1521,9 +1521,36 @@ def finding_fatigue_and_score(shots: pd.DataFrame, players: pd.DataFrame) -> dic
         "within_pp_per_minute": float(100 * within_slope(attackers)),
         "within_pp_per_minute_ci": tuple(100 * v for v in _cluster_bootstrap(attackers, within_slope)),
         "margin": margin,
+        "spots": _stint_by_spot(attackers),
         "crashers_per_point_of_margin": float(closeness_slope(margin_frame)),
         "crashers_per_point_of_margin_ci": _cluster_bootstrap(margin_frame, closeness_slope),
     }
+
+
+def _stint_by_spot(attackers: pd.DataFrame) -> list[dict]:
+    """Who plays long stints, by where they usually stand at the shot.
+
+    The data has no positions, so players are split into thirds by their own
+    average distance from the rim at release: inside, middle and outside.
+    """
+    per_player = attackers.groupby("player_id")["release_rim_m"].mean()
+    if len(per_player) < 3:
+        return []
+    spot = pd.qcut(per_player, 3, labels=["inside", "middle", "outside"])
+    frame = attackers.assign(spot=attackers["player_id"].map(spot).astype(str))
+    long = frame["stint_min"] >= 8
+    rows = []
+    for label in ("inside", "middle", "outside"):
+        group = frame[frame["spot"] == label]
+        rows.append({
+            "label": label,
+            "players": int(group["player_id"].nunique()),
+            "release_rim_m": float(group.groupby("player_id")["release_rim_m"].mean().mean()),
+            "crash_rate": float(group["crash"].mean()),
+            "share_of_chances": float(len(group) / len(frame)),
+            "share_of_long_stints": float((group["stint_min"] >= 8).sum() / max(1, long.sum())),
+        })
+    return rows
 
 
 SAFETY_BANDS = ((-np.inf, BACK_DEPTH_M, "inside the arc"), (BACK_DEPTH_M, 9.0, "6.75-9m"), (9.0, np.inf, "beyond 9m"))

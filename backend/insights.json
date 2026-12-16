@@ -1267,6 +1267,32 @@
    "crashers_per_point_of_margin_ci": [
     -0.005571161826770338,
     0.02193358176474476
+   ],
+   "spots": [
+    {
+     "label": "inside",
+     "players": 67,
+     "release_rim_m": 4.094769051224647,
+     "crash_rate": 0.7110552763819096,
+     "share_of_chances": 0.30381679389312977,
+     "share_of_long_stints": 0.183206106870229
+    },
+    {
+     "label": "middle",
+     "players": 67,
+     "release_rim_m": 6.4258254354056845,
+     "crash_rate": 0.3104238258877434,
+     "share_of_chances": 0.333206106870229,
+     "share_of_long_stints": 0.26717557251908397
+    },
+    {
+     "label": "outside",
+     "players": 67,
+     "release_rim_m": 7.911811910536449,
+     "crash_rate": 0.10304942166140904,
+     "share_of_chances": 0.36297709923664123,
+     "share_of_long_stints": 0.549618320610687
+    }
    ]
   },
   {

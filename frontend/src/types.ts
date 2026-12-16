@@ -13,6 +13,7 @@ export interface ShotCatalogItem {
   region: string;
   shotType: string;
   three: boolean;
+  distanceM: number;
   actualRebounder: string;
   actualOffensiveRebound: boolean;
 }
@@ -190,6 +191,8 @@ export interface AnalysisPayload {
   // Rival transition points per lost rebound by crashers (row) and players back (column), 0-5 each.
   transitionTable?: number[][];
   reboundValue?: number;
+  /** Log-odds added per crasher so each is worth the observed lift (opportunities.crasher_lift). */
+  crasherLift?: number;
   longRebounds?: LongReboundSplit;
   conversion?: { baseline: number; recommended: number; gain: number };
   surface: [number, number, number, number, boolean, number?][];
@@ -493,6 +496,7 @@ export interface FatigueScoreFinding {
   within_pp_per_minute: number;
   within_pp_per_minute_ci: [number, number];
   margin: Array<{ label: string; crashers: number; offensive_rebound_rate: number; shots: number }>;
+  spots?: Array<{ label: "inside" | "middle" | "outside"; players: number; release_rim_m: number; crash_rate: number; share_of_chances: number; share_of_long_stints: number }>;
   crashers_per_point_of_margin: number;
   crashers_per_point_of_margin_ci: [number, number];
 }
@@ -523,7 +527,8 @@ export interface ShotMapOption {
 /** A free shot and five-on-five setup with the modeled best response. */
 export interface ShotMapPayload {
   shot: { x: number; y: number; three: boolean; region: string; distance: number; shotType: string; flightS: number; reachM: number; shooterCanGetBack: boolean };
-  evidence: { effectiveSamples: number; nearbyShots: number };
+  // origins: the misses behind the heatmap, [shot x, shot y, weight relative to the heaviest, rebound x, rebound y].
+  evidence: { effectiveSamples: number; nearbyShots: number; usedShots?: number; radiusM?: number; origins?: Array<[number, number, number, number, number]> };
   heatmap: { step: number; cells: Array<[number, number, number]> };
   /** The setup the plan was computed from: four teammates, then five defenders (the shooter's first). */
   setup: { teammates: Point[]; defenders: Point[] };
@@ -539,6 +544,8 @@ export interface ShotMapPayload {
   /** The plan with the coach's own roles, when roles were sent. */
   custom?: ShotMapOption | null;
   reboundValue: number;
+  // Most at the rim the games show; the recommendation stops there.
+  evidenceCap?: number;
 }
 
 export interface PlanPoints {
@@ -549,4 +556,6 @@ export interface PlanPoints {
   transitionPointsPerMiss: number;
   netPerMiss: number;
   transitionShots?: number;
+  // The real play only: each player's modeled share of the rebound, by player id.
+  shares?: Record<string, number>;
 }

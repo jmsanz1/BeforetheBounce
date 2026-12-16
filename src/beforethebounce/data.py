@@ -482,6 +482,7 @@ def shot_catalog(choices: pd.DataFrame) -> pd.DataFrame:
             "region",
             "shot_type",
             "three",
+            "shot_distance_m",
             "actual_rebounder",
             "actual_offensive_rebound",
         ]

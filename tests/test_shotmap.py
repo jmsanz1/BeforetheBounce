@@ -8,7 +8,8 @@ import pandas as pd
 import pytest
 
 from beforethebounce.landing import HOOP_X_M, RIM_KEEP_OUT_M
-from beforethebounce.shotmap import CRASH_RADIUS_M, SHOOTER_STEP_M, shot_map, shooter_can_get_back
+from beforethebounce.landing import SHOOTER_STEP_M, shooter_can_get_back
+from beforethebounce.shotmap import CRASH_RADIUS_M, shot_map
 
 GRID = [
     {"crashers": crashers, "back": back, "quick_points": points, "shots": 20}
@@ -147,8 +148,10 @@ def test_calibration_gives_each_crasher_the_observed_lift():
     flat = {0: 0.15, 1: 0.35, 2: 0.37, 3: 0.38, 4: 0.39}
     calibrated = _calibrate(flat, 0.47)
     assert calibrated[2] == pytest.approx(flat[2])
-    lifts = [_logit(calibrated[count + 1]) - _logit(calibrated[count]) for count in (1, 2, 3)]
-    assert sum(lifts) / 3 == pytest.approx(0.47, abs=0.02)
+    lifts = [_logit(calibrated[count + 1]) - _logit(calibrated[count]) for count in (1, 2)]
+    assert sum(lifts) / 2 == pytest.approx(0.47, abs=0.03)
+    # Past three, the data has nothing to say: the fourth adds what the contest adds.
+    assert _logit(calibrated[4]) - _logit(calibrated[3]) == pytest.approx(_logit(flat[4]) - _logit(flat[3]))
     assert _calibrate(flat, None) == flat
 
 
