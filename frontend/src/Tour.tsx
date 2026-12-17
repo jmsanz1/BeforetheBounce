@@ -18,13 +18,13 @@ export const LAB_TOUR: TourStep[] = [
     target: ".lab-play-picker",
     view: "real",
     title: "Pick a play",
-    body: "Filter by shot type and by who got the rebound, then pick a game and a miss. It opens on threes the defense rebounded. Every play is real tracking data from the moment of release.",
+    body: "Filter by shot type, then pick a game and a miss the defense rebounded. It opens on threes. Every play is real tracking data from the moment of release.",
   },
   {
     target: ".real-play-pair",
     view: "real",
     title: "Two courts, one play",
-    body: "Left: what the players really did, never changed. Right: the model's plan for the same shot. Above each court, the team odds: Offense and Defense. The numbered steps between them jump both courts to the same moment; Player routes shows every route at once, and changing the plan redraws it there. Each player's tag is their share of the rebound.",
+    body: "Left: what the players really did, never changed. Right: the model's plan for the same shot. The numbered steps between them jump both courts to the same moment; Player routes shows every route at once, and changing the plan redraws it there. Each player's tag is their share of the rebound.",
   },
   {
     target: ".real-play-summary",

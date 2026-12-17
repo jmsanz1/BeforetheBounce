@@ -481,6 +481,10 @@ export function reachableRoles(model: AnalysisPayload, shown: AnalysisPayload, i
   return roles;
 }
 
+/** Mirror refine.BACK_CENTRAL_M and refine.BACK_CENTRAL_SLACK_M. */
+const BACK_CENTRAL_M = 3.0;
+const BACK_CENTRAL_SLACK_M = 0.5;
+
 /** Mirrors refine.BOX_OUT_M. */
 const BOX_OUT_M = 0.5;
 
@@ -540,7 +544,10 @@ export function bestSpotForRole(model: AnalysisPayload, shown: AnalysisPayload, 
     const central = inRole.filter(point => Math.abs(point[1]) <= Math.abs(reach.start[1]) + 1e-6);
     const others = shown.attackers.filter(mate => mate.id !== id).map(mate => ends[mate.id] ?? mate.end);
     const spaced = central.filter(point => backs.every(mate => gap(point, mate) >= BACK_SEPARATION_M) && others.every(mate => gap(point, mate) >= MIN_SEPARATION_M));
-    const pool = spaced.length ? spaced : central.length ? central : inRole;
+    const roomy = spaced.length ? spaced : central.length ? central : inRole;
+    // As refine.BACK_CENTRAL_M: inside the central lanes when reachable, else as near them as the run gets.
+    const nearest = Math.min(...roomy.map(point => Math.abs(point[1])));
+    const pool = roomy.filter(point => Math.abs(point[1]) <= Math.max(BACK_CENTRAL_M, nearest + BACK_CENTRAL_SLACK_M) + 1e-6);
     const wanted = getBackSpot(shown, id);
     if (!wanted) return pool[0];
     return pool.reduce((best, point) => gap(point, wanted) < gap(best, wanted) ? point : best);

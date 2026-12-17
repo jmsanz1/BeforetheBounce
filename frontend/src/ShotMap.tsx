@@ -332,7 +332,7 @@ export default function ShotMap() {
         </div>
 
         {data && <div className="shotmap-control">
-          <div className="shotmap-roles-head"><span>Who does what{customRoles ? " · your roles" : " · model plan"}</span>{customRoles && <button type="button" className="reset-recommendation" onClick={() => setCustomRoles(null)}>↺ Model plan</button>}</div>
+          <div className="shotmap-roles-head"><span>Who does what</span>{customRoles && <button type="button" className="reset-recommendation" onClick={() => setCustomRoles(null)}>↺ Model plan</button>}</div>
           <div className="shotmap-roles">
             {shownRoles.map((role, index) => ({ role, index })).sort((a, b) => numberOf(a.index) - numberOf(b.index)).map(({ role, index }) => <div key={index} className="shotmap-role-row">
               <i>{numberOf(index)}</i>

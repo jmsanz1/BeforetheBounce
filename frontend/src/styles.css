@@ -1445,7 +1445,7 @@ main.is-cover{padding-top:clamp(8px,2.5vh,28px)}
 .tour-actions .tour-skip{border-color:transparent;background:transparent;color:#8d97a5;padding:0}
 
 /* Lab play filters: shot type and who got the rebound, side by side. */
-.lab-filters{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.lab-filters{display:grid;grid-template-columns:1fr;gap:6px}
 
 /* Two lines inside one evidence card, each a bullet of its own. */
 .fact-lines{display:grid;gap:6px}
@@ -1479,3 +1479,22 @@ main.is-cover{padding-top:clamp(8px,2.5vh,28px)}
 /* Whiteboard: a role the run cannot complete is kept, with how short it falls. */
 .shotmap-role-row .role-picker button.is-short.active{background:#5a3b12;border-color:#ffb547;color:#ffd99a}
 .shotmap-role-short{grid-column:2;margin:2px 0 4px;color:#ffc879;font-size:11px;line-height:1.35}
+/* The line under the cards always takes two lines, so a shorter or longer explanation never resizes the courts. */
+.real-play-summary .plan-action{min-height:calc(2 * 1.4em);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.plan-story{display:flex;align-items:flex-start;gap:8px}
+.plan-story .plan-action{flex:1;min-width:0}
+.real-play-summary .plan-action.is-open{display:block;-webkit-line-clamp:unset;line-clamp:none;overflow:visible}
+.plan-story-more{flex:none;margin-top:1px;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:#ffb38f;font:700 11px Inter,ui-sans-serif,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.plan-story-more:hover{border-color:#ff7847;color:#fff}
+/* With the reset button the plan heading holds three things: they shrink and the button never spills over. */
+.real-play-court-heading .plan-edit-reset{margin-left:0;flex:none;white-space:nowrap}
+.real-play-court-heading{min-width:0}
+.real-play-court-heading h2{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* Court headings: the name on top, the team odds (and the reset button) underneath. */
+.real-play-court-heading{flex-direction:column;justify-content:center;gap:3px}
+.real-play-court-heading h2{white-space:nowrap;line-height:1.2;max-width:100%}
+.court-heading-row{display:flex;align-items:center;justify-content:center;gap:8px;min-height:20px}
+.court-heading-row .team-odds b{padding:1px 8px;font-size:11px}
+.court-heading-row .plan-edit-reset{height:20px;padding:0 8px;font-size:10.5px}
+/* Team odds gone (the cards above already give them): name and reset button side by side again. */
+.real-play-court-heading{flex-direction:row;gap:10px}

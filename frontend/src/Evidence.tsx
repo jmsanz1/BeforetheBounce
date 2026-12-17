@@ -704,8 +704,8 @@ export default function Evidence({ report, methodRequest, methodOnly = false }: 
       define={<><b>Back</b> = an attacker already past the three-point line, heading to defense, when the ball hits the rim.<br /><b>Transition</b> = the rival's next attack, played before our defense is set.</>}
       facts={[
         <><b>An offensive rebound is worth {value.value_points.toFixed(2)} points.</b>The swing between winning and losing it, counting the rival's answer.</>,
-        transitionCut !== null ? <><b>The first one back cuts it by {transitionCut}%.</b>{nobodyBack.quick_points.toFixed(2)} → {oneBack.quick_points.toFixed(2)} rival transition points per DR.</> : null,
         coverRows.length === 3 ? <><b>With one back, every crasher pays.</b>Per 100 misses: {coverRows.map((row) => `${row.covered.net > 0 ? "+" : ""}${row.covered.net}`).join(", ")} with 1, 2 and 3 crashers. With nobody back, close to nothing.</> : null,
+        transitionCut !== null ? <><b>The first one back cuts it by {transitionCut}%.</b>{nobodyBack.quick_points.toFixed(2)} → {oneBack.quick_points.toFixed(2)} rival transition points per DR.</> : null,
       ]}
       figureTitle="Net points per 100 misses, by players crashing"
       figure={coverRows.length ? <CoverColumns rows={coverRows} width={safetyChart ? 620 : 900} /> : backColumns}

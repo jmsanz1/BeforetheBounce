@@ -727,12 +727,14 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         });
         ctx.restore();
       }
+      // Editing one player: only they and their defender keep a name and a share, so the court stays readable.
+      const editFocus = editIndex >= 0 ? data.attackers[editIndex].name : null;
       data.attackers.forEach((item, index) => {
         if (winnerVisible && index === winnerAttacker) return;
         const focusAlpha = routeFocusIndex >= 0 && index !== routeFocusIndex ? 0.13 : 1;
         // Every attacker in one attack color; roles read from the side panel and the routes.
         const visibleColour = ATTACK_COLOR;
-        player(attack[index], item.name, visibleColour, false, editIndex >= 0 && index !== editIndex ? dragging ? 0.22 : 0.75 : focusAlpha, false, index === routeFocusIndex || index === editIndex, hideRouteLabels && index !== editIndex);
+        player(attack[index], item.name, visibleColour, false, editIndex >= 0 && index !== editIndex ? dragging ? 0.22 : 0.75 : focusAlpha, false, index === routeFocusIndex || index === editIndex, (hideRouteLabels || editFocus !== null) && index !== editIndex);
       });
       // A pencil on every attacker the coach can move.
       if (editing) data.attackers.forEach((item, index) => {
@@ -747,7 +749,7 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
         if (winnerVisible && index === winnerDefender) return;
         const matchedFocus = recommended && routeFocusIndex >= 0 && item.matchup === data.attackers[routeFocusIndex].name;
         const defenderAlpha = dragging ? item.matchup === draggedName ? 1 : 0.22 : matchedFocus || coverageVisible ? 1 : routeFocusIndex >= 0 ? 0.1 : phase === 1 ? 0.48 : 1;
-        player(defence[index], item.name, "#3985d1", true, defenderAlpha, false, matchedFocus, hideRouteLabels);
+        player(defence[index], item.name, "#3985d1", true, defenderAlpha, false, matchedFocus, hideRouteLabels || editFocus !== null && item.matchup !== editFocus);
       });
       // Each player's share of the rebound, while everyone stands on their spot at the rim.
       const playerShares = sharesRef.current;
@@ -776,8 +778,8 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
           rounded(box.x, box.y, width, height, height / 2, defender ? "rgba(17,52,86,.94)" : "rgba(74,28,10,.94)", defender ? "#3985d1" : "#ff7847");
           text(label, box.x + width / 2, box.y + height / 2 + size * 0.36, size, "#fff", 800, "center"); ctx.restore();
         };
-        data.attackers.forEach((item, index) => tag(attack[index], item.name, item.id, false, dragging && index !== editIndex));
-        data.defenders.forEach((item, index) => tag(defence[index], item.name, item.id, true, dragging && item.matchup !== draggedName));
+        data.attackers.forEach((item, index) => { if (editFocus === null || index === editIndex) tag(attack[index], item.name, item.id, false, dragging && index !== editIndex); });
+        data.defenders.forEach((item, index) => { if (editFocus === null || item.matchup === editFocus) tag(defence[index], item.name, item.id, true, dragging && item.matchup !== draggedName); });
       }
       const shownBall = present(ball);
       {
@@ -864,6 +866,9 @@ export default function ReboundCanvas({ data, mode, compact = false, presentatio
     const engine = engineRef.current;
     if (!engine) return;
     if (mode === "actual" && presentationRef.current === "still") return;
+    // Paused on the routes still or on one player's route, Play draws the routes from their start,
+    // as every other step plays from its own start, instead of jumping on to the coverage.
+    if (phaseFrameRef.current === "routes-overview" || phaseFrameRef.current === "routes") elapsedRef.current = engine.frames.routes;
     phaseFrameRef.current = null;
     selectedRouteRef.current = null;
     if (elapsedRef.current >= engine.total) { elapsedRef.current = 0; scenarioRef.current = engine.scenario(); }

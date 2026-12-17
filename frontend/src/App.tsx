@@ -1,7 +1,7 @@
 import { LAB_TOUR, Tour, type TourView } from "./Tour";
 import { surname } from "./names";
 import { favoriteAt, type Contestant } from "./contest";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { loadAnalysis, loadCatalog, loadInsights, loadValidation } from "./api";
 import DecisionCurve from "./DecisionCurve";
 import DetailsDialog from "./DetailsDialog";
@@ -35,9 +35,7 @@ function Metric({ label, value, accent, detail }: { label: string; value: string
 }
 
 type ShotKind = "three" | "mid" | "close" | "all";
-type ReboundKind = "defensive" | "offensive" | "all";
 const SHOT_KINDS: Array<[ShotKind, string]> = [["three", "Threes"], ["mid", "Mid-range"], ["close", "Close shots"], ["all", "All shots"]];
-const REBOUND_KINDS: Array<[ReboundKind, string]> = [["defensive", "Defensive"], ["offensive", "Offensive"], ["all", "All rebounds"]];
 // As in Why it matters: a two from under 3m is a close shot, any other two is mid-range.
 const CLOSE_SHOT_M = 3;
 const shotClass = (shot: ShotCatalogItem): ShotKind => shot.three ? "three" : shot.distanceM < CLOSE_SHOT_M ? "close" : "mid";
@@ -50,7 +48,6 @@ export default function App() {
   const [catalog, setCatalog] = useState<ShotCatalogItem[]>([]);
   // The lab opens on missed threes the defense rebounded; both filters can widen it.
   const [shotKind, setShotKind] = useState<ShotKind>("three");
-  const [reboundKind, setReboundKind] = useState<ReboundKind>("defensive");
   const [gameId, setGameId] = useState<number | null>(null);
   const [shotId, setShotId] = useState("");
   const [page, setPage] = useState<"evidence" | "lab">(pageFromHash);
@@ -135,8 +132,9 @@ export default function App() {
 
   const scoped = useMemo(() => catalog.filter((shot) =>
     (shotKind === "all" || shotClass(shot) === shotKind)
-    && (reboundKind === "all" || shot.actualOffensiveRebound === (reboundKind === "offensive"))
-  ), [catalog, shotKind, reboundKind]);
+    // Real play shows the misses the defense rebounded: the plays an offense wants to win back.
+    && !shot.actualOffensiveRebound
+  ), [catalog, shotKind]);
   const games = useMemo(() => [...new Set(scoped.map((shot) => shot.gameId))].sort((a, b) => a - b), [scoped]);
   const gameShots = useMemo(() => scoped.filter((shot) => shot.gameId === gameId), [scoped, gameId]);
 
@@ -360,7 +358,6 @@ export default function App() {
   const playPicker = <div className="lab-play-picker" aria-label="Choose a play">
     <div className="lab-filters" role="group" aria-label="Shot sample">
       <select aria-label="Shot type" title="Shot type" value={shotKind} onChange={(event) => setShotKind(event.target.value as ShotKind)}>{SHOT_KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-      <select aria-label="Rebound" title="Who got the rebound" value={reboundKind} onChange={(event) => setReboundKind(event.target.value as ReboundKind)}>{REBOUND_KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
     </div>
     <select aria-label="Game" title="Game" value={gameId ?? ""} onChange={(event) => { const id = Number(event.target.value); setGameId(id); setShotId(scoped.find((shot) => shot.gameId === id)?.shotId ?? ""); }}>{games.map((game) => <option key={game} value={game}>{gameNames.get(game)}</option>)}</select>
     <select aria-label="Defensive rebound opportunity" title="Play" className="lab-shot-select" value={shotId} onChange={(event) => setShotId(event.target.value)}>{gameShots.map((shot) => <option key={shot.shotId} value={shot.shotId}>{shot.label}</option>)}</select>
@@ -449,7 +446,7 @@ export default function App() {
       {match && <div className="plan-similarity" title="How close the players' real spots, when the ball reached the rim, were to the plan. Not a rebound chance."><span className="eyebrow">Similarity</span><strong>{Math.round(100 * match.team)}%</strong><span className="similarity-bar" aria-hidden="true"><i style={{ width: `${Math.round(100 * match.team)}%` }} /></span></div>}
     </div>
     <div className="plan-text">
-      {reboundStory && <p className="plan-action"><strong>{reboundStory[0]}</strong> {reboundStory[1]}</p>}
+      {reboundStory && <StoryLine head={reboundStory[0]} why={reboundStory[1]} />}
       {leaking > 0 && displayed.modelRecommendation!.maximumRebounders <= 3 && <button type="button" className="plan-flag" onClick={() => setLabDetail("why")}><strong>{leaking} defender{leaking === 1 ? "" : "s"} already running:</strong> at most {displayed.modelRecommendation!.maximumRebounders} go to the rebound.</button>}
     </div>
   </>;
@@ -474,9 +471,9 @@ export default function App() {
                 {<div className={`real-play-workspace has-summary ${activeView === "designer" ? "is-editing" : ""}`} ref={realPlayRef} role="tabpanel" aria-label="Real play and recommended positioning">
                   <div className="real-play-summary">{planSummary}</div>
                   <header className="real-play-pair-heading">
-                    <div className="real-play-court-heading"><h2>Real play</h2>{realChance != null && <TeamOdds attack={realChance} />}</div>
+                    <div className="real-play-court-heading"><h2>Real play</h2></div>
                     <div className="plan-mode-slot" aria-hidden="true" />
-                    <div className="real-play-court-heading"><h2>{roles || ends ? "Your plan" : realWasFine ? "Model's best plan" : "Recommended positioning"}</h2>{offensiveRebound != null && <TeamOdds attack={offensiveRebound} />}{ends && <button type="button" className="plan-edit-reset" onClick={() => setEdits(null)}>↺ Model spots</button>}</div>
+                    <div className="real-play-court-heading"><h2>{roles || ends ? "Your plan" : realWasFine ? "Model's best plan" : "Recommended positioning"}</h2>{ends && <button type="button" className="plan-edit-reset" onClick={() => setEdits(null)}>↺ Model spots</button>}</div>
                   </header>
                   <div className="real-play-pair">
                     <ReboundCanvas key="real-actual" data={observed ?? analysis} mode="actual" presentation={comparisonPresentation} movement="actual" paired routePlayerIds={comparisonRouteIds} hideControls playbackCommand={comparisonCommand} speedOverride={comparisonSpeed} onClockChange={setComparisonShotClock} onPhaseChange={setComparisonPhase} onPlaybackStateChange={setComparisonRunning} match={match} shares={realPoints?.shares} />
@@ -504,7 +501,7 @@ export default function App() {
                   {countNote && <p className="lab-count-note">{countNote}</p>}
                 </div>}
                 <div className="role-strategy-copy">
-                  <div><span className="eyebrow">Who does what · {roles || ends ? "your plan" : "model plan"}</span></div>
+                  <div><span className="eyebrow">Who does what</span></div>
                   <div className="plan-actions" role="group" aria-label="Plan shown">
                     {activeView !== "designer" && <button type="button" className="edit-positions" onClick={() => enterEdit()} title="Freeze the courts and drag players on the right court">✎ Edit positions</button>}
                     {(activeView === "designer" || roles || ends) && <button type="button" className="back-recommendation" onClick={showRecommendation} title="The model's own plan: undoes any role or move you made">↺ Back to recommendation</button>}
@@ -612,8 +609,22 @@ function BallIcon() {
 }
 
 // Who wins the rebound as a team, over each court.
-function TeamOdds({ attack }: { attack: number }) {
-  return <span className="team-odds" title="Chance each team gets the rebound, over the whole landing heatmap">
-    <b className="is-offense">Offense {Math.round(100 * attack)}%</b><b className="is-defense">Defense {100 - Math.round(100 * attack)}%</b>
-  </span>;
+/** The line under the cards: two lines always, so the courts never resize; a longer one opens with + more. */
+function StoryLine({ head, why }: { head: string; why: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const line = ref.current;
+    if (!line || open) return;
+    // Measured again whenever the panel changes width, not only when the text changes.
+    const measure = () => setLong(line.scrollHeight > line.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure); observer.observe(line);
+    return () => observer.disconnect();
+  }, [head, why, open]);
+  return <div className="plan-story">
+    <p ref={ref} className={`plan-action${open ? " is-open" : ""}`}><strong>{head}</strong> {why}</p>
+    {(long || open) && <button type="button" className="plan-story-more" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? "− less" : "+ more"}</button>}
+  </div>;
 }

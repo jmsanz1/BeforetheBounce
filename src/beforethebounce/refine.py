@@ -78,6 +78,10 @@ ROUTE_COST_SHARE = 0.6
 ZONE_MARGIN_M = 0.05
 # Two players getting back stand at least this far apart: separate lanes.
 BACK_SEPARATION_M = 2.5
+# A player getting back ends within this distance of the middle line when the run allows it,
+# or within the slack of the most central spot they can reach.
+BACK_CENTRAL_M = 3.0
+BACK_CENTRAL_SLACK_M = 0.5
 OPEN_M = 100.0
 COURT_MARGIN_M = 0.15
 HALF_WIDTH_M = 7.62
@@ -514,6 +518,9 @@ class _Search:
             if stay:
                 gaps = np.linalg.norm(candidates[:, None, :] - self.attack_end[stay][None, :, :], axis=2).min(axis=1)
                 ok &= gaps >= MIN_SEPARATION_M - 1e-6
+            # And towards the middle: inside the central lanes when the run allows it,
+            # otherwise as near them as it gets. Standing on the sideline is not getting back.
+            ok &= np.abs(candidates[:, 1]) <= self._back_lane(player) + 1e-6
         candidates, contact = candidates[ok], contact[ok]
         if not len(candidates):
             return -np.inf, None, 0.0, None
@@ -548,6 +555,20 @@ class _Search:
             tied = np.nonzero(nets >= nets[best] - 1e-9)[0]
             best = int(tied[np.argmin(np.linalg.norm(candidates[tied] - self.anchor[player], axis=1))])
         return float(nets[best]), candidates[best], float(frictions[best]), None if defence is None else defence[best]
+
+    def _back_lane(self, player: int) -> float:
+        """How far from the middle line a player getting back may end: the central lanes, or as near as the run gets."""
+        if not hasattr(self, "_lanes"):
+            self._lanes = {}
+        if player not in self._lanes:
+            start = self.attack_start[player]
+            spots = legal(_grid_around(start, self.reach[player], FINE_STEP_M))
+            cost = np.linalg.norm(spots - start, axis=1) + route_costs(start, spots, self.defence_start, self.matchup[player])
+            depth = spots[:, 0] - HOOP_X_M
+            fits = (cost <= self.reach[player] + 1e-9) & (depth >= self.min_depth[player] - 1e-6)
+            nearest = float(np.abs(spots[fits, 1]).min()) if fits.any() else abs(float(start[1]))
+            self._lanes[player] = max(BACK_CENTRAL_M, nearest + BACK_CENTRAL_SLACK_M)
+        return self._lanes[player]
 
     def _try_exact(self, player: int):
         return self._try(player, self.attack_end[[player]])
