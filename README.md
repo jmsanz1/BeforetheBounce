@@ -22,7 +22,7 @@ I used a few statistical models, all trained with the ten public games. The idea
 - **Where the ball lands.** With all the real misses, I built a heatmap that shows where a shot from a similar position usually falls. This is the base of everything.
 - **Who gets the rebound.** A conditional softmax, which is like a logistic regression with many options. For every miss, it gives each player a probability, and all of them add up to 100%. It only uses the information at the moment of the shot, so it can't cheat with what happened later.
 - **Who wins the ball where it lands.** A second model looks at where the players are when the ball reaches the rim and decides who wins it at each spot.
-- **Who should go where.** The plan sends each rebounder to a different zone he can reach in time, looking at how much of the heatmap falls there, the distance and the defenders in the way. Defenders follow their man with a small delay (0.125 seconds), so the plan has to beat a real opponent.
+- **Who should go where.** The plan sends each rebounder to a different zone they can reach in time, looking at how much of the heatmap falls there, the distance and the defenders in the way. Defenders follow their man with a small delay (0.125 seconds), so the plan has to beat a real opponent.
 - **How much we can trust the numbers.** With only ten games, I used bootstrap: resampling whole games thousands of times to see how much every number could change.
 
 ### Does it work?
