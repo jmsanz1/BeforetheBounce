@@ -1,27 +1,52 @@
 # Before the Bounce
 
-**The offensive rebound is decided before the ball comes down.** At the moment of release, every player already holds a different claim on a possible miss — and that claim is geometry, not effort. Before the Bounce reads that instant from broadcast tracking and turns it into a coaching decision: where is the miss likely to land, who should attack it, and who has to protect the transition instead.
+**The offensive rebound is decided while the ball is in the air.** It has a tremendous impact in basketball. It is usually thought of as a matter of effort, but it is more a matter of positioning. At the moment of the shot, every player has a chance to get the rebound, but during the seconds the shot gets to the rim, there is a lot of room to increase those probabilities.
 
-Entry for the PySport × SkillCorner Analytics Cup 2.0, basketball track. It uses only the public SkillCorner Liga Endesa ACB 2025/26 open data, and it presents every recommendation as a modeled counterfactual, never as a causal claim.
+This project is my entry for the PySport × SkillCorner Analytics Cup 2.0, using the basketball dataset with ten Liga Endesa open data games. Nothing is random: every number and recommendation is calculated and statistically modeled.
 
 ## What it does
 
-Pick any missed shot from the ten public games. The app has two parts.
+The app has two parts.
 
-**Why it matters** makes the case from the data, split into opportunity and risk, with an *Evidence* panel behind every number and a *Data & method* page.
+**Why it matters** shows the evidence, the opportunity to increase the odds of getting the offensive rebound and the approaches to improve it. Better positioning on misses is worth about 4.6 points per game, and 4 of the 10 games were decided by less than that. Almost a third of the defensive rebounds come with no attacker nearby. Every number is explained in *See the evidence* and in *Data & method*.
 
-**Decision Lab** turns it into a coaching decision:
+**Decision Lab** turns the statistics into a coaching decision.
 
-- **Real plays.** Two synchronized courts show **what actually happened** and **what the model would have asked for**, against the same recorded miss and landing point, so only positioning changes. The recommendation reports offensive-rebound probability, net points and similarity to the real play.
-- **Edit recommendation.** Drag where each attacker ends, within the ground their run can cover, and watch the metrics update.
-- **Player Plan.** Replay the possession step by step at any speed, with every route over the landing heatmap and each player's chance of winning the rebound.
-- **Whiteboard.** A free play: place any shot and setup, choose the shooter, see the real shots behind the heatmap and where they landed, and get the recommended position for each player.
+- **Real play:** Every missed shot with all the defensive rebounds. The objective is to analyze how we could turn defensive rebounds into offensive ones, or at least optimize positioning to increase the odds of grabbing them. Two courts in the center, on the left the real play, on the right, the recommended one. On the left, an edit panel to play with every possibility and see how it would work. You can edit players' roles and even drag players' positions. You will see the play step by step.
+- **Whiteboard:** A free play where you can set up any shot and formation, and the system will recommend where each player should go. Again, apart from the recommendation, you can play and try how the heatmap changes, how far every player can go, or design your own offensive rebound plans.
 
-**How many to send** is a curve the coach clicks, with transition-unsafe plans marked.
+## Models
 
-The question it answers is not "who is a good rebounder" but: **for a shot from here, which positions are worth occupying when the ball reaches the rim, who can own each one, and what does sending them cost in transition.**
+I used a few statistical models, all trained with the ten public games. The idea is to keep them simple, so a coach can understand them easily.
 
-## Run it
+- **Where the ball lands.** With all the real misses, I built a heatmap that shows where a shot from a similar position usually falls. This is the base of everything.
+- **Who gets the rebound.** A conditional softmax, which is like a logistic regression with many options. For every miss, it gives each player a probability, and all of them add up to 100%. It only uses the information at the moment of the shot, so it can't cheat with what happened later.
+- **Who wins the ball where it lands.** A second model looks at where the players are when the ball reaches the rim and decides who wins it at each spot.
+- **Who should go where.** The plan sends each rebounder to a different zone he can reach in time, looking at how much of the heatmap falls there, the distance and the defenders in the way. Defenders follow their man with a small delay (0.125 seconds), so the plan has to beat a real opponent.
+- **How much we can trust the numbers.** With only ten games, I used bootstrap: resampling whole games thousands of times to see how much every number could change.
+
+### Does it work?
+
+I tested it leave-one-game-out: train with nine games, test with the other one, and repeat it ten times (655 missed shots).
+
+| Metric | Model | Baseline |
+|---|---:|---:|
+| Choice log loss (lower is better) | 2.249 | 2.485 (random) |
+| Picks the right rebounder | 16.5% | 8.3% (random) |
+| Team offensive-rebound Brier (lower is better) | 0.209 | 0.216 (average rate) |
+
+The improvement is small, but with only ten games the model is better than the simple baselines.
+
+## Limitations
+
+With only ten games, the models are limited. Some data is also missing, such as player height or playing position, which limits them too. The recommendations are modeled scenarios, not proof that a different position would have won the rebound.
+
+## Open-source and future potential
+
+For a team or a coach, this could be a concrete plan, with who is going to attack the rebound, where, and who stays back, seeing the risks. They can test any possession and generate their own heatmaps using their own data. The room for growth is to include videos as an input that the algorithm would transform into the data.
+
+
+# Run it
 
 **New computer? Follow [docs/INSTALL.md](docs/INSTALL.md)**, step by step.
 
@@ -42,52 +67,11 @@ python run.py
 
 Then open <http://127.0.0.1:8000>. The first start downloads the public dataset and builds the app, which takes several minutes. [docs/USAGE.md](docs/USAGE.md) covers the interface, scripts and API.
 
-## What the data says
-
-From the ten public games, on the app's opening screen ([docs/INSIGHTS.md](docs/INSIGHTS.md), game-cluster bootstrap intervals):
-
-- Better positioning on misses is worth an estimated **+4.6 points a game**, and **4 of the 10 games** were decided by less. Winning a rebound is worth **1.12 points** [0.88, 1.38].
-- **Fight the balls nobody is fighting for:** 31% of defensive rebounds come with no attacker near, worth about **2.2 extra rebounds** per team game.
-- **Match their bodies in the hot zone:** each extra attacker within 3 m when the ball reaches the rim multiplies offensive-rebound odds by 1.66 [1.22, 2.23].
-- **Crash, but keep one back:** transition baskets conceded fall from 26% with no attacker beyond the arc to 7% with one beyond 9 m.
-
-## Validation
-
-Leave-one-game-out evaluation of the rebound-winner choice model, 655 shots across 10 held-out games:
-
-| Metric | Model | Baseline |
-|---|---:|---:|
-| Choice log loss | 2.249 | 2.485 uniform |
-| Top-one rebound winner | 16.5% | 8.3% uniform |
-| Team-OREB Brier score | 0.209 | 0.216 prevalence |
-
-Reproduce with `python scripts/validate.py` (add `--json` for the machine-readable report).
-
-Modest gains on a small sample. The positioning layer is checked separately (`python scripts/validate_positioning.py`): the offense wins 18% of misses in the lowest quartile of attack coverage against 42% in the highest. The quantities the plan optimizes track real rebounds; that does not prove a recommended move would have won one.
-
-## Method, in one paragraph
-
-Each eligible miss becomes a 12-option choice set: ten players plus two team rebounds. A regularized conditional softmax estimates the winner from release-time geometry alone. A shot-conditioned empirical surface estimates the landing distribution. The assignment layer optimizes staging jointly; the defense pursues; a conditional logit fitted on rim-time positions decides each landing cell. Expected points are `P(make) × shot value + P(miss) × P(OREB | miss) × observed points after an offensive rebound`.
-
-Full assumptions, leakage controls, defender geometry and limitations: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
-
-## Deliberate limitations
-
-The defense pursues rather than mirrors and is checked against real tracking without being tuned to it; it has no losing duels, so outcomes spread less than real ([docs/MODEL_REVIEW.md](docs/MODEL_REVIEW.md)).
-
-No player height, external data or player-specific talent: ten games with mostly different teams cannot separate ability from role. Transition is a hard constraint, not a fitted cost. Broadcast tracking detects roughly 76–83% of player positions, and coverage radii are stated conventions.
-
-## Implications and open-source potential
-
-For a coach, the vague instruction "crash the glass" becomes a concrete plan: who goes, where, and who stays back, with the transition risk visible. Analysts can test any possession or shot before it happens.
-
-Everything is open source (MIT), in readable Python with a reproducible build and a read-only API. The landing, assignment and contest layers are independent, so they could become a package that runs on any team's own tracking data.
-
 ## Data and license
 
-**The competition data is not redistributed here.** `run.py` and the Dockerfile clone it from [SkillCorner/opendata-basketball](https://github.com/SkillCorner/opendata-basketball) into `data/`, which Git ignores.
+Code released under the MIT License ([LICENSE.md](LICENSE.md)).
 
-Code is released under the MIT License ([LICENSE.md](LICENSE.md)). Credit: SkillCorner Open Data — Basketball, and the PySport × SkillCorner Analytics Cup.
+**The competition data is not shared here.** run.py and the Dockerfile clone it from SkillCorner/opendata-basketball (https://github.com/SkillCorner/opendata-basketball) into `data/`.
 
 ## Documentation
 
